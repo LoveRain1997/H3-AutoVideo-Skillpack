@@ -1,6 +1,6 @@
 ---
 name: video-segment-planner
-description: Plan the segment timeline for multi-segment H3 dance videos — durations from music manifest or action capacity, per-segment choreography/camera summary, cross-segment hand-offs, and the segment-plan.json contract consumed by prompt assembly and the runner.
+description: Map director Shot timeline onto H3 generation Jobs and audio slices — Shot-First time mapping, window/long-shot execution strategies, audio slice alignment, and the derived segment-plan.json contract.
 ---
 
 # Video Segment Planner（分段计划）
@@ -9,11 +9,11 @@ description: Plan the segment timeline for multi-segment H3 dance videos — dur
 
 - `cuts_manifest.json`（有音乐：audio-lyric-splitter 产出的段边界+节奏点+字位）
 - 无音乐：按动作链自然边界设计段落；**导演/规划层不设固定秒数上下限**（1 秒、3 秒、30 秒、60 秒或更长均可按创作需要），不按引擎秒数机械截断。执行层按作用阶段选择：普通单窗内的镜头用单次生成；预先完整规划的连续长镜头优先同 Job `windowed_long_video`（生成过程内部连续；windowed 工程上限 600 秒，支持 Tela Sliding Window 与 ComfyUI `MiniMaxH3ContextWindows`）；需要先出前段实际画面再设计后段的分阶段反馈迭代（同 `shot_id` 无切镜）用跨 Job 媒体条件续接——CF 真实接通 AddGuide 链（不限总时长 >15s），Tela `tela_extend`（含 `latent_extend` 潜空间直传）。单窗上限只是执行能力，不是艺术拆分规则；约 5 秒只是质量参考，动作链必须做得完。
-- `dance-composition.json`（唯一权威编舞源）/ `reference-map.json`
+- `task/director-manuscript.md`（唯一艺术权威，含编舞与镜头设计）与 `task/storyboard.json`（Shot 最小执行时间轴）；`reference-map.json` 在有参考绑定按需使用。`dance-composition.json` 仅在动作库映射或旧工程兼容时可选存在，不是必填输入。
 
 ## 段边界规则
 
-1. 音乐乐句切分（`cuts_manifest`）首先服务**音乐结构分析与参考音频切片**，不自动等于最终剪辑的导演镜头边界：默认镜头组织遵循镜头优先生产（Shot-First），独立摄影镜头默认各自生成素材再用 `h3av edit` 拼回母带音乐；有音乐时乐句内无独立切镜理由的连续表演段边界取 manifest 合法切点（不切词、落气口贴节拍）。
+1. 音乐乐句切分（`cuts_manifest`）首先服务**音乐结构分析与参考音频切片映射**，不等于导演镜头边界：默认镜头组织遵循镜头优先生产（Shot-First），切镜点由导演按观看效果决定；独立摄影镜头各自生成素材再用 `h3av edit` 拼回母带音乐，或同一长镜头用技术窗口/连续续接。音频切片按 Job 实际时间范围映射（切词规避、气口与节拍只作为导演选切点时的音乐参考），不得为了对齐乐句自动拆导演镜头。
 2. 无音乐：按动作链与摄影镜头自然边界设计。独立切镜点优先对应独立生成素材段；真实连续动作链保持连续（约 8–12s 只是常见节奏参考，不是秒数上限，短至 1 秒或长至 30/60 秒均可按内容成立），超出单窗的部分交给执行层窗口化/连续续接。
 3. 单个生成任务（Job）的 `seconds` 必须与该生成段提示词声明时长、绑定的参考/切片音频时长一致（误差 <0.2s）。生成素材段时长与最终剪辑成片镜头时长允许不同：短镜头可从较长素材经 `edit-plan.json` 选取 `in_frame`/`out_frame` 区间，规则与命令见[生成连续性政策](../../references/generation-continuity-policy.md) §0.5 与 §7.4。
 
@@ -39,7 +39,7 @@ description: Plan the segment timeline for multi-segment H3 dance videos — dur
 h3-multimodal-prompt 写每段提示词 → 交 python-script-generator 绑定执行。
 
 **派生来源**：业务母稿是唯一创作源，脚本自动派生 `task/segment-plan.json`，不要求 AI 再手写一份：
-- **Dance**：`gen_build_config.py derive_dance_segments()` 从 `task/storyboard.json`（Shot Timeline / start_state / end_state / 镜头摘要）与 `task/dance-composition.json`（visual_event / motions）派生 S01… 段计划；`action_previsualization` 若导演决定需要预演，只在 storyboard 段（或 composition 段）声明一次并自动带入；`cuts_manifest` 只提供存在文件的显式 `audio_file`，不猜音轨。
+- **Dance**：`gen_build_config.py derive_dance_segments()` 从 `task/storyboard.json`（Shot 最小时间轴、显式 `generation_strategy` / Job 分区）派生 S01… 段计划（含真实音频映射与可选预演绑定），不从 `start_state / end_state` 或摘要生成正文；`dance-composition.json` 可选存在（存在也不限制 v2 镜头段映射）；`cuts_manifest` 只提供存在文件的显式 `audio_file`，不猜音轨。
 - **Motion Transfer**：`derive_transfer_segments()` 从 `master/transfer-plan.json` 派生；段内可选 `action_previsualization` 同样自动带入。
 - **Drama**：`director_plan`（drama-plan）直接进入构建配置，不另建 segment-plan。
 - **Galgame**：不进入 H3 视频构建；`tools/galgame_visual_plan.py` 从 `task/galgame/story-master.json` + `task/galgame/assets.json` + Ren'Py 脚本 `game/script.rpy` 派生只读 `task/galgame/visual-plan.json`，记录 label 可见背景/CG/角色状态、母版变体链与分支连续性，不新增独立创作母稿。

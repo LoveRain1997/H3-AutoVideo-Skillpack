@@ -48,6 +48,6 @@
 - 舞蹈按 Job 返回的 `questions` 对照[舞句发展](../../skills/dance-choreography/references/composition-workflow.md#从动作发展出舞句)和[机位与光色](../../references/physical-camera-and-movement.md)。对比相邻画面，变化来自重音、人物、机位还是光线？把无意的复位、曝光漂移或同速跟拍造成的位移消失退回对应设计。
 - 按[写作指引](../../references/writing-anti-ai-slop.md) §2 读回本段。画面指令能否直接拍出来？对白能否听出人物在回应谁？锁定台本有问题回报来源，保留发声标签、声线、槽位与时间码。
 
-舞蹈用 `knowledge context --project P --job <JOB>` 获取整片约束（`whole_work`、`director_intent`）、动作进度和乐句（`design`）、前后接缝（`seams`）及相邻入出态（`neighbors`）。`reference_preview` 是计划，实际绑定查编译和执行证据，衔接效果看片确认。
+舞蹈用 `knowledge context --project P --job <JOB>` 获取整片约束（`whole_work`、`director_intent`）、导演母稿（`director_manuscript`，写词前必须读完全文）、动作进度和乐句（`design`）、前后接缝（`seams`）及相邻入出态（`neighbors`）。相邻镜头的完整提示词按 `context_refs` 给出的路径打开读全文，不能只看摘要字段或只读设计字段；连续生成与跨 Job 承接时读取项目里真实的前序画面状态与绑定参考资产，AI 自己判断画面连续性，不靠比较 `start_state`/`end_state` 文字。`reference_preview` 是计划，实际绑定查编译和执行证据，衔接效果看片确认。
 
 动作速度、镜头冲击、表演自然度和听感留到实际片段验证。需要独立文字意见时按 [审核政策](../../REVIEW_POLICY.md) 调用。

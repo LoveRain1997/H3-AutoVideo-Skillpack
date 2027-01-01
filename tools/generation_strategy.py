@@ -89,7 +89,7 @@ def compare_job(job, models, mode):
 
 
 def comparison_errors(review, axes):
-    """Only check coverage and candidate identity, never grade artistic reasoning."""
+    """Advisory-only candidate coverage helper; never called by technical verify."""
     errors = []
     for axis, ids in (review.get("required_comparisons") or {}).items():
         if not ids:
@@ -110,7 +110,7 @@ def comparison_errors(review, axes):
 
 
 def director_routes(jobs, engine, transport, fps):
-    """Separate the editorial boundary from how each Job will be rendered."""
+    """Advisory route cards only (including split_at_authored_cuts); never auto-applied to project/plan."""
     from tela_window_plan import (frames_from_seconds, ORDINARY_SINGLE_PASS_MAX_FRAMES,
                                   MIN_WINDOW_FRAMES)
     import tela_window_plan as tw
@@ -380,6 +380,29 @@ def _video_ref_limit_reason(raw: dict, seconds: float) -> str | None:
     return None
 
 
+def _tela_single_pass_plan(seconds: float, fps: int, *, rope: str | None = None) -> dict:
+    """确定性参数换算：只校验引擎单次采样硬上限，不把 15s 普通生产默认窗口当硬限制。"""
+    import tela_window_plan as tw
+    total = tw.frames_from_seconds(seconds, fps)
+    if total > tw.SINGLE_PASS_MAX_FRAMES:
+        raise ValueError(
+            f"single_pass 需要 {total} 帧，超过 Tela 引擎单次采样硬上限 "
+            f"{tw.SINGLE_PASS_MAX_FRAMES} 帧（{tw.seconds_from_frames(tw.SINGLE_PASS_MAX_FRAMES, fps):g}s）；"
+            "超过引擎硬上限请显式改用 windowed_long_video 或由导演拆分镜头")
+    wf = tw.next_grid(total)
+    return {
+        "schema": "tela-window-plan/v1",
+        "render_strategy": "single_pass",
+        "total_frames": total,
+        "frames": wf,
+        "overlap": 0,
+        "blend": None,
+        "rope": str(rope or tw.DEFAULT_ROPE),
+        "expected_windows": 1,
+        "duration_seconds": tw.seconds_from_frames(total, fps),
+    }
+
+
 def _single_pass(view: dict, engine: str, fps: int, limits) -> dict:
     import tela_window_plan as tw
     raw = view["raw"]
@@ -390,26 +413,41 @@ def _single_pass(view: dict, engine: str, fps: int, limits) -> dict:
     if video_reason:
         return _cand("single_pass", False, reason=video_reason)
     if engine == "tela":
+        explicit = _declared_strategy(view) == "single_pass"
         try:
-            guided = bool(raw.get("video_ref") or raw.get("video_refs"))
-            p = tw.plan(seconds=seconds, fps=fps, render_strategy="single_pass", guided=guided)
+            if explicit:
+                # 导演/用户显式声明 single_pass：上限是引擎硬上限 651 帧，不是 15s 普通生产默认值。
+                p = _tela_single_pass_plan(seconds, fps)
+            else:
+                # 未指定策略：ordinary_single_pass_frames 只用于默认候选推荐，不改动用户选择。
+                p = tw.plan(seconds=seconds, fps=fps, render_strategy="single_pass",
+                            guided=bool(raw.get("video_ref") or raw.get("video_refs")))
         except (TypeError, ValueError) as exc:
             return _cand("single_pass", False, reason=str(exc))
         params = _strip_schema(p)
-        if int(params.get("total_frames") or 0) > tw.ordinary_single_pass_frames(fps):
+        ordinary_max = tw.ordinary_single_pass_frames(fps)
+        if not explicit and int(params.get("total_frames") or 0) > ordinary_max:
             return _cand(
                 "single_pass", False,
-                reason=(f"单窗 {params['total_frames']} 帧超过 Tela 常规单窗上限 "
-                        f"{tw.ordinary_single_pass_frames(fps)} 帧（{tw.ordinary_single_pass_seconds(fps):g}s）；"
-                        "请由导演显式选择 windowed_long_video 或拆分镜头"),
+                reason=(f"单窗 {params['total_frames']} 帧超过普通单窗默认推荐窗口 "
+                        f"{ordinary_max} 帧（{tw.ordinary_single_pass_seconds(fps):g}s）；"
+                        "如需一次采样，可由导演显式声明 render_strategy=single_pass（引擎硬上限 "
+                        f"{tw.SINGLE_PASS_MAX_FRAMES} 帧内），或显式选择 windowed_long_video"),
                 parameters=params,
             )
         params.update({"fps": fps, "prompt_blocks": 1})
+        if explicit and int(params.get("total_frames") or 0) > ordinary_max:
+            evidence = [
+                f"显式 single_pass：{params['total_frames']} 帧在引擎单次采样硬上限 "
+                f"{tw.SINGLE_PASS_MAX_FRAMES} 帧内（超过 {ordinary_max} 帧普通生产默认目标，按显式声明保留）"]
+        else:
+            evidence = [f"Tela 常规单窗 single_pass：{params['total_frames']} 帧 / "
+                        f"{params['expected_windows']} 窗（普通生产默认目标 "
+                        f"{tw.ordinary_single_pass_seconds(fps):g}s，非镜头时长模板）"]
         return _cand(
             "single_pass", True, parameters=params,
             requires={"render_strategy": "single_pass"},
-            evidence=[f"Tela 常规单窗 single_pass：{params['total_frames']} 帧 / {params['expected_windows']} 窗（上限 "
-                      f"{tw.ordinary_single_pass_seconds(fps):g}s，非镜头时长模板）"],
+            evidence=evidence,
         )
     if seconds <= float(limits.single_pass_seconds) + 1e-6:
         return _cand(
@@ -665,23 +703,28 @@ def _group_candidates(group, views, dps, fps, engine, transport, limits, shot_ma
         if video_ref_reason:
             out["single_pass"] = _cand("single_pass", False, reason=video_ref_reason)
         else:
+            explicit = _declared_strategy(group[0]) == "single_pass"
             try:
-                p = tw.plan(seconds=total, fps=fps, render_strategy="single_pass")
+                p = (_tela_single_pass_plan(total, fps) if explicit else
+                     tw.plan(seconds=total, fps=fps, render_strategy="single_pass"))
                 params = _strip_schema(p)
-                if int(params.get("total_frames") or 0) > tw.ordinary_single_pass_frames(fps):
+                if not explicit and int(params.get("total_frames") or 0) > tw.ordinary_single_pass_frames(fps):
                     out["single_pass"] = _cand(
                         "single_pass", False,
-                        reason=(f"Shot 总时长 {total:g}s / {params['total_frames']} 帧超过 Tela 常规单窗上限 "
+                        reason=(f"Shot 总时长 {total:g}s / {params['total_frames']} 帧超过普通单窗默认推荐窗口 "
                                 f"{tw.ordinary_single_pass_frames(fps)} 帧 / {tw.ordinary_single_pass_seconds(fps):g}s"),
                         parameters=params)
                 else:
                     params.update({"fps": fps, "prompt_blocks": 1,
                                    "requires_job_merge": len(jids) > 1})
+                    note = (f"Shot 总时长 {total:g}s 在 Tela 常规单窗默认窗口内，可作为候选"
+                            if int(params["total_frames"]) <= tw.ordinary_single_pass_frames(fps)
+                            else f"Shot 总时长 {total:g}s 按显式 single_pass 声明保留，在引擎硬上限 "
+                                 f"{tw.SINGLE_PASS_MAX_FRAMES} 帧内")
                     out["single_pass"] = _cand(
                         "single_pass", True, parameters=params,
                         requires={"render_strategy": "single_pass"},
-                        evidence=[f"Shot 总时长 {total:g}s 在 Tela 常规单窗内，可作为候选"
-                                  + ("（需要合并当前多个 Job）" if len(jids) > 1 else "")],
+                        evidence=[note + ("（需要合并当前多个 Job）" if len(jids) > 1 else "")],
                     )
             except (TypeError, ValueError) as exc:
                 out["single_pass"] = _cand("single_pass", False, reason=str(exc))

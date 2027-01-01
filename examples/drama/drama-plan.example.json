@@ -16,12 +16,12 @@
         {
           "shot_id": "SC01-SH01",
           "scene_start": 0,
-          "scene_end": 5
+          "scene_end": 4
         },
         {
           "shot_id": "SC01-SH02",
-          "scene_start": 5,
-          "scene_end": 10
+          "scene_start": 4,
+          "scene_end": 11
         }
       ],
       "jobs": [
@@ -30,11 +30,11 @@
           "shot_refs": [
             "SC01-SH01"
           ],
-          "duration_seconds": 5,
+          "duration_seconds": 4,
           "h3_mode": "Ref2VA",
           "scene_time_range": [
             0,
-            5
+            4
           ],
           "continuity_mode": "scene_opening"
         },
@@ -43,11 +43,11 @@
           "shot_refs": [
             "SC01-SH02"
           ],
-          "duration_seconds": 5,
+          "duration_seconds": 7,
           "h3_mode": "Ref2VA",
           "scene_time_range": [
-            5,
-            10
+            4,
+            11
           ],
           "continuity_mode": "same_scene_new_angle",
           "continuity_anchor": {

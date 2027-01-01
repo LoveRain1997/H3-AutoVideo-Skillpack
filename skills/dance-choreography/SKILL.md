@@ -7,9 +7,9 @@ description: Compose a whole dance with music, performers, reference authority a
 
 供舞蹈导演按舞句问题查阅，直接落实到整舞母稿。动作迁移只使用获准调整的维度。
 
-**表演命题与发展**：动作主题、发展、身体动力、空间、情绪、个体差异与风格适配的整片写法见 [core/quality/mv-directing.md](../../core/quality/mv-directing.md) §3；全部写入现有 `dance-composition.json` 的 `motions / sections / segments` 与 `storyboard` 的 `start_state / end_state / handoff_point`，不新建 Performance Timeline。
+**表演命题与发展**：动作主题、发展、身体动力、空间、情绪、个体差异与风格适配的整片写法见 [core/quality/mv-directing.md](../../core/quality/mv-directing.md) §3；全部写入 `task/director-manuscript.md`（唯一艺术权威）的自然语言段落与镜头设计，不新建 Performance Timeline，也不把 `start_state / end_state / handoff_point` 写进 storyboard JSON。`dance-composition.json` 仅在显式使用动作库 ID 映射或旧 v1 兼容工程时按需保留。
 
-从音乐和表演意图出发，按[舞句发展与退化诊断](references/composition-workflow.md#从动作发展出舞句)试排后拆 Job。
+从音乐和表演意图出发，按[舞句发展与退化诊断](references/composition-workflow.md#从动作发展出舞句)试排并形成舞句与导演镜头（Shot）；Job 与技术窗口属于后续生产映射，由公共编译与导演显式策略决定，不为凑窗口强拆舞句。
 
 ## 阶段执行卡
 
@@ -18,15 +18,15 @@ description: Compose a whole dance with music, performers, reference authority a
 3. 从音乐事件与角色魅力倒推身体机制：构造完整舞句或有意片段，而非串接编号；可考虑同一母题的重音、动力、支撑、方向、高低、空间或表演变奏及动作回收，也可选择静止、重复、慢板或反高潮；重复可以有意，陌生技法仅在能贡献观看效果时采用。用代表舞句反查真实身体过程与镜头空间，不要求固定密度或套路。**节奏策略由导演声明**：如选择高能量/强拍或反差，可用拍点动作链、速度变化、突然停顿后的反弹、反拍切入、方向切换与身体部位分工制造可读的节奏事件，允许上一动作的制动或回弹直接成为下一动作的蓄势；如选择连续、匀速、重复、慢板、静止或留白，不用默认呼吸、眼神和发丝填满空缺，也不强制制造反差。若导演选择 Hero/峰值/收束的阻尼式到达与停驻，可按需读[阻尼式节奏编舞](../../references/film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md)，在动作过程里写清进入加速度、减速落点、姿态保持时的生命感与头发/衣摆/饰品的分层余动，停驻后从当前姿态接出下一动作；不固化成每秒停顿模板。与摄影导演同一次判断中设计动作、构图、动作落点（如设计峰值/强调）、观看角度、局部特写及衔接。动作要有其设计需要的身体发力、重心/支撑、朝向、高度、接触、路径、回收或持续状态及表演的实际过程；身体机制清单是思考辅助，不是必填项。节奏、动作数量和旋转不设脚本审美指标。**双人/多人舞**按每个 performer 的独立时间线写：明确主跳/跟随/镜像/观察分工、换位路径、接触点与各自收尾（见 `references/movement-and-continuity.md` 双人/多人编舞）；不写全体同一句动作，也不默认全程同步镜像。先给每人安排可读移动通道与前后景层，近距离交叉优先先后通过或绕后，同一时刻只留一组贴身交错；初始屏幕左右归属随舞句保持，确需换边时设计可见穿越路径。
    从命中的动作链提取可见因果，再按本曲重排。例如右脚压地、左膝内扣带髋拧转，胸廓反向制动，肘先开、腕晚半拍甩出，借回弹换重。双人可一人拉长旋律弧线，另一人用短促反拍截断，句末同拍收住。再现时交换发起者或改变高低与制动，保留可辨的核心。复杂换重让脚下可见，慢展时再环绕，顺手势落向面部写真，远景面部失真时可转侧背。按意图选用，勿照抄示例。
    **舞句反证**：把核心动作、连接舞步、空间位移、情绪表演与摄影转场区分开；若删除动作名称，剩下只是一串走到某处、停住、伸手、看镜头，可回看是否有意如此——慢舞、定势、刻意步行、静止与插镜如有明确总导演意图即可成立，不要求固定动作事件或镜头配额。保持动作或持续状态的完整相位，不用固定秒数/镜头配额。详见 movement-and-continuity。
-4. 编舞唯一权威为 task/dance-composition.json，按现有 schema 记录 segments[].motions[] 和入态/出态；沿用/改编库动作记录真实 chain/source、行号、引句和改编依据；按实际表演写 `range`，说明哪里保留、哪里变化、如何落到音乐。独立原创部分用 `chain: null`、`source: null`；同步分镜与写词。来源 ID 不进入最终 H3 正文。需要把段落可观察的节奏事件显式给摄影/剪辑/提示词时，在 storyboard 的段或镜上使用可选 `music_interval` 与 `performance_events`（关联 `motion_refs`），并保持与 `dance-composition.json` 的 motions/range/tempo_contract 同源；它们只是导演视图，不新建第二套时间线或动作权威。
+4. 编舞唯一艺术权威为 `task/director-manuscript.md`：用自然语言写明舞句动作过程、发力重心、与音乐重音的对应、哪里保留/变化；`task/storyboard.json` 只写 Shot 最小执行时间轴（`id / start / end` 及显式执行策略）。沿用/改编库动作时可在母稿记录来源 chain/ID 与改编依据（或可选 `dance-composition.json` 兼容映射），来源 ID 不进入最终 H3 正文。可观察的节奏事件与身体动作对应关系写进母稿和原生提示词，不把 `music_interval`、`performance_events`、`motion_detail` 等额外艺术字段塞进 storyboard JSON（v2 最小 Schema 只收执行字段）。
 5. Hero 动作按真实支撑、轴向、时间与可读轮廓设计；待验证难度保留成片检查及 fallback。跨段入口/出口保持实际支撑与方向，避免无理由回到初始姿态；普通静帧参考和真正连续生成分开。微表情与舞姿共用时间轴，按需查表演知识库。
-6. 交回整舞设计，与 storyboard、segment-plan 的派生关系一致。创作时不跑脚本审批；完成后在阶段边界走 h3av check，脚本只查时间、引用、结构、派生事实，导演/独立评审核对音乐、身体可读性和实际画面。
+6. 交回整舞设计并统一走 `task advance` 推进：脚本只派生时间、引用、结构、生产映射等工程事实，音乐感受、身体可读性和实际画面由导演实际回看与试听自检；独立艺术评审仅在用户要求时执行。
 
 **知识查询**：`knowledge search --project P --motion` 定位真实动作条目，`--library dance` 查身体机制、空间与摄影配合，`--library performance` 查情绪与微表情。每条采用的真实动作仍回读原文、记录现有来源；不按命中数量编舞。
 
 ## 源视频动作母题：提取与发展
 
-参考辅助或融合翻拍时，从源视频提取的是可迁移的动作母题，不是逐帧复制整段动作；源素材只作证据，最终节奏权威是目标母带（见 `skills/dance-director/SKILL.md` 节奏权威段与 `core/quality/mv-directing.md` §1C）。先完整看清源片动作过程，再按下列要素把母题写进母稿的动作说明或 `motions[]` 的原创/改编条目，不新建文件：
+参考辅助或融合翻拍时，从源视频提取的是可迁移的动作母题，不是逐帧复制整段动作；源素材只作证据，最终节奏权威是目标母带（见 `skills/dance-director/SKILL.md` 节奏权威段与 `core/quality/mv-directing.md` §1C）。先完整看清源片动作过程，再按下列要素把母题写进 `task/director-manuscript.md` 的动作说明段落（需要动作库映射时再选用兼容条目），不新建文件：
 
 - **动作母题**：能一句话说清的身体动作核心（如“低位拧身后突然抬头甩发”），不是动作编号。
 - **发力部位与重心路径**：力量从哪起、经过哪里、重心如何移动与回收。

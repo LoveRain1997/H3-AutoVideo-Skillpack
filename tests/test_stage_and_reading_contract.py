@@ -58,7 +58,7 @@ class StageTransactionTests(unittest.TestCase):
             path = root / "task/storyboard.json"
             previous = path.read_bytes()
             op = {"op": "set", "target": "storyboard", "selector": {"shot_id": "SEG01-SH01"},
-                  "field": "music_event", "value": "拍点落在回身时"}
+                  "field": "transition_kind", "value": "soft_dissolve"}
             request = {"operations": [op]}
             self.assertFalse(ac.apply_design(root, "dance", request)["applied"])
             self.assertEqual(path.read_bytes(), previous)
@@ -68,7 +68,7 @@ class StageTransactionTests(unittest.TestCase):
             self.assertEqual(path.read_bytes(), previous)
             self.assertTrue(ac.apply_design(root, "dance", request, write=True)["applied"])
             self.assertFalse(ac.apply_design(root, "dance", request, write=True)["applied"])
-            self.assertEqual(json.loads(path.read_bytes())["segments"][0]["shots"][0]["music_event"], op["value"])
+            self.assertEqual(json.loads(path.read_bytes())["segments"][0]["shots"][0]["transition_kind"], op["value"])
             for target in ("prompt_audit", "gate_status", "../escape", "segment_plan"):
                 with self.assertRaises(ValueError):
                     ac.apply_design(root, "dance", {"artifacts": {target: {}}}, write=True)
@@ -453,23 +453,33 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
         import jsonschema
         schema = json.loads((REPO / "dance-quality-system/schemas/storyboard.schema.json").read_text(encoding="utf-8"))
         validator = jsonschema.Draft202012Validator(schema)
+        # Minimal execution contract v2: only shot timeline + execution fields stay required.
         self.assertEqual(schema["$defs"]["shot"]["required"],
-                         ["id", "start", "end", "size", "camera", "motion_refs"])
+                         ["id", "start", "end"])
+        minimal_shot = {"id": "SEG01-SH01", "start": 0, "end": 4}
+        validator.validate({"schema": "storyboard/v2",
+                            "segments": [{"id": "SEG01", "seconds": 4, "shots": [minimal_shot]}]})
+        with self.assertRaises(jsonschema.ValidationError):
+            validator.validate({"schema": "storyboard/v2", "segments": [{
+                "id": "SEG01", "seconds": 4,
+                "shots": [dict(minimal_shot, camera={"position": "正前方"})]}]})
+        # Legacy storyboard/v1 keeps the artistic camera/music/state fields it used to accept.
+        legacy_schema = json.loads((REPO / "dance-quality-system/schemas/storyboard.v1.schema.json").read_text(encoding="utf-8"))
+        legacy_validator = jsonschema.Draft202012Validator(legacy_schema)
         fixed_shot = {"id": "SEG01-SH01", "start": 0, "end": 4, "size": "中景", "motion_refs": [],
                       "camera": {"movement": None, "position": "正前方 2 米平视"}}
         seg = {"id": "SEG01", "seconds": 4, "shots": [fixed_shot]}
-        validator.validate({"schema": "storyboard/v1", "segments": [seg]})
+        legacy_validator.validate({"schema": "storyboard/v1", "segments": [seg]})
         arc_shot = dict(fixed_shot, id="SEG01-SH02", start=4, end=8,
                         camera={"trajectory": [{"at": 4, "behavior": "从正面低机位逆时针环绕半圈", "end_framing": "侧后全身"}]})
         seg2 = {"id": "SEG01", "seconds": 8, "shots": [fixed_shot, arc_shot]}
-        validator.validate({"schema": "storyboard/v1", "segments": [seg2]})
+        legacy_validator.validate({"schema": "storyboard/v1", "segments": [seg2]})
         with self.assertRaises(jsonschema.ValidationError):
-            validator.validate({"schema": "storyboard/v1",
+            legacy_validator.validate({"schema": "storyboard/v1",
                                 "segments": [{"id": "SEG01", "seconds": 4, "shots": [dict(fixed_shot, camera={})]}]})
-        # Music interval and state fields are still consumed when present.
         rich = dict(fixed_shot, music_interval={"start": 0, "end": 4}, start_state="抬手",
                     end_state="收手", transition_note="普通硬切")
-        validator.validate({"schema": "storyboard/v1",
+        legacy_validator.validate({"schema": "storyboard/v1",
                             "segments": [{"id": "SEG01", "seconds": 4, "shots": [rich]}]})
         # Engineering gate E_SHOT_DESIGN_MISSING stays intact.
         from tools.h3_rules import prompt_contract as pc
@@ -798,12 +808,14 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
                     root, "drama", completion, no_write=True, task_type=None)
             self.assertNotEqual(out2["action"], "DELIVER")
 
-    def test_unified_audio_design_contract_blocks_missing_route_and_bad_sample(self):
+    def test_audio_design_real_sample_block_but_native_prompt_not_blocked(self):
         import audio_decision
         plan = json.loads((REPO / "tests/fixtures/drama-plan.legacy.json").read_text(encoding="utf-8"))
         plan.pop("audio_strategy", None)
+        # Native H3 prompt carries speech; absent audio strategy is advisory only, not blocking.
         issues = audio_decision.design_contract_issues(Path("."), plan)
-        self.assertTrue(any(i.startswith("E_AUDIO_DESIGN_MISSING") for i in issues))
+        self.assertFalse(any(i.startswith("E_AUDIO_DESIGN_MISSING") for i in issues), issues)
+        self.assertEqual(issues, [])
         plan["audio_strategy"] = "voice_reference"
         for profile in plan.get("voice_profiles") or []:
             profile["reference_audio_id"] = "missing-sample"
@@ -861,7 +873,10 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
         self.assertIn("单窗帧数", design_rows["CAP01"])
         self.assertNotIn("124 帧", design_rows["CAP01"])
         self.assertIn("不支持", design_rows["CAP06"])
-        self.assertIn("不设阈值", focus["instruction"])
+        self.assertIn("唯一艺术权威", focus["instruction"])
+        self.assertIn("不要求决策理由 JSON", focus["instruction"])
+        self.assertNotIn("强制考虑不等于强制记录", focus["instruction"])
+        self.assertNotIn("0–10", focus["instruction"])
         self.assertGreater(focus["specialized_available"], 0)
         self.assertNotIn("E01", design_ids)
         expanded = project_cli._director_decision_focus(
@@ -1062,17 +1077,21 @@ class ContractServiceTests(unittest.TestCase):
             self.assertFalse((root / data["path"]).exists())
             with self.assertRaises(ac.DesignValidationError) as exc:
                 ac.apply_design(root, "drama", {"artifacts":{"drama_plan":draft}}, write=True)
-            self.assertGreater(len(exc.exception.issues), 3)
+            # Transaction rejected atomically with real schema issues (not a fixed padded count).
+            self.assertGreaterEqual(len(exc.exception.issues), 1)
+            self.assertTrue(any("scene_time_range" in str(i.get("path", "")) or
+                                "scene_end" in str(i.get("path", ""))
+                                for i in exc.exception.issues if isinstance(i, dict)))
             self.assertFalse((root / data["path"]).exists())
             write_json(root / data["path"], draft)
             result = cs.validate_artifact(root, "drama", "drama_plan", scope="prompts")
-            self.assertTrue(any(i.get("allowed_values") for i in result["issues"]))
+            self.assertTrue(any(i.get("code") == "E_SCHEMA_INVALID" for i in result["issues"]))
             job = scene["jobs"][0]
             job.update(scene_time_range=[0, 5], shot_refs=None)
             scene["shots"][0]["scene_end"] = 5
             draft.pop("source_refs", None)
-            draft["dialogue_lines"].append({"line_id": "LINE-01", "character_id": "C",
-                                             "text": "x", "device": None})
+            draft.setdefault("dialogue_lines", []).append({"line_id": "LINE-01", "character_id": "C",
+                                                           "text": "x", "device": None})
             draft["voice_profiles"] = [{"voice_description":"dry measured tone"}]
             self.assertGreater(ac._normalize_design("drama_plan", draft), 0)
             self.assertEqual(draft["source_refs"], [])
@@ -1084,35 +1103,41 @@ class ContractServiceTests(unittest.TestCase):
     def test_prompt_local_check_uses_only_current_speakers(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            job = {"h3_mode":"Ref2VA","scene_time_range":[0,6],"shot_refs":["SH01"]}
+            job = {"scene_time_range":[0,6],"shot_refs":["SH01"]}
             scene = {"jobs":[job], "scene_timeline":{"dialogue_events":[{"start":1,"line_id":"L"}]}}
             plan = {"schema_version":"drama-director-plan/v2","scenes":[scene],
-                    "dialogue_lines":[{"line_id":"L","voice_profile_id":"V"}],
-                    "voice_profiles":[{"voice_id":"V","voice_description":"quiet steady voice"}]}
+                    "dialogue_lines":[{"line_id":"L","voice_profile_id":"V","text":"你好"}],
+                    "voice_profiles":[
+                        {"voice_id":"V","voice_description":"quiet steady voice"},
+                        # Off-screen character has no voice_description: must not cause false errors.
+                        {"voice_id":"V-OFF","character_id":"C-OFF"}]}
             write_json(root / "task/drama/drama-plan.json", plan)
             target = root / "prompts/job01.md"
+            # Native prompt writing does not repeat voice_description verbatim.
             write_text(target, """## H3 BODY
 summary: test
 detailed_description:
-[Shot 1] Waits.""")
-            codes = {i["code"] for i in cs.validate_prompt_file(root, "drama", target)["issues"]}
-            self.assertTrue({"E_SECTION_MISSING","E_VOICE_DESCRIPTION_MISMATCH"} <= codes, codes)
-            original = target.read_text(encoding="utf8")
-            write_text(target, original + " Quiet steady voice: line")
-            self.assertFalse(any(i["code"] == "E_VOICE_DESCRIPTION_MISMATCH"
-                                 for i in cs.validate_prompt_file(root, "drama", target)["issues"]))
-            write_text(target, original)
-            plan["audio_strategy"] = "dialogue_drive"
-            write_json(root / "task/drama/drama-plan.json", plan)
-            self.assertFalse(any(i["code"] == "E_VOICE_DESCRIPTION_MISMATCH"
-                                 for i in cs.validate_prompt_file(root, "drama", target)["issues"]))
+[Shot 1] Waits. <d>[Chinese] 你好</d>""")
+            result = cs.validate_prompt_file(root, "drama", target)["issues"]
+            codes = {i["code"] for i in result}
+            self.assertNotIn("E_VOICE_DESCRIPTION_MISMATCH", codes)
+            self.assertEqual(codes, set(), result)
+            # Mechanical <d> dialogue tag syntax is still validated.
+            write_text(target, """## H3 BODY
+summary: test
+detailed_description:
+[Shot 1] Waits. <d>你好</d>""")
+            bad_codes = {i["code"] for i in cs.validate_prompt_file(root, "drama", target)["issues"]}
+            self.assertIn("E_DRAMA_VOICE_TAG", bad_codes)
+            self.assertNotIn("E_VOICE_DESCRIPTION_MISMATCH", bad_codes)
 
     def test_describe_lists_artifact_contract_and_legal_routine_ids(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             doc = cs.describe_artifact(root, "dance", "dance_composition", scope="prompts")
             self.assertEqual(doc["authority"], "creative_source")
-            self.assertEqual(doc["requirement"], "REQUIRED")
+            # Optional on v2 (storyboard / director manuscript carries design); only legacy v1 requires it.
+            self.assertEqual(doc["requirement"], "OPTIONAL")
             self.assertTrue(doc["template"].endswith("composition.template.json"))
             self.assertIn("segments", doc["schema"]["properties"])
             res = doc["available_resources"]
@@ -1767,3 +1792,127 @@ class SingleInputCreativeUpgradeTests(unittest.TestCase):
             self.assertEqual(brief["material_roles"], {"img1": ["image", "identity"]})
             # Missing/undecided facts remain projections, not Python-authored coaching.
             self.assertFalse((root / "task/creative-brief.json").exists())
+
+
+class TaskAdvanceNonFormalGateTests(unittest.TestCase):
+    def _root(self, root: Path, route="drama", scope="generate"):
+        write_json(root / "project.manifest.json", {"mode": route, "delivery_scope": scope})
+        write_text(root / "task/director-manuscript.md", "# 母稿\n整片与镜头设计。")
+        if route == "drama":
+            write_json(root / "task/drama/drama-plan.json", {"schema_version": "drama-director-plan/v2", "scenes": []})
+
+    def test_drama_asset_gate_and_advance_never_block_on_unrequested_asset_gaps(self):
+        import gate, project_cli
+        gaps = [
+            {"kind": "character_identity", "owner_id": "C01", "gap": "no_identity_asset",
+             "jobs": ["J01"], "requirement_id": "R1"},
+            {"kind": "scene_environment", "owner_id": "SC01", "gap": "missing_view",
+             "requirement_id": "R2"},
+        ]
+        with patch("asset_requirements.summary", return_value={"status": "NEEDS_PRODUCTION", "gaps": gaps}):
+            issues, advisories = gate._drama_asset_gate(Path("."), "drama")
+        self.assertEqual(issues, [])
+        self.assertTrue(advisories)
+        self.assertIn("非阻断", advisories[0])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._root(root, "drama", "generate")
+            calls = []
+
+            def fake_check(project, stage, **kwargs):
+                calls.append(stage)
+                if stage == "prompts":
+                    return {"status": "BLOCKED", "issues": [
+                        {"code": "E_ARTIFACT_MISSING", "artifact_id": "prompts",
+                         "path": "prompts/job01.md", "reason": "prompts/job01.md missing"}]}
+                return {"status": "PASS", "issues": []}
+
+            fake_probe = {"status": "NEEDS_PRODUCTION", "gaps": [{"kind": "character_identity", "requirement_id": "R1"}]}
+            with patch.object(project_cli, "_design_transaction", return_value={}), \
+                 patch.object(project_cli, "_asset_production_probe", return_value=fake_probe), \
+                 patch.object(project_cli, "_drama_audio_probe", return_value={}), \
+                 patch("artifact_compiler.compile_target", return_value={"status": "UNCHANGED"}), \
+                 patch("gate.check_stage", side_effect=fake_check):
+                out = project_cli.advance_stage(root, until="prompts")
+            self.assertNotEqual(out["stop_reason"], "NEEDS_ASSET_PRODUCTION")
+            self.assertNotEqual(out["action"], "PRODUCE_ASSETS")
+            # Advance progressed past design into prompt authoring without stopping on assets.
+            self.assertIn("design", calls)
+            self.assertIn("prompts", calls)
+            self.assertEqual(out["stage"], "prompts")
+            self.assertEqual(out["stop_reason"], "NEEDS_PROMPT_AUTHORING")
+
+    def test_advance_refreshes_derived_contracts_on_resume_and_writes_no_prompts(self):
+        import project_cli
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._root(root, "drama", "generate")
+            events = []
+
+            def fake_compile(project, route, **kwargs):
+                events.append(("compile", kwargs))
+                return {"status": "COMPILED"}
+
+            def fake_check(project, stage, **kwargs):
+                events.append(("check", stage))
+                return {"status": "PASS", "issues": []}
+
+            with patch.object(project_cli, "_design_transaction", return_value={}), \
+                 patch.object(project_cli, "_resume_walk_stage", return_value="prompts"), \
+                 patch("artifact_compiler.compile_target", side_effect=fake_compile), \
+                 patch("gate.check_stage", side_effect=fake_check), \
+                 patch("gate.capability_gate", return_value=[]), \
+                 patch.object(project_cli, "_drama_audio_probe", return_value={}):
+                out = project_cli.advance_stage(root, until="capability")
+            # Resumed at prompts (design skipped) yet derived refresh ran before prompt check.
+            self.assertNotIn("design", [v[1] for v in events if v[0] == "check"])
+            first_compile = next(i for i, v in enumerate(events) if v[0] == "compile")
+            first_check = next(i for i, v in enumerate(events) if v[0] == "check")
+            self.assertLess(first_compile, first_check)
+            for kind, payload in events:
+                if kind == "compile":
+                    self.assertFalse(payload.get("include_prompts"))
+            self.assertIn("prompts", out["engineering_verified"])
+            # At capability stage required_outputs no longer demands capability-decisions.json.
+            from unittest.mock import patch as _p
+            with _p.object(project_cli, "_design_transaction", return_value={}), \
+                 _p.object(project_cli, "_resume_walk_stage", return_value="prompts"), \
+                 _p("artifact_compiler.compile_target", return_value={"status": "UNCHANGED"}), \
+                 _p("gate.check_stage", return_value={"status": "PASS", "issues": []}), \
+                 _p("gate.capability_gate", return_value=[]), \
+                 _p.object(project_cli, "_drama_audio_probe", return_value={}):
+                res = project_cli._walk(root, write=True, requested_scope="generate", until="capability")
+            self.assertEqual(res["required_outputs"], ["task/director-manuscript.md"])
+
+    def test_advance_issue_sanitizer_strips_bookkeeping_and_adds_continuity_guidance(self):
+        import project_cli
+        issues = [
+            {"code": "E_CAPABILITY_DISCOVERY_STALE", "path": "task/capability-discovery.json",
+             "reason": "stored inventory differs from current environment; run capability discover, then capability resolve --strict on the current scope first"},
+            {"code": "E_CAPABILITY_DECISION_STALE", "path": "task/capability-decisions.json",
+             "reason": "update actual decisions and discovery_sha256 together"},
+            {"code": "E_FRESHNESS", "artifact_id": "job_contexts",
+             "path": "task/generation/contexts/J01.json",
+             "reason": "contexts do not match current drama-plan sha256; rerun the compiler"},
+            {"code": "E_ENTRY_PREPARATION", "artifact_id": "entry_preparation",
+             "path": "task/storyboard.json",
+             "reason": "SEG02: missing state input; delete start_state or record boundary_tradeoff"},
+        ]
+        clean = project_cli._advance_actionable_issues(issues, Path("/tmp/demo"))
+        for row in clean:
+            blob = str(row.get("reason", "")) + str(row.get("action", ""))
+            self.assertNotIn("capability discover", blob)
+            self.assertNotIn("capability resolve", blob)
+            self.assertNotIn("discovery_sha256", blob)
+            self.assertNotIn("boundary_tradeoff", blob)
+            self.assertNotIn("rerun the compiler", blob)
+        seam_reason = clean[-1]["reason"]
+        for needle in ("当前镜头声明依赖前序连续画面", "硬切", "continued_from", "runtime_refs",
+                       "addguide+video_ref", "extend_from", "windowed_long_video"):
+            self.assertIn(needle, seam_reason)
+        self.assertNotIn("删除 start_state", seam_reason)
+        # Sanitizer output survives _advance_result grouping without truncation of guidance
+        grouped = project_cli._advance_result(
+            {"action": "REPAIR", "stage": "prompts", "issues": clean, "next_query": "h3av task next"}, False)
+        self.assertIn("windowed_long_video", grouped["issues"][-1]["reason"])

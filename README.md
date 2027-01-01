@@ -236,7 +236,7 @@ Galgame 使用独立入口，不调用此视频 Runner。完整操作见 [USAGE.
 | --- | --- | --- |
 | 执行方式 | 已验证的 API 节点工作流 | 原生推理程序及包内 Tela 模板 |
 | 适用场景 | 复杂工作流、自定义节点、特定参考输入 | 满足硬件及程序条件的原生 H3 执行 |
-| 当前单 Job / 单窗参考上限 | 本包当前 ComfyUI 工作流 15 秒 | 普通短片段 124 帧以内可用 `single_pass`；超过即统一走 `windowed_long_video` 连续窗口生成（651 帧仅为引擎单次采样边界，不提供单窗长视频） |
+| 当前单 Job / 单窗参考上限 | 本包当前 ComfyUI 工作流 15 秒 | 普通短片段 124 帧以内可用 `single_pass`；连续长镜头由导演显式选择 `windowed_long_video` 窗口化生成（651 帧为引擎单次采样边界，不是导演切镜上限；真实硬切优先独立镜头素材生成再剪辑） |
 | 连续视频 | 符合条件时使用 AddGuide | 符合条件时使用窗口化或跨 Job Extend |
 | 视频引导 | 真实可达的加载及 `ref_videos` 接线 | 原生视频参考槽 |
 | 准备文档 | [ComfyUI 指南](COMFYUI_SETUP_GUIDE.md) | [Tela 指南](TELA_SETUP_GUIDE.md) |

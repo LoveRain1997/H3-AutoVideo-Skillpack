@@ -11,7 +11,7 @@ Commands (phase 1):
   doctor               verify dirs, permissions, version fingerprints
   update --check       check GitHub version (cached, offline-safe, never writes)
   knowledge register   read-only registration of an existing user knowledge dir
-  knowledge search     locate registered knowledge (--semantic for HNSW semantic recall)
+  knowledge search     locate registered knowledge (--semantic for local vector recall)
   knowledge verify     rehash registered sources, report drift
   skill-source         report which SKILL.md actually wins in this host
 
@@ -29,16 +29,15 @@ Commands (phase 2 — 工程与配置管理，规格 P1):
   这四组由 tools/project_cli.py 实现，CLI 是唯一执行入口：界面只管项目、
   配置与产物，真正的构建与生成仍然走这里。
 
-Commands (phase 3 — 项目阶段门禁，2026-12-11 统一入口收束):
+Commands (阶段推进 — 创作日常只走 task advance，其余为按需诊断/干预入口):
+  task advance         统一任务推进：内部自动派生执行合同、编译与真实技术预检
   inspect              读取项目、业务路线、当前阶段、产物状态（只读）
-  check                执行当前阶段门禁：产物合同 + H3 格式
-  build                prompts 门禁通过后调用共享 templates/build.py 编译工程
-  run                  preflight 门禁通过后调用 runner/run_all.py 实际执行
+  check / build / run  按需手动执行阶段检查、工程编译与运行（task advance 内部已覆盖派生与检查）
   review write/skip    正式审片回执 / 用户跳过回执
-  capability           DICI 能力目录、能力请求校验/解析与盘点（list/check/resolve/audit）
+  capability           H3/引擎能力事实查询与可选请求解析（list/check/resolve；决策不由 JSON 理由门禁裁决）
 
-  AI / Skill 的阶段交付只走这四条命令：BLOCKED 时每条 ERROR 自带
-  Path/Reason/Action，修文件 → 重跑同一命令 → PASS 才算阶段完成。内部
+  AI 阶段推进日常统一走 task advance；inspect / check / build / run 供只读诊断与手动干预：真遇技术阻断时输出
+  具体原因与处理方向，调整设计或绑定后重跑 task advance。内部
   检查模块（gate.py / final_format.py / check_deliverables.py）由这里调度，不直接对 AI 暴露。
 
 Rule: read-only by default. `tela setup ensure --yes` is the only download path inside this
@@ -2416,7 +2415,7 @@ def cmd_knowledge_chapter(a) -> int:
     root = Path(a.project).resolve() if getattr(a, "project", None) else None
     route = getattr(a, "route", None) or (gate_detect_route(root)[0] if root and root.is_dir() else None)
     try:
-        doc = ka.chapter(a.path, locator=getattr(a, "locator", None), route=route, root=root)
+        doc = ka.chapter(a.path, locator=a.locator, line=a.line, route=route, root=root)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         print(f"knowledge chapter: {exc}", file=sys.stderr)
         return 2
@@ -2437,7 +2436,7 @@ def cmd_knowledge_context(a) -> int:
     try:
         doc = ka.writing_context(root, route, job_id=getattr(a, "job", None),
                                  shot_id=getattr(a, "shot", None),
-                                 before=getattr(a, "before", 3), after=getattr(a, "after", 3))
+                                 before=getattr(a, "before", None), after=getattr(a, "after", None))
     except (OSError, ValueError, KeyError, TypeError) as exc:
         print(f"knowledge context: {exc}", file=sys.stderr)
         return 2
@@ -2529,7 +2528,7 @@ def cmd_knowledge_search(a) -> int:
                 domains=getattr(a, "domain", None),
                 auto_refresh=not getattr(a, "no_auto_refresh", False),
                 mmr=getattr(a, "mmr", False),
-                exact=getattr(a, "exact", False),
+                exact=a.exact,
                 detail=getattr(a, "detail", None) or "l1")
             rendered = json.dumps(result, ensure_ascii=False)
             if root:
@@ -3575,6 +3574,7 @@ def main() -> int:
     kch = ksub.add_parser("chapter", help="按问题选定后直接交付知识章节正文（不给 --locator 返回大纲/行号/字数；excluded 条目不交付）")
     kch.add_argument("--path", required=True, help="仓库内相对文件路径")
     kch.add_argument("--locator", default=None, help="完整标题原文（如 '## 章节标题'）；省略时返回大纲")
+    kch.add_argument("--line", type=int, help="与 --locator 一起限定标题行号，精确区分同名小节")
     kch.add_argument("--route", default=None, help="可选路线（用于解析四态）")
     kch.add_argument("--project", default=None, help="可选工程目录（读取项目 knowledge_policy 判断 excluded）")
     ks = ksub.add_parser("search"); ks.add_argument("terms", nargs="+")
@@ -3584,7 +3584,7 @@ def main() -> int:
     knowledge_source = ks.add_mutually_exclusive_group()
     knowledge_source.add_argument("--motion", action="store_true", help="仅查内置动作原文及编号")
     knowledge_source.add_argument("--semantic", action="store_true",
-                                  help="本地 HNSW 语义检索：每个参数是一段独立的专业检索意图（AI 拆解后的完整问题，不是关键词串），返回候选章节定位")
+                                  help="本地语义检索：每个参数是一段独立的专业检索意图（AI 拆解后的完整问题，不是关键词串），返回候选章节定位")
     import reading_receipt as _reading_contract
     _kb_libraries = tuple(_reading_contract.load_contract().get("progressive", {}).get("knowledge_libraries", {}))
     knowledge_source.add_argument("--library", choices=("all",) + _kb_libraries,
@@ -3595,10 +3595,13 @@ def main() -> int:
                     help="仅 --semantic：关闭检索前自动刷新，索引缺失/过期/损坏时直接返回非 OK 状态与原文降级指引")
     ks.add_argument("--mmr", action="store_true",
                     help="仅 --semantic：在 RRF 多查询融合后启用 MMR 多样性筛选，降低相邻主题冗余")
-    ks.add_argument("--exact", action="store_true",
-                    help="仅 --semantic：用精确余弦矩阵搜索替代 HNSW（用于对照基准或精确近邻验证）")
+    search_mode = ks.add_mutually_exclusive_group()
+    search_mode.add_argument("--exact", action="store_true", default=None,
+                             help="仅 --semantic：使用精确余弦搜索（默认由阅读合同决定）")
+    search_mode.add_argument("--hnsw", dest="exact", action="store_false", default=None,
+                             help="仅 --semantic：使用 HNSW 近似搜索，供大语料与对照实验使用")
     ks.add_argument("--detail", choices=("l1", "l2", "l3"), default=None,
-                    help="仅 --semantic：正文展开层级——l1 默认只给定位与摘要，l2 给命中单元原文正文，l3 给父章节完整原文")
+                    help="仅 --semantic：l1 定位与摘要，l2 命中原文，l3 按预算展开父章节并去重，越界时仅给命中原文")
     kidx = ksub.add_parser("index", help="本地 HNSW 语义知识索引（默认/--status 查状态；--build 增量刷新；--rebuild 全量重编码）")
     idx_mode = kidx.add_mutually_exclusive_group()
     idx_mode.add_argument("--status", action="store_true", help="查询索引状态（ready/stale/not_built/incompatible/corrupt，默认行为）")
@@ -3615,10 +3618,10 @@ def main() -> int:
     target = kctx.add_mutually_exclusive_group()
     target.add_argument("--shot", default=None, help="镜头 ID，动作迁移用段 ID，Galgame 用场景 ID")
     target.add_argument("--job", help="舞蹈或短剧 Job ID，按母稿查看本 Job 的实际创作上下文")
-    kctx.add_argument("--before", type=int, default=3,
-                      help="context_refs 默认连续前序提示词路径数（默认 3；可扩展，不是上限）")
-    kctx.add_argument("--after", type=int, default=3,
-                      help="context_refs 默认连续后序提示词路径数（默认 3；可扩展，不是上限）")
+    kctx.add_argument("--before", type=int, default=None,
+                      help="窗口内连续前序 Job 数（缺省回退默认 3；跨镜/长镜头/承接关系需要时可由 AI 任意扩大，不是机械上限，原文随上下文直接返回）")
+    kctx.add_argument("--after", type=int, default=None,
+                      help="窗口内连续后序 Job 数（缺省回退默认 3；跨镜/长镜头/伏笔回扣需要时可由 AI 任意扩大，不是机械上限）")
     kchk = ksub.add_parser("check", help="知识分层/排除/授权事实检查（仓库索引或项目）")
     kchk.add_argument("--project", default=None)
     kchk.add_argument("--route", choices=("dance", "drama", "motion_transfer", "galgame"), default=None)

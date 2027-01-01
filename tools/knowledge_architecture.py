@@ -662,7 +662,7 @@ def related_neighbors(eids, *, route=None, root=None, depth=1, contract=None, re
     }
 
 
-def chapter(path, *, locator=None, route=None, root=None, contract=None):
+def chapter(path, *, locator=None, line=None, route=None, root=None, contract=None):
     """Problem-first on-demand section delivery shared by every professional domain.
 
     Without ``locator`` returns the outline (exact heading locators, ranges, char
@@ -694,12 +694,16 @@ def chapter(path, *, locator=None, route=None, root=None, contract=None):
 
     data = target.read_bytes().replace(b"\r\n", b"\n")
     outline = []
-    for row in rr._outline(data.splitlines(keepends=True)):
+    raw_lines = data.splitlines(keepends=True)
+    lines = [raw.decode("utf8") for raw in raw_lines]
+    offsets = [0]
+    for raw in lines:
+        offsets.append(offsets[-1] + len(raw))
+    for row in rr._outline(raw_lines):
         span, title = row.decode("utf8").strip().split(" ", 1)
         start, end = (int(x) for x in span.split("-"))
-        text = b"".join(data.splitlines(keepends=True)[start - 1:end]).decode("utf8")
         outline.append({"locator": title, "level": len(title) - len(title.lstrip("#")),
-                        "start_line": start, "end_line": end, "chars": len(text)})
+                        "start_line": start, "end_line": end, "chars": offsets[end] - offsets[start - 1]})
     file_digest = rr._sha(data)
     if not locator or not str(locator).strip():
         return {"status": "OUTLINE", "path": rel, "sha256": file_digest,
@@ -719,10 +723,12 @@ def chapter(path, *, locator=None, route=None, root=None, contract=None):
             num = m.group(1)
             exact = [h for h in outline
                      if h["locator"].lstrip("# ").strip().split(" ", 1)[0].rstrip(".") == num]
+    if line is not None:
+        exact = [h for h in exact if h["start_line"] == line]
     if len(exact) > 1:
         return {"status": "LOCATOR_AMBIGUOUS", "path": rel, "locator": want,
                 "candidates": exact,
-                "next": "同名子标题不唯一；改传其父级标题（含 ## 等完整级别）读取整节，或核对标题。"}
+                "next": "同名子标题不唯一，追加 --line 候选的 start_line 精确定位。"}
     if not exact:
         titles = [h["locator"] for h in outline]
         close = difflib.get_close_matches(want, titles, n=6, cutoff=0.35)
@@ -731,7 +737,6 @@ def chapter(path, *, locator=None, route=None, root=None, contract=None):
                 "next": "未找到该标题；从 candidates 选择真实标题重试，或先不带 --locator 获取完整大纲。"}
 
     hit = exact[0]
-    lines = data.decode("utf8").splitlines(keepends=True)
     body = "".join(lines[hit["start_line"] - 1:hit["end_line"]])
     related_states = {eid: policy["entry_states"].get(eid) for eid in sorted(related)}
     return {"status": "OK", "path": rel, "locator": hit["locator"],
@@ -915,15 +920,106 @@ def _drama_chapter(registry, eid, rule, *, design=False):
 
 DEFAULT_CONTEXT_WINDOW = 3
 CONTEXT_READ_RULE = (
-    "Prompt paths are navigation, not content. Before writing, read the full current prompt, "
-    "the full previous/next prompts that exist, and the director master/design for missing "
-    "future prompts; never rely on summaries, excerpts or file names. Expand the contiguous "
-    "window when the directing decision needs it (see ordered_jobs for every job), and read "
-    "any non-contiguous related prompt by its path when setup/payoff, callback, motif, twist "
-    "or another artistic relation requires it. Missing future prompt files are normal and "
-    "must not be created as placeholders. This context is for the writer only; H3 receives "
-    "only the current Job's self-contained native prompt and bound references."
+    "Full texts are delivered inline for writing: director_manuscript.text holds the whole "
+    "director manuscript, and context_refs.current/previous/next plus adjacent_prompts / "
+    "neighbor_context carry full prompt_text for prompt files that already exist (never "
+    "fabricated for unwritten future prompts, which supply their design instead). Read all "
+    "of them before writing. For continuous or cross-Job handoffs, also read real preceding "
+    "visual media where media_exists/file_exists is true (reference_media) rather than "
+    "treating text as real continuity; text context is never a substitute for real media. "
+    "Widen --before/--after when the directing decision needs cross-shot or long-take context "
+    "(not mechanically fixed to 3; ordered_jobs lists every prompt path for non-contiguous "
+    "callbacks/setup-payoff). Missing future prompt files are normal and must not be created "
+    "as placeholders. This context is for the writer only; H3 receives only the current "
+    "Job's self-contained native prompt and bound references."
 )
+
+
+def _read_text_file(root, rel):
+    if not rel:
+        return None
+    try:
+        target = (Path(root) / str(rel)).resolve()
+        if not target.is_relative_to(Path(root).resolve()) or not target.is_file():
+            return None
+        return target.read_text(encoding="utf-8-sig")
+    except OSError:
+        return None
+
+
+def _attach_window_prompt_text(root, refs):
+    """Attach full prompt_text in-place to context_refs window slices that exist."""
+    if not isinstance(refs, dict):
+        return refs
+    for entry in [refs.get("current")] + list(refs.get("previous") or []) + list(refs.get("next") or []):
+        if isinstance(entry, dict) and entry.get("prompt_exists") and entry.get("prompt_readable", True):
+            text = _read_text_file(root, entry.get("prompt_path"))
+            if text is not None:
+                entry["prompt_text"] = text
+    return refs
+
+
+def _reference_media_facts(root, job_id, *, scope_tokens=()):
+    """Real reference-map / runtime media bindings with on-disk existence facts."""
+    import json as _json
+    root = Path(root)
+    out = {
+        "runtime_refs": [],
+        "asset_files": [],
+        "dependency_rule": ("前序 Job 的真实画面/截图媒体只有在其渲染落盘后才存在（media_exists / file_exists "
+                            "如实报告磁盘现状）；文本提示词上下文不代表真实视觉连续性已建立。"),
+    }
+    path = root / "task/reference-map.json"
+    if not path.is_file():
+        return out
+    try:
+        refmap = _json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return out
+    if not isinstance(refmap, dict):
+        return out
+    tokens = {str(t) for t in scope_tokens if t} | {str(job_id), f"job:{job_id}"}
+    per_segment = refmap.get("per_segment") or {}
+    seg = per_segment.get(job_id) if isinstance(per_segment, dict) else None
+    if isinstance(seg, dict):
+        for n, spec in enumerate(seg.get("runtime_refs") or []):
+            if not isinstance(spec, dict):
+                continue
+            src = str(spec.get("source_job") or "")
+            rel = f"runtime_refs/{job_id}_{src}_{n + 1}.png"
+            candidates = [root / rel, root / "runs" / rel]
+            found = next((c for c in candidates if c.is_file()), None)
+            row = dict(spec)
+            row["media_path"] = found.resolve().relative_to(root.resolve()).as_posix() if found else rel
+            row["media_exists"] = found is not None
+            out["runtime_refs"].append(row)
+    for a in refmap.get("assets") or []:
+        if not isinstance(a, dict):
+            continue
+        eff = a.get("effective_scope") or a.get("scope") or []
+        vals = [str(x) for x in eff] if isinstance(eff, list) else [str(eff)]
+        vals = [v for v in vals if v]
+        scoped = not vals or any(v in tokens or (v.startswith("scene:") and v[6:] in tokens) for v in vals)
+        if not scoped:
+            continue
+        f = str(a.get("source") or a.get("path") or "").strip()
+        if not f:
+            continue
+        target = Path(f)
+        if not target.is_absolute():
+            target = root / f
+        out["asset_files"].append({
+            "asset_id": a.get("asset_id"), "role": a.get("role"),
+            "file": f.replace("\\", "/"), "file_exists": target.is_file(),
+        })
+    return out
+
+
+def _is_legacy_art_json_issue(issue) -> bool:
+    import json as _json
+    s = _json.dumps(issue, ensure_ascii=False)
+    return any(token in s for token in (
+        "E_DANCE_COMPOSITION", "art-direction.json", "dance-composition.json"))
 
 
 def _context_file(root, rel):
@@ -937,13 +1033,16 @@ def _context_file(root, rel):
 
 
 def context_ref_paths(root, ordered_jobs, current_job_id, *, before=DEFAULT_CONTEXT_WINDOW,
-                      after=DEFAULT_CONTEXT_WINDOW, authorities=()):
-    """Mechanical playback-order path index shared by drama and dance writers.
+                      after=DEFAULT_CONTEXT_WINDOW, authorities=(), include_text=False):
+    """Playback-order prompt index shared by drama and dance writers.
 
-    ``ordered_jobs`` must already be in playback order. Each row carries a job id,
-    prompt path, design pointers for the missing-prompt case and optional shot ids.
-    This function only locates files; it never judges artistic relation or opens them.
+    ``ordered_jobs`` must already be in playback order. With ``include_text=True``
+    the active window slices (``current``/``previous``/``next``) also carry full
+    ``prompt_text`` when the file exists and is readable; ``ordered_jobs`` always
+    stays a lightweight path/design-pointer index. Never writes or invents files.
     """
+    before = DEFAULT_CONTEXT_WINDOW if before is None else before
+    after = DEFAULT_CONTEXT_WINDOW if after is None else after
     if not isinstance(before, int) or not isinstance(after, int) or before < 0 or after < 0:
         raise ValueError("context window --before/--after must be non-negative integers")
     rows = list(ordered_jobs or [])
@@ -952,7 +1051,7 @@ def context_ref_paths(root, ordered_jobs, current_job_id, *, before=DEFAULT_CONT
         raise ValueError(f"Job not found in context index: {current_job_id}")
     index = ids.index(current_job_id)
 
-    def entry(i):
+    def entry(i, with_text=False):
         row = rows[i]
         rel = Path(row["prompt_path"]).as_posix()
         files = _context_file(root, rel)
@@ -962,6 +1061,10 @@ def context_ref_paths(root, ordered_jobs, current_job_id, *, before=DEFAULT_CONT
             out["design_refs"] = list(row["design_refs"])
         if row.get("shot_ids"):
             out["shot_ids"] = list(row["shot_ids"])
+        if with_text and files["exists"] and files["readable"]:
+            text = _read_text_file(root, rel)
+            if text is not None:
+                out["prompt_text"] = text
         return out
 
     ordered = [entry(i) for i in range(len(rows))]
@@ -979,9 +1082,9 @@ def context_ref_paths(root, ordered_jobs, current_job_id, *, before=DEFAULT_CONT
         "window": {"default_before": DEFAULT_CONTEXT_WINDOW,
                    "default_after": DEFAULT_CONTEXT_WINDOW,
                    "active_before": before, "active_after": after},
-        "current": entry(index),
-        "previous": [ordered[i] for i in range(lo, index)],
-        "next": [ordered[i] for i in range(index + 1, hi)],
+        "current": entry(index, with_text=include_text),
+        "previous": [entry(i, with_text=include_text) for i in range(lo, index)],
+        "next": [entry(i, with_text=include_text) for i in range(index + 1, hi)],
         "ordered_jobs": ordered,
         "authorities": auth,
         "read_rule": CONTEXT_READ_RULE,
@@ -1003,6 +1106,8 @@ def _writing_view(root, route, *, job_id=None, shot_id=None,
                   before=DEFAULT_CONTEXT_WINDOW, after=DEFAULT_CONTEXT_WINDOW):
     import review_coverage as rc
     root = Path(root).resolve()
+    before = DEFAULT_CONTEXT_WINDOW if before is None else before
+    after = DEFAULT_CONTEXT_WINDOW if after is None else after
     if job_id is not None:
         if route == "dance":
             return dance_job_context(root, route, job_id, before=before, after=after)
@@ -1012,7 +1117,13 @@ def _writing_view(root, route, *, job_id=None, shot_id=None,
         plan = root / SHOT_SOURCES["drama"][0]
         if not plan.resolve().is_relative_to(root):
             raise ValueError("plan path escapes project")
-        return build_context(plan, job_id, root / "project.json", before=before, after=after)
+        doc = build_context(plan, job_id, root / "project.json", before=before, after=after)
+        _enrich_drama_writing_context(root, doc, job_id)
+        manuscript_ok = bool((doc.get("director_manuscript") or {}).get("exists")
+                            and (doc.get("director_manuscript") or {}).get("text"))
+        if manuscript_ok and isinstance(doc.get("issues"), list):
+            doc["issues"] = [i for i in doc["issues"] if not _is_legacy_art_json_issue(i)]
+        return doc
     doc = shot_context(root, route, shot_id)
     if questions := rc.shot_direction(route):
         doc["shot_direction"] = questions
@@ -1052,6 +1163,101 @@ def _writing_view(root, route, *, job_id=None, shot_id=None,
         local["nodes"] = [row for row in (master.get("route_graph") or {}).get("nodes", [])
                           if row.get("scene") == shot_id]
         doc["design"] = rc._artistic_text(local)
+    return doc
+
+
+def _enrich_drama_writing_context(root, doc, job_id):
+    """Attach manuscript + adjacent full prompt texts/designs to drama writing context.
+
+    Applied only in ``writing_context`` (not ``project_job``), so persisted
+    ``task/generation/contexts/<JOB>.json`` execution contexts stay lean.
+    """
+    import json as _json
+    root = Path(root)
+    manuscript_rel = "task/director-manuscript.md"
+    manuscript_path = root / manuscript_rel
+    manuscript_exists = manuscript_path.is_file()
+    manuscript_text = _read_text_file(root, manuscript_rel) if manuscript_exists else None
+    doc["director_manuscript"] = {
+        "path": manuscript_rel,
+        "exists": manuscript_exists,
+        "role": "sole artistic authority; read the whole file before writing this prompt",
+    }
+    if manuscript_text is not None:
+        doc["director_manuscript"]["text"] = manuscript_text
+    else:
+        doc["director_manuscript"]["warning"] = "缺少 task/director-manuscript.md（非阻断提示）；上下文附现有分镜/计划设计与相邻提示词原文"
+
+    _attach_window_prompt_text(root, doc.get("context_refs"))
+
+    plan_doc = None
+    plan_path = root / SHOT_SOURCES["drama"][0]
+    if plan_path.is_file():
+        try:
+            loaded = _json.loads(plan_path.read_text(encoding="utf-8-sig"))
+            plan_doc = loaded if isinstance(loaded, dict) else None
+        except (OSError, ValueError):
+            plan_doc = None
+    flat = []
+    for scene in (plan_doc or {}).get("scenes") or []:
+        if not isinstance(scene, dict):
+            continue
+        for item in scene.get("jobs") or []:
+            if isinstance(item, dict) and item.get("job_id"):
+                flat.append((scene, item))
+    ids = [str(item.get("job_id")) for _, item in flat]
+    if job_id not in ids:
+        return doc
+    index = ids.index(job_id)
+    refs_win = (doc.get("context_refs") or {}).get("window") or {}
+    before = int(refs_win.get("active_before", DEFAULT_CONTEXT_WINDOW))
+    after = int(refs_win.get("active_after", DEFAULT_CONTEXT_WINDOW))
+    lo, hi = max(0, index - before), min(len(flat), index + after + 1)
+
+    ordered_rows = (doc.get("context_refs") or {}).get("ordered_jobs") or []
+
+    def neighbor_entry(i):
+        scene, item = flat[i]
+        jid = str(item.get("job_id"))
+        prompt_rel = (ordered_rows[i].get("prompt_path")
+                      if i < len(ordered_rows) and ordered_rows[i].get("prompt_path")
+                      else f"prompts/job{i + 1:02d}.md")
+        files = _context_file(root, prompt_rel)
+        shots_all = [s for s in (scene.get("shots") or []) if isinstance(s, dict)]
+        from build_drama_job_context import _job_shot_ids
+        shot_ids = _job_shot_ids(item)
+        if shot_ids:
+            shot_rows = [s for s in shots_all if str(s.get("shot_id")) in shot_ids]
+        else:
+            shot_rows = shots_all
+        scene_info = {k: scene[k] for k in (
+            "scene_id", "location_asset_id", "location", "setting", "time_of_day",
+            "atmosphere", "summary", "description", "visual_style") if k in scene}
+        shot_designs = [dict(s) for s in shot_rows]
+        shot_ids_set = {str(s.get("shot_id")) for s in shot_rows if s.get("shot_id")}
+        scope_tokens = {jid, f"job:{jid}", str(scene.get("scene_id") or "")} | shot_ids_set
+        entry = {
+            "job_id": jid,
+            "prompt_file": prompt_rel,
+            "prompt_exists": files["exists"],
+            "job": {k: v for k, v in item.items() if k != "timeline"},
+            "scene": scene_info,
+            "shot_designs": shot_designs,
+            "reference_media": _reference_media_facts(root, jid, scope_tokens=scope_tokens),
+        }
+        if files["exists"] and files["readable"]:
+            text = _read_text_file(root, prompt_rel)
+            if text is not None:
+                entry["prompt_text"] = text
+        return entry
+
+    doc["neighbor_context"] = {
+        "current": neighbor_entry(index),
+        "previous": [neighbor_entry(i) for i in range(lo, index)],
+        "next": [neighbor_entry(i) for i in range(index + 1, hi)],
+    }
+    cur_media = doc["neighbor_context"]["current"]["reference_media"]
+    doc["reference_media"] = cur_media
     return doc
 
 
@@ -1149,7 +1355,7 @@ def _facing_shot(body, side):
 
 def dance_job_context(root, route, job_id, *, before=DEFAULT_CONTEXT_WINDOW,
                       after=DEFAULT_CONTEXT_WINDOW):
-    """Read-only writing context. Project the same Job as the artist review."""
+    """Read-only writing context. Manuscript-first full-text context for one Job."""
     import dance_jobs
     import director_intent
     import dance_singing
@@ -1157,6 +1363,8 @@ def dance_job_context(root, route, job_id, *, before=DEFAULT_CONTEXT_WINDOW,
     if route != "dance":
         raise ValueError("--job 适用于 dance；其他路线请用 --shot")
     root = Path(root).resolve()
+    before = DEFAULT_CONTEXT_WINDOW if before is None else before
+    after = DEFAULT_CONTEXT_WINDOW if after is None else after
     board = rc._json_doc(root, "task/storyboard.json")
     if not isinstance(board, dict):
         raise ValueError("无法读取 task/storyboard.json")
@@ -1166,11 +1374,32 @@ def dance_job_context(root, route, job_id, *, before=DEFAULT_CONTEXT_WINDOW,
         raise ValueError(f"Job not found: {job_id}")
     job = jobs[index]
     doc = shot_context(root, route, job=job)
+    manuscript_rel = "task/director-manuscript.md"
+    manuscript_path = root / manuscript_rel
+    manuscript_exists = manuscript_path.is_file()
+    manuscript_text = _read_text_file(root, manuscript_rel) if manuscript_exists else None
+    doc["director_manuscript"] = {
+        "path": manuscript_rel,
+        "exists": manuscript_exists,
+        "role": "sole artistic authority; read the whole file before writing this prompt",
+    }
+    if manuscript_text is not None:
+        doc["director_manuscript"]["text"] = manuscript_text
+    else:
+        doc["director_manuscript"]["warning"] = "缺少 task/director-manuscript.md（非阻断提示）：先写整片导演母稿"
     brief = writing_brief(route, "prompts", excluded=doc["states"]["excluded"])
     if brief:
         doc["writing"] = brief
-    composition = rc._json_doc(root, "task/dance-composition.json") or {}
-    designs = rc.dance_timed_design(root, jobs[max(0, index-1):index+2], composition)
+    composition_rel = "task/dance-composition.json"
+    composition_path = root / composition_rel
+    composition_exists = composition_path.is_file()
+    composition = rc._json_doc(root, composition_rel) or {}
+    if not isinstance(composition, dict):
+        composition = {}
+    lo, hi = max(0, index - before), min(len(jobs), index + after + 1)
+    # Cover both the full requested window and phrase_neighbors' immediate sides.
+    d_lo, d_hi = max(0, min(lo, index - 1)), min(len(jobs), max(hi, index + 2))
+    designs = rc.dance_timed_design(root, jobs[d_lo:d_hi], composition)
     design = designs[job["prompt_file"]]
     import dance_reference_analysis as dra
     direction = dra.direction(root, jobs=jobs)
@@ -1179,8 +1408,9 @@ def dance_job_context(root, route, job_id, *, before=DEFAULT_CONTEXT_WINDOW,
                                     "先按 mv-directing §1A 补足取舍，再写词。"))
     if job_id in direction["by_job"]:
         design["reference_direction"] = direction["by_job"][job_id]
-    if "dance_composition_segment" not in design:
-        doc["issues"].append(_issue("E_DANCE_COMPOSITION", "task/dance-composition.json",
+    if ("dance_composition_segment" not in design and composition.get("segments")
+            and board.get("schema") != "storyboard/v2"):
+        doc["issues"].append(_issue("E_DANCE_COMPOSITION", composition_rel,
                                     f"未找到 {job['segment_id']} 的编舞", "核对段 ID 和编舞母稿。"))
     intent = dict(director_intent.resolve_for_project(root, route).get("intent") or {})
     intent.pop("performance_events", None)
@@ -1206,6 +1436,17 @@ def dance_job_context(root, route, job_id, *, before=DEFAULT_CONTEXT_WINDOW,
     for sid in job["shot_ids"]:
         groups.update(shot_look(intent, job["segment_id"], sid).get("groups", {}))
     neighbors = dance_jobs.phrase_neighbors(jobs, designs, index)
+    authority_specs = [
+        {"role": "director_manuscript", "path": manuscript_rel},
+        {"role": "storyboard", "path": "task/storyboard.json"},
+    ]
+    for role, rel in (("choreography_master", composition_rel),
+                      ("director_master", "task/art-direction.json"),
+                      ("creative_context", "task/creative_context.json"),
+                      ("cuts_manifest", "task/cuts_manifest.json"),
+                      ("music_analysis", "task/music-analysis.json")):
+        if (root / rel).is_file():
+            authority_specs.append({"role": role, "path": rel})
     refs = context_ref_paths(
         root,
         [{
@@ -1216,20 +1457,43 @@ def dance_job_context(root, route, job_id, *, before=DEFAULT_CONTEXT_WINDOW,
                 if j.get("legacy_single_job") else
                 [f"task/storyboard.json#/segments/{j['segment_index'] - 1}"
                  f"/jobs/{j['job_index'] - 1}"]
-            ) + [f"task/dance-composition.json#/segments/{j['segment_index'] - 1}"],
+            ) + ([f"{composition_rel}#/segments/{j['segment_index'] - 1}"]
+                 if composition_exists else []),
             "shot_ids": j.get("shot_ids") or [],
         } for j in jobs],
         job_id, before=before, after=after,
-        authorities=(
-            {"role": "storyboard", "path": "task/storyboard.json"},
-            {"role": "choreography_master", "path": "task/dance-composition.json"},
-            {"role": "director_master", "path": "task/art-direction.json"},
-            {"role": "creative_context", "path": "task/creative_context.json"},
-            {"role": "cuts_manifest", "path": "task/cuts_manifest.json"},
-            {"role": "music_analysis", "path": "task/music-analysis.json"},
-        ),
+        authorities=authority_specs, include_text=True,
     )
     doc["context_refs"] = refs
+    adjacent = {"previous": [], "next": []}
+    for side, indices in (("previous", range(lo, index)), ("next", range(index + 1, hi))):
+        for i in indices:
+            j = jobs[i]
+            pf = j["prompt_file"]
+            files = _context_file(root, pf)
+            neighbor_design = dict(designs[pf])
+            # Audio performance events stay local to each Job's own clock
+            # (same projection as current Job's design -> performance_audio).
+            neighbor_design.pop("performance_events", None)
+            row = {
+                "job_id": j["id"],
+                "prompt_file": pf,
+                "prompt_exists": files["exists"],
+                "design": neighbor_design,
+                "reference_media": _reference_media_facts(
+                    root, j["id"],
+                    scope_tokens={j["id"], j["segment_id"], *(j.get("shot_ids") or [])}),
+            }
+            if files["exists"] and files["readable"]:
+                text = _read_text_file(root, pf)
+                if text is not None:
+                    row["prompt_text"] = text
+            adjacent[side].append(row)
+    doc["adjacent_prompts"] = adjacent
+    doc["reference_media"] = _reference_media_facts(
+        root, job["id"], scope_tokens={job["id"], job["segment_id"], *(job.get("shot_ids") or [])})
+    if manuscript_text:
+        doc["issues"] = [i for i in doc.get("issues") or [] if not _is_legacy_art_json_issue(i)]
     direction_view = dance_direction(root, jobs, [index], intent)[job["prompt_file"]]
     doc["job"] = rc._artistic_text({
         **{k: job[k] for k in ("id", "prompt_file", "segment_id", "start", "end", "seconds")},

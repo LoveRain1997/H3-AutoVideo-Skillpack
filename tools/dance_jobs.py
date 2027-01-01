@@ -248,15 +248,27 @@ def _job_view(jid, seg_id, seg_index, job_index, prompt_file, raw, unit_list,
     return descriptor
 
 
+def _safe_prompt_rel(raw_value, default):
+    rel = str(raw_value or default).strip().replace("\\", "/")
+    p = Path(rel)
+    if not rel or p.is_absolute() or ".." in p.parts or re.match(r"^[A-Za-z]:", rel):
+        raise DanceJobsError(f"prompt_file 必须是工程内相对路径：{raw_value!r}")
+    return rel
+
+
 def _legacy_job(seg, seg_index, shots, seconds):
     seg_id = str(seg.get("id") or f"SEG{seg_index:02d}")
+    shot_pf = ((shots[0].get("prompt_path") or shots[0].get("prompt_file"))
+               if len(shots) == 1 and isinstance(shots[0], dict) else None)
+    prompt_rel = _safe_prompt_rel(seg.get("prompt_path") or seg.get("prompt_file") or shot_pf,
+                                  f"prompts/seg{seg_index:02d}.md")
     descriptor = {
         "id": seg_id,
         "segment_id": seg_id,
         "segment_index": seg_index,
         "job_index": 1,
         "legacy_single_job": True,
-        "prompt_file": f"prompts/seg{seg_index:02d}.md",
+        "prompt_file": prompt_rel,
         "shots": shots,
         "shot_ids": _shot_ids(shots, strict=False),
         "unit_ids": [],
@@ -284,7 +296,7 @@ def _legacy_job(seg, seg_index, shots, seconds):
             ordered_units, _ = _segment_units(shots)
             by_id = {str(s.get("id")).strip(): s for s in shots}
             view = _job_view(
-                seg_id, seg_id, seg_index, 1, f"prompts/seg{seg_index:02d}.md", None,
+                seg_id, seg_id, seg_index, 1, prompt_rel, None,
                 ordered_units, by_id, 0.0, float(seconds), float(seconds),
                 legacy=True, segment=seg)
             descriptor.update({
@@ -316,11 +328,10 @@ def _phrase_continuity_declared(job, first_shot):
 
 
 def _phrase_seam(prev_job, next_job, *, scope):
-    """Detect a dance phrase split by a Job boundary; return a note when declared.
+    """Detect a dance phrase label shared across a Job boundary; return an advisory note.
 
-    Raising is reserved for the necessary execution condition being absent: the
-    next Job declares no continuity mechanism at all. Once declared, the seam is
-    left to entry_preparation's real-input checks rather than blocked here.
+    dance_phrase_id is an optional reference label, never a structural gate:
+    Python never forces merging Jobs or inventing continuity declarations here.
     """
     # Legacy segments can predate the Shot timeline. Missing IDs do not prove a shared Shot.
     if not prev_job["shots"] or not next_job["shots"]:
@@ -344,21 +355,18 @@ def _phrase_seam(prev_job, next_job, *, scope):
     phrase_b = str(next_first.get("dance_phrase_id") or "").strip()
     if not (phrase_a and phrase_b and phrase_a == phrase_b):
         return None
-    if _phrase_continuity_declared(next_job, next_first):
-        return {
-            "phrase_id": phrase_a,
-            "from_job": prev_job["id"],
-            "to_job": next_job["id"],
-            "scope": scope,
-            "advisory": ("prefer one continuous Job for the full phrase; split kept because the next Job "
-                         "declares a continuity mechanism; real state input is validated by entry_preparation"),
-        }
-    raise DanceJobsError(
-        f"{scope}: Job 边界 {prev_job['id']}→{next_job['id']} 切断了同一舞句 "
-        f"dance_phrase_id={phrase_a!r}。先考虑用一个连续 Job 承载完整舞句；"
-        f"确需拆分时，在 {next_job['id']} 声明真实连续性承接（continuity_mode / "
-        "entry_preparation / continued_from），由 entry_preparation 校验实际状态输入，"
-        "只有无法提供必要执行条件时才阻断")
+    declared = _phrase_continuity_declared(next_job, next_first)
+    return {
+        "phrase_id": phrase_a,
+        "from_job": prev_job["id"],
+        "to_job": next_job["id"],
+        "scope": scope,
+        "advisory": (
+            "prefer one continuous Job for the full phrase when intentional; split kept across Job "
+            "boundary (declared continuity mechanism present)" if declared else
+            "dance_phrase_id spans a Job boundary (advisory only): prefer one continuous Job if the "
+            "director intends an unbroken phrase; no forced merge or continuity declaration"),
+    }
 
 
 def jobs_for_segment(seg, seg_index):
@@ -450,10 +458,8 @@ def jobs_for_segment(seg, seg_index):
         start = min(u["segment_start"] for u in unit_list)
         end = max(u["segment_end"] for u in unit_list)
         seconds_job = end - start
-        prompt_file = str(raw.get("prompt_file") or f"prompts/seg{seg_index:02d}-j{jidx:02d}.md")
-        want_prompt = f"prompts/seg{seg_index:02d}-j{jidx:02d}.md"
-        if prompt_file != want_prompt:
-            raise DanceJobsError(f"{jid}: prompt_file 由段号与 Job 序号决定，应为 {want_prompt}")
+        prompt_file = _safe_prompt_rel(raw.get("prompt_path") or raw.get("prompt_file"),
+                                       f"prompts/seg{seg_index:02d}-j{jidx:02d}.md")
         if "seconds" in raw and (not _num(raw["seconds"])
                                  or abs(float(raw["seconds"]) - seconds_job) > TOL):
             raise DanceJobsError(f"{jid}: seconds={raw.get('seconds')} 与镜头时间轴 {seconds_job:.3f}s 不符")
@@ -474,11 +480,8 @@ def jobs_for_segment(seg, seg_index):
         raise DanceJobsError(
             f"{seg_id}: jobs[].shots/unit_refs 必须按时间轴顺序恰好分区覆盖全部镜头与生成单元；"
             f"缺失镜头={missing_shots}，重复单元={dup}")
-    # A phrase crossing a Job boundary is a directing decision, not a structural
-    # syntax error. Prefer one continuous Job; when the director keeps the split,
-    # require a declared continuity mechanism so the existing entry_preparation
-    # checks can verify a real state input at build/run time. Never invent state
-    # from the phrase id itself, and never rely on Job ids to detect the seam.
+    # A phrase label crossing a Job boundary is only an advisory note; Python never
+    # forces merging Jobs or inventing continuity declarations from labels.
     for prev_job, next_job in zip(out, out[1:]):
         note = _phrase_seam(prev_job, next_job, scope=seg_id)
         if note:
@@ -504,7 +507,7 @@ def cut_matches(cut, index, sid):
 
 def job_track(source, job, field="audio_file"):
     """Project a track onto the same Job window for compilation, preflight and merge."""
-    if (abs(job["start"]) <= TOL and abs(job["seconds"] - float(job["segment"]["seconds"])) <= TOL):
+    if (abs(job["start"]) <= TOL and abs(job["seconds"] - float(job["segment"].get("seconds") or job["end"])) <= TOL):
         return source
     suffix = "-driver" if field == "audio_driver_file" else ""
     return "task/audio_cuts/" + slice_name(source, job["id"], suffix)
@@ -528,7 +531,7 @@ def split_master_cuts(board, cuts):
         if not cut_matches(cut, index, job["segment_id"]):
             raise DanceJobsError(f"{job['id']}: 母带切段顺序不一致")
         start, end = float(cut["start"]), float(cut["end"])
-        if abs((end - start) - float(job["segment"]["seconds"])) > TOL:
+        if abs((end - start) - float(job["segment"].get("seconds") or job["end"] - job["start"])) > TOL:
             raise DanceJobsError(f"{job['id']}: 母带与分镜时长冲突")
         source = cut.get("audio_file") or cut.get("file")
         if not source:
@@ -659,19 +662,14 @@ def phrase_neighbors(jobs, designs, index):
         shot = job["shots"][pos]
         design = designs[job["prompt_file"]]
         edge = {"job_id": job["id"], "prompt_file": job["prompt_file"],
-                **{k: shot[k] for k in ("id", "dance_phrase_id", "motion_refs", "motion_detail",
-                                        "visible_action_focus", "camera", "size", "transition_kind",
-                                        "cut_reason_in", "cut_reason_out", "transition_note",
-                                        "dancer_space", "handoff_point", "start_state", "end_state") if k in shot}}
+                "shot_id": shot.get("id"),
+                "design_source": "task/director-manuscript.md"}
+        for key in ("transition_kind", "continued_from", "continues_as"):
+            if shot.get(key) is not None:
+                edge[key] = shot[key]
         if job["shot_windows"]:
             w = job["shot_windows"][pos]
             edge["shot_window_s"] = [w["global_start"], w["global_end"]]
-            # The pose at the end of the full Shot may be several Jobs away.
-            if w["global_start"] > w["shot_start"] + TOL:
-                edge.pop("start_state", None)
-            if w["global_end"] < w["shot_end"] - TOL:
-                edge.pop("end_state", None)
-                edge.pop("handoff_point", None)
         if job["generation_units"]:
             if phase := job["generation_units"][pos].get("action_phase"):
                 edge["action_phase"] = phase

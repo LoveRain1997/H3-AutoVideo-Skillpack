@@ -72,10 +72,10 @@
 
 | 判断 | 短剧 | 舞蹈 / MV | 静帧 |
 |---|---|---|---|
-| 视觉命题 / 母题定义 | `directorial_thesis.visual_principle` + 可选 `directorial_thesis.visual_motif` | `task/art-direction.json` → `visual_motif`、`motifs[]`（`name` / `returns_at` / `variation`） | 同左（导演构思是静帧依据） |
+| 视觉命题 / 母题定义 | `directorial_thesis.visual_principle` + 可选 `directorial_thesis.visual_motif` | `task/director-manuscript.md` 的视觉命题与母题段落（legacy `art-direction.json` → `visual_motif`、`motifs[]` 兼容） | 同左（导演构思是静帧依据） |
 | 母题在本镜的落点 | `shots[].composition.visual_hierarchy` / `still_design.motif`（可选） | `shots[].composition` / `still_design.motif`（可选） | `shots[].still_design.motif`（可选） |
 | 跨镜头尺度 | `shots[].composition.shot_size` / `frame_subjects`、自然语言镜头提示词与剪辑设计 | `shots[].size` / `composition`、`cinematic_grammar` | `still_design.narrative`（可选） |
-| 色彩叙事 | `scenes[].art_direction.color` / `director_intent.style_brief` | `art-direction.json` 的 `cinematic_grammar` / 场景 `art_direction` | 静帧服从 `art_direction` |
+| 色彩叙事 | `scenes[].art_direction.color` / `director_intent.style_brief` | `task/director-manuscript.md` 的摄影与色彩基准（legacy `art-direction.json` 的 `cinematic_grammar` / 场景 `art_direction` 兼容） | 静帧服从母稿/导演构思 |
 | 能量/特效尺度 | `vfx_events[]` + `director_intent.execution_intent` | 声音/特效设计字段 | 动作静帧 `VFX & impact` 层 |
 
 母题、尺度递进与色彩叙事都**不设为必填字段、不设固定数量/固定镜头数**；导演只在真正需要时写，写进现有字段并在提示词里转成观众可见的画面事实，不把"母题""尺度递进"等术语名写进 H3 正文。

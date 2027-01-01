@@ -27,7 +27,7 @@ AI 直接用标准文件编辑工具新增、修改、移动、重命名或删�
 
 1. **获取跨进程互斥锁**：对同一缓存索引目录加排他文件锁（Windows 用 `msvcrt.locking`，POSIX 用 `fcntl.flock`），并发刷新排队执行。
 2. **语料差异检测**：按规范化 LF 文本计算各语料文件 SHA256、知识单元 `unit_id`（由相对路径、起始行、标题 `locator` 与块序号派生）与 `_embed_text` 内容哈希。
-3. **增量向量编码**：向量缓存键为 `namespace + 文本哈希`（`namespace` 含模型仓库、版本、模型文件、维度、`embed_version` 模板版本与池化方式）。未变化文本命中缓存直接复用；只把新增或修改的文本交给编码器批量编码。构建完成后缓存裁剪为当前有效键集合，已删知识的向量一并清除。
+3. **增量向量编码**：向量缓存键为 `namespace + 文本哈希`（`namespace` 含模型仓库、版本、模型和分词器的本地文件标识、大小、修改时间、运行库版本、处理器、截断长度、维度、`embed_version` 模板版本与池化方式）。未变化文本命中缓存直接复用；只把新增或修改的文本交给编码器批量编码。构建完成后缓存裁剪为当前有效键集合，已删知识的向量一并清除。
 4. **完整重建 HNSW 图**：以当前全部有效单元向量构建干净图；过滤条件不写入图，查询时按项目四态与 `--domain` 动态过滤。
 5. **构建期指纹复核与原子替换**：抽取前后、建图前后分别重算全语料指纹。任一次不一致说明构建期间其他 Agent 改动了知识，本轮不发布并自动重试（默认最多 3 次）；仍不稳定则报错退出，绝不把旧内容贴新指纹后声明 `ready`。一致时先把 `graph.npz`、`graph.json`、`units.json`、`manifest.json` 全部写入独立暂存目录并自检通过，再在锁内原子换入正式索引目录。
 
@@ -55,7 +55,7 @@ AI 直接用标准文件编辑工具新增、修改、移动、重命名或删�
 | `python scripts/h3av.py knowledge index --build` | 增量刷新：幂等检查、下载缺失模型、复用未变向量、重建图、原子替换；成功输出 `status: ready` 与 `reencoded` / `cache_hits` / `pruned_vectors` 统计，退出码 0。可与 `--force` 同用强制重排建图但继续复用向量缓存 |
 | `python scripts/h3av.py knowledge index --rebuild` | 强制全量重编码并重建索引（仅模型迁移或向量损坏修复使用） |
 | `python scripts/h3av.py knowledge index --benchmark [--sample-size N]` | 在索引向量上对比 HNSW 与精确余弦搜索的 `Recall@K` 与平均/P95 延迟（stdout JSON 报告，不写工程产物） |
-| `python scripts/h3av.py knowledge search --semantic "<意图1>" "<意图2>" [--domain 知识域ID或中文名] [--route R] [--project P] [--limit K] [--detail l1\|l2\|l3] [--mmr] [--exact] [--no-auto-refresh]` | 多意图批量编码、召回融合与渐进返回；自动维护索引新鲜度。`--no-auto-refresh` 用于只读诊断（索引未就绪时直接返回 `INDEX_*` 非 OK 状态） |
+| `python scripts/h3av.py knowledge search --semantic "<意图1>" "<意图2>" [--domain 知识域ID或中文名] [--route R] [--project P] [--limit K] [--detail l1\|l2\|l3] [--mmr] [--exact \| --hnsw] [--no-auto-refresh]` | 多意图批量编码、召回融合与渐进返回；自动维护索引新鲜度。`--no-auto-refresh` 用于只读诊断（索引未就绪时直接返回 `INDEX_*` 非 OK 状态） |
 | `python scripts/h3av.py knowledge check --repo` | 检查合同、文件存在性、知识域映射完整性与配置合法性（含 `retrieval` 参数校验），并在返回 JSON 的 `index` 字段附带本地索引只读状态；本地尚未建索引不影响仓库静态检查 PASS |
 | `python scripts/h3av.py knowledge check --index` | 维护者在索引刷新后核验本地派生索引确为 `ready`，非 `ready` 报 `E_KNOWLEDGE_INDEX_NOT_READY` 并返回 `status: BLOCKED` |
 
@@ -87,18 +87,20 @@ Embedding 模型（`repo`/`revision`/`model_file`）、向量维度 `dimension`�
 1. **Contextual Retrieval（上下文增强向量输入）**：索引构建时 CLI 从标题结构与合同域标签确定性生成 `_embed_text`，格式为 `知识域：<域名列表>`、`章节：<标题面包屑>`、空行加正文。同一“停顿/收势”在舞蹈动作、摄影机制动、剪辑节奏中的语义由此区分，不依赖关键词字典，也不额外调用 LLM 生成摘要。
 2. **Qwen3 查询格式核实**：查询侧用模型推荐的 `Instruct: {query_instruction}\nQuery:{query}` 包装（`query_instruction` 在合同 `embedding.query_instruction` 统一配置），文档侧不加 instruction；池化为 `attention_mask` 最后一个非 pad token（last-token pooling），再做 L2 归一化；当前使用的 Qwen3-embedding ONNX int8 导出模型图内含按整批张量取激活最大值的 `DynamicQuantizeLinear` 节点，对该模型（及经一致性测试证实有同类漂移的配置）采用精确 token 长度零填充逐序列编码再 L2 归一化：跨文本填充或批邻居会改变量化缩放系数使同段文本向量漂移，逐条无填充编码保证缓存向量与实时向量一致、查询与文档处于同一量化尺度，且实测吞吐更高。该结论仅限当前模型导出与配置，**不推广为所有 Embedding 模型都禁止批处理的全局规则**；更换模型或导出格式时须先重测批量编码与逐条编码的一致性，再决定采用批量或逐条编码。`semantic_search` 在单次模型会话内完成全部查询编码。
 3. **AI Query Rewriting（多意图拆解）**：AI 先按 Reframe 把用户生活化描述拆成不同专业视角的完整问题（例如把“丝滑、突然停住又弹出去”拆成动作动力学阻尼与回弹、节奏停顿与重音、摄影惯性跟拍与急推、姿态控制与状态转换等独立意图），作为多个位置参数传给一次 `knowledge search --semantic`。不要把所有视角压成一句话单向量，也不需要为检索启动额外 AI 子代理。
-4. **RRF 融合与同节折叠**：每个意图独立召回候选池后，CLI 用倒数排名融合 `RRF(d) = Σ 1/(rrf_k + r_i(d))`（`rrf_k` 默认 60）合并排名，同时保留每条意图的原始 `score` 与 `rank` 于 `matched_queries`；同一小节拆出的多个相邻文本块折叠为一个候选（保留最高排名块并给 `parent_locator`/`chapter_command`），避免长节相邻片段霸占 Top K。可选 `--mmr` 在 RRF 相关性基础上用向量相似度惩罚重复方向，兼顾多样性。RRF 与 MMR 都是通用数学检索算法，不参与创作意图理解。
+4. **RRF 融合与同节折叠**：每个独立问题先保留排名第一的章节（去重，容量不足时按输入顺序并列出 `queries_without_top_hit`），CLI 余位用倒数排名融合 `RRF(d) = Σ 1/(rrf_k + r_i(d))`（`rrf_k` 默认 60）合并排名，同时保留每条意图的原始 `score` 与 `rank` 于 `matched_queries`；同一小节拆出的多个相邻文本块折叠为一个候选（保留最高排名块并给 `parent_locator`/`chapter_command`），避免长节相邻片段霸占 Top K。可选 `--mmr` 在 RRF 相关性基础上用向量相似度惩罚重复方向，兼顾多样性。RRF 与 MMR 都是通用数学检索算法，不参与创作意图理解。
 5. **父子检索与三级渐进加载（Parent-Child Retrieval）**：每个单元带有 `parent_locator`/`parent_title`（最近一级父标题；顶层标题则为自身）。AI 先用 L1 快速筛选，再按需展开原文：
 
 | 参数 | 返回内容 | 适用时机 |
 |---|---|---|
 | `--detail l1`（默认） | 标题、定位面包屑、`path`/`locator`/`parent_locator`、200 字内定位摘要 `excerpt`、`related` 摘要与 `chapter_command` | 批量浏览候选、控制上下文成本，快速判断相关性 |
 | `--detail l2` | 在 L1 基础上实时读取并返回命中单元行范围（`start_line`–`end_line`）的完整原文正文与哈希 | 命中机制明确，直接支撑当前镜头决策 |
-| `--detail l3` | 实时读取并返回父章节（含嵌套子节）的完整 Markdown 原文（复用 `chapter` 同口径切片） | 需要结合原理、适用范围、实例与反模式深入理解时；配合 `--limit 2` 等小 K 值控制体量 |
+| `--detail l3` | 父节在 `retrieval.parent_max_chars` 以内且不含已淘汰章节时读完整原文。否则只读命中块并标 `parent_skipped`，重复正文由 `text_ref` 引用同批 `unit_id` | 需要结合原理、适用范围、实例与反模式深入理解时；配合 `--limit 2` 等小 K 值控制体量 |
 
 `--limit` 由 AI 按问题复杂度决定（1–50，默认取合同 `top_k`）；索引不做 20 篇全文默认倾倒。
 
-6. **HNSW 与精确搜索基准**：小几千规模下精确矩阵余弦搜索可能已足够快。`knowledge index --benchmark` 与 `knowledge search --semantic ... --exact` 提供精确余弦基线，HNSW 参数调优以实测 Recall 与延迟数据为依据（`ef_search` 只逼近向量近邻，不能弥补语料或查询语义表达不足）。
+章节下第一段允许用 `> 适用问题：` 写真实的使用条件、因果和取舍。该段同时为后续切片提供上下文。混合知识文件可在标题下用独立的 `> 知识性质：` 行标明“原理 / 实测案例 / 候选 / 失败观察 / 已淘汰”之一。子节继承最近的显式标注，未标注沿用文件属性。已淘汰段仅留作历史查阅，不参加语义推荐。标注不改变风格隔离、用户权限或模型支持状态。不要批量铺设关键词、为测试题补别名或复制另一个权威章节。
+
+6. **HNSW 与精确搜索基准**：默认实现由 `retrieval.backend` 选择。当前语料用精确余弦矩阵搜索，`--hnsw` 可显式调用同一向量集上的近似检索。`knowledge index --benchmark` 与 `knowledge search --semantic ... --exact` 提供精确余弦基线，HNSW 参数调优以实测 Recall 与延迟数据为依据（`ef_search` 只逼近向量近邻，不能弥补语料或查询语义表达不足）。
 
 ### 三层准确率与实验参考指标（不作脚本门禁）
 

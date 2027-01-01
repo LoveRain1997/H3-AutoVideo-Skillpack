@@ -200,36 +200,660 @@ def _gate_not_run(code, where, detail):
 
 
 def _drama_asset_gate(root: Path, route: str) -> tuple[list, list]:
-    """角色身份资产缺口是硬停：画面内的人没有身份图，模型只能随机生成一张脸，
-    跨 Job 必然串脸，而且 task next 的 PRODUCE_ASSETS 门禁只挂在 design 推进上，
-    直接 build/run 会绕过。场景/道具缺口可由提示词文字描述，只报告不阻断。
-    只读现有登记，不写文件；探针本身失败降级为提示，不拖垮非标准工程。"""
+    """资产声明/出场缺口只报非阻断建议，是否生图由导演按需决定（文字描述可直接生成）。
+
+    Job 显式绑定的缺失文件（ref_files / ref_assets / runtime_refs / 派生首帧等）由
+    build/preflight 的真实文件检查拦截（gen_build_config.validate_refs、
+    check_compiled_inputs、entry_preparation 真实物化检查等）。
+    只读现有登记，不写文件；探针失败也只降级为提示。"""
     if route != "drama":
         return [], []
     try:
         import asset_requirements
         doc = asset_requirements.summary(root)
     except Exception as exc:
-        return [], [f"资产缺口探针未执行（{type(exc).__name__}: {str(exc)[:120]}），执行前须人工核对角色身份图"]
-    if doc.get("status") != "NEEDS_PRODUCTION":
+        return [], [f"资产缺口探针未执行（{type(exc).__name__}: {str(exc)[:120]}），不影响文字提示生成；Job 显式绑定的缺失文件仍由真实文件检查拦截"]
+    gaps = [g for g in (doc.get("gaps") or []) if isinstance(g, dict)
+            and str(g.get("owner_id") or "") not in ("task-root", "task-root-hygiene")]
+    if not gaps:
         return [], []
-    gaps = doc.get("gaps") or []
-    issues, advisories = [], []
+    counts: dict[str, int] = {}
     for g in gaps:
-        if g.get("kind") != "character_identity":
+        kind = str(g.get("kind") or "asset")
+        counts[kind] = counts.get(kind, 0) + 1
+    identity_n = counts.get("character_identity", 0)
+    summary = "、".join(f"{k}×{n}" for k, n in sorted(counts.items()))
+    return [], [
+        f"视觉资产缺口（非阻断建议，不拦截编译与生成）：{summary}"
+        + (f"（其中出镜角色身份图缺口 {identity_n} 项）" if identity_n else "")
+        + "。是否生成参考图由导演按需决定；Job 明确绑定的缺失文件会由构建/预检真实文件检查拦截。"
+    ]
+
+
+GATE_ACTIONS.setdefault(
+    "E_BOUND_MEDIA_MISSING",
+    ("BIND_OR_SUPPLY_REAL_MEDIA",
+     "补齐已绑定的资产文件，或修改绑定/能力策略；Python 不自动替导演决定创作（不要删除镜头或伪造空文件）"),
+)
+
+_BM_GLOBAL_SCOPES = {"all", "全片", "*", "global"}
+_BM_NULL_TOKENS = {"", "none", "auto", "default", "off", "false", "null", "无"}
+_BM_FRAME_MODES = {"i2va": ("first_frame",), "l2va": ("last_frame",),
+                   "fl2va": ("first_frame", "last_frame")}
+_BM_IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".bmp")
+_BM_AUDIO_EXTS = (".mp3", ".wav", ".m4a", ".flac", ".ogg", ".aac")
+
+
+def _bm_json(path: Path):
+    try:
+        if path.is_file():
+            return json.loads(path.read_text(encoding="utf-8-sig"))
+    except Exception:
+        return {}
+    return {}
+
+
+def _bm_norm(raw) -> str:
+    s = str(raw or "").strip().replace("\\", "/")
+    while s.startswith("./"):
+        s = s[2:]
+    return s
+
+
+def _bm_is_runtime(raw) -> bool:
+    return _bm_norm(raw).startswith("runtime_refs/")
+
+
+def _bm_nonempty(root: Path, raw) -> bool:
+    if not isinstance(raw, str) or not raw.strip():
+        return False
+    try:
+        p = Path(raw.strip())
+        p = p if p.is_absolute() else root / p
+        return p.is_file() and p.stat().st_size > 0
+    except OSError:
+        return False
+
+
+def _bm_internal_product(raw, known_ids: set) -> bool:
+    norm = _bm_norm(raw)
+    m = re.search(r"(?:^|/)segments/([^/]+)\.(?:mp4|mov|webm|mkv)$", norm, re.IGNORECASE)
+    return bool(m and m.group(1) in known_ids)
+
+
+def _bm_scope_list(value) -> list[str]:
+    out = []
+    items = value if isinstance(value, (list, tuple, set)) else [value]
+    for item in items:
+        if isinstance(item, str) and item.strip():
+            for part in item.split(","):
+                if part.strip():
+                    out.append(part.strip())
+    return out
+
+
+def _bm_issue(where: str, reason: str, stage: str, job_id=None) -> dict:
+    act, hint = GATE_ACTIONS["E_BOUND_MEDIA_MISSING"]
+    row = {"code": "E_BOUND_MEDIA_MISSING", "path": str(where), "reason": reason,
+           "action": f"{act} — {hint}", "action_code": act,
+           "repair_class": "requires_author", "validator": "bound_media_gate",
+           "stage": stage}
+    if job_id:
+        row["job_id"] = job_id
+    return row
+
+
+def _bm_asset_catalog(root: Path, refmap: dict) -> list[dict]:
+    rows: list[dict] = []
+
+    def add(rec, kind):
+        if isinstance(rec, dict):
+            rows.append({"kind": kind, "rec": rec})
+
+    for a in refmap.get("assets") or []:
+        add(a, "ref_asset")
+    for r in refmap.get("references") or []:
+        add(r, "ref_item")
+    manifest = _bm_json(root / "assets/manifest.json")
+    if isinstance(manifest.get("by_id"), dict):
+        for aid, rec in manifest["by_id"].items():
+            if isinstance(rec, dict) and not rec.get("asset_id"):
+                rec = {**rec, "asset_id": aid}
+            add(rec, "manifest")
+    for a in manifest.get("assets") or []:
+        add(a, "manifest")
+    reg = _bm_json(root / "task/common/asset-registry.json")
+    for a in reg.get("assets") or []:
+        add(a, "registry")
+    for bucket in ("characters", "locations", "props"):
+        for item in reg.get(bucket) or []:
+            if isinstance(item, dict):
+                img = item.get("image") if isinstance(item.get("image"), dict) else {}
+                merged = dict(item)
+                if not merged.get("path") and not merged.get("file"):
+                    merged["path"] = img.get("path") or item.get("file")
+                add(merged, "registry")
+    return rows
+
+
+def _bm_catalog_files(rec: dict, kind: str) -> list[str]:
+    out = []
+    keys = ("file", "source", "path") if kind != "ref_item" else ("file",)
+    for k in keys:
+        v = rec.get(k)
+        if isinstance(v, str) and v.strip():
+            out.append(v.strip())
+            break
+    return out
+
+
+def _bm_resolve_binding(token: str, catalog: list[dict]) -> tuple[bool, list[str]]:
+    """Resolve an explicit ID/asset label/character ID to bound file paths (exact ID first)."""
+    exact, by_char = [], []
+    for row in catalog:
+        r = row["rec"]
+        ids = {str(r.get(k)).strip() for k in ("asset_id", "id", "label", "reference_id", "reference") if r.get(k)}
+        if token in ids:
+            exact.append(row)
             continue
-        issues.append(_gate_issue_of(
-            "E_ASSET_IDENTITY_GAP", "task/reference-map.json",
-            f"角色 {g.get('owner_id')} 在 {len(g.get('jobs') or [])} 个 Job 画面内出场但没有身份参考图"
-            f"（{g.get('gap')}）；没有身份图的出镜角色不能进入编译与生成"))
-    other: dict[str, int] = {}
-    for g in gaps:
-        if g.get("kind") != "character_identity":
-            other[str(g.get("kind"))] = other.get(str(g.get("kind")), 0) + 1
-    if other:
-        advisories.append("场景/道具视觉资产缺口 " + "、".join(f"{k}×{n}" for k, n in sorted(other.items()))
-                          + "：可由提示词文字描述，不阻断；需跨镜一致时按 assets needs 补图")
-    return issues, advisories
+        for k in ("character_id", "owner_id"):
+            if r.get(k) and str(r[k]).strip() == token:
+                by_char.append(row)
+                break
+    chosen = exact or by_char
+    files: list[str] = []
+    for row in chosen:
+        for f in _bm_catalog_files(row["rec"], row["kind"]):
+            if f not in files:
+                files.append(f)
+    return (bool(chosen), files)
+
+
+def bound_media_issues(root, route: str, stage: str = "build") -> list[dict]:
+    """Hard-check ONLY explicitly declared/bound real media inputs at build/preflight.
+
+    design / prompts never hard-block here. Theoretical asset gaps (state_timeline
+    mentions, undeclared scene_views, plain T2VA/Ref2VA without explicit bindings)
+    are never flagged. Runtime placeholders (runtime_refs/ and internal ungenerated
+    segments/<id>.mp4 products) are produced during the run and are not required on disk.
+    """
+    if stage not in ("build", "preflight") or route == "galgame":
+        return []
+    root = Path(root)
+    issues: list[dict] = []
+    seen: set[tuple] = set()
+
+    def report(where: str, reason: str, job_id=None, dedup_key=None):
+        key = dedup_key if dedup_key is not None else (str(where), reason, str(job_id or ""))
+        if key in seen:
+            return
+        seen.add(key)
+        issues.append(_bm_issue(where, reason, stage, job_id))
+
+    unit_dicts: dict[str, list[dict]] = {}
+    unit_order: list[str] = []
+    unit_meta: dict[str, dict] = {}
+    unit_where: dict[str, str] = {}
+
+    def add_unit(jid, data, *, where, shot_ids=(), segment_id=None, scene_id=None, prompt_rel=None):
+        if not jid:
+            return
+        jid = str(jid)
+        if jid not in unit_dicts:
+            unit_dicts[jid] = []
+            unit_meta[jid] = {"shot_ids": [], "segment_id": segment_id, "scene_id": scene_id}
+            unit_where[jid] = where
+            unit_order.append(jid)
+        if data and isinstance(data, dict):
+            unit_dicts[jid].append(data)
+        meta = unit_meta[jid]
+        for s in shot_ids or ():
+            if s and str(s) not in meta["shot_ids"]:
+                meta["shot_ids"].append(str(s))
+        if segment_id and not meta.get("segment_id"):
+            meta["segment_id"] = segment_id
+        if scene_id and not meta.get("scene_id"):
+            meta["scene_id"] = scene_id
+        if prompt_rel and not meta.get("prompt_rel"):
+            meta["prompt_rel"] = str(prompt_rel)
+
+    def add_shots_to_unit(jid, shots):
+        for s in shots or []:
+            if isinstance(s, dict):
+                unit_dicts[str(jid)].append(s)
+
+    drama_plan = _bm_json(root / "task/drama/drama-plan.json")
+    board = _bm_json(root / "task/storyboard.json")
+    if isinstance(board, dict) and board.get("segments"):
+        segs = [s for s in board.get("segments") or [] if isinstance(s, dict)]
+        try:
+            import dance_jobs
+            djobs = dance_jobs.jobs_for_storyboard(board)
+            for j in djobs:
+                jid = str(j.get("id"))
+                sids = j.get("shot_ids") or []
+                add_unit(jid, j, where="task/storyboard.json", shot_ids=sids,
+                         segment_id=j.get("segment_id"),
+                         prompt_rel=j.get("prompt_file") or j.get("prompt_path"))
+                add_shots_to_unit(jid, j.get("shots"))
+        except Exception:
+            for seg in segs:
+                jobs = seg.get("jobs") if isinstance(seg.get("jobs"), list) else [seg]
+                for jb in jobs:
+                    if not isinstance(jb, dict):
+                        continue
+                    jid = str(jb.get("id") or jb.get("job_id") or seg.get("id") or "")
+                    sids = jb.get("shot_ids") or [
+                        s.get("id") for s in (jb.get("shots") or [])
+                        if isinstance(s, dict) and s.get("id")]
+                    add_unit(jid, jb, where="task/storyboard.json", shot_ids=sids,
+                             segment_id=seg.get("id"),
+                             prompt_rel=jb.get("prompt_file") or jb.get("prompt_path")
+                             or seg.get("prompt_file"))
+                    add_shots_to_unit(jid, jb.get("shots"))
+    if isinstance(drama_plan, dict) and drama_plan.get("scenes"):
+        drama_job_index = 0
+        for scene in drama_plan.get("scenes") or []:
+            if not isinstance(scene, dict):
+                continue
+            scid = scene.get("scene_id")
+            shots_by_id = {str(s.get("shot_id")): s for s in (scene.get("shots") or [])
+                           if isinstance(s, dict) and s.get("shot_id")}
+            for jb in scene.get("jobs") or []:
+                if not isinstance(jb, dict):
+                    continue
+                drama_job_index += 1
+                jid = str(jb.get("job_id") or jb.get("id") or "")
+                sids = list(jb.get("shot_refs") or ([jb["shot_id"]] if jb.get("shot_id") else []))
+                add_unit(jid, jb, where="task/drama/drama-plan.json", shot_ids=sids,
+                         segment_id=scid, scene_id=scid,
+                         prompt_rel=jb.get("prompt_path") or jb.get("prompt_file")
+                         or f"prompts/job{drama_job_index:02d}.md")
+                for sid in sids:
+                    if str(sid) in shots_by_id:
+                        unit_dicts[jid].append(shots_by_id[str(sid)])
+    tplan = _bm_json(root / "master/transfer-plan.json")
+    for seg in (tplan.get("segments") or []) if isinstance(tplan, dict) else []:
+        if isinstance(seg, dict) and (seg.get("id") or seg.get("segment_id")):
+            add_unit(str(seg.get("id") or seg.get("segment_id")), seg,
+                     where="master/transfer-plan.json",
+                     shot_ids=seg.get("shot_ids") or [], segment_id=seg.get("id"))
+
+    bcfg = _bm_json(root / "task/build-config.json")
+    sc_cfg = bcfg.get("scenes") if isinstance(bcfg.get("scenes"), (dict, list)) else None
+    global_file_dicts: list[tuple[str, dict]] = []
+    if isinstance(sc_cfg, list):
+        for item in sc_cfg:
+            if isinstance(item, dict) and item.get("id"):
+                add_unit(str(item["id"]), item, where="task/build-config.json",
+                         shot_ids=item.get("shot_ids") or [])
+    elif isinstance(sc_cfg, dict):
+        for sid, ov in (sc_cfg.get("overrides") or {}).items():
+            if isinstance(ov, dict):
+                add_unit(str(sid), ov, where="task/build-config.json",
+                         shot_ids=ov.get("shot_ids") or [])
+        for item in sc_cfg.get("list") or []:
+            if isinstance(item, dict) and item.get("id"):
+                add_unit(str(item["id"]), item, where="task/build-config.json",
+                         shot_ids=item.get("shot_ids") or [])
+        for label, block in (("scenes.defaults", sc_cfg.get("defaults")),
+                             ("scenes.derive", sc_cfg.get("derive"))):
+            if isinstance(block, dict):
+                global_file_dicts.append((f"task/build-config.json ({label})", block))
+        for rule in sc_cfg.get("when") or []:
+            if isinstance(rule, dict) and isinstance(rule.get("set"), dict):
+                global_file_dicts.append(("task/build-config.json (scenes.when.set)", rule["set"]))
+
+    proj = _bm_json(root / "project.json")
+    if isinstance(proj.get("scenes"), list):
+        for sc in proj["scenes"]:
+            if isinstance(sc, dict) and sc.get("id"):
+                add_unit(str(sc["id"]), sc, where="project.json",
+                         shot_ids=sc.get("shot_ids") or [], segment_id=sc.get("segment_id"))
+
+    refmap = _bm_json(root / "task/reference-map.json")
+    if not isinstance(refmap, dict):
+        refmap = {}
+    per_segment = refmap.get("per_segment") if isinstance(refmap.get("per_segment"), dict) else {}
+    for sid in per_segment:
+        if str(sid) not in unit_dicts:
+            add_unit(str(sid), None, where="task/reference-map.json")
+
+    known_ids = set(unit_dicts.keys())
+    known_lower = {k.lower() for k in known_ids}
+    for jid, meta in unit_meta.items():
+        if meta.get("segment_id"):
+            known_ids.add(str(meta["segment_id"]))
+
+    catalog = _bm_asset_catalog(root, refmap)
+    refs_by_id = {str(r["id"]): r for r in (refmap.get("references") or [])
+                  if isinstance(r, dict) and r.get("id")}
+    assets_by_label: dict[str, list[dict]] = {}
+    for a in refmap.get("assets") or []:
+        if isinstance(a, dict) and a.get("label"):
+            assets_by_label.setdefault(str(a["label"]), []).append(a)
+    # Picture labels actually declared/bound in reference-map (runtime placeholders count as declared).
+    declared_picture_labels: set[int] = set()
+    for label in assets_by_label:
+        m = re.match(r"<\s*Picture\s*(\d+)\s*>", str(label).strip(), re.I)
+        if m:
+            declared_picture_labels.add(int(m.group(1)))
+
+    # Asset IDs that the Runner generates itself in the same run are not pre-existing files.
+    run_generated_ids = {str(a.get("id") or a.get("asset_id")) for a in (proj.get("assets") or [])
+                         if isinstance(a, dict) and (a.get("id") or a.get("asset_id"))}
+
+    def check_path(raw, *, where, label, job_id=None):
+        if not isinstance(raw, str) or not raw.strip():
+            return
+        norm = _bm_norm(raw)
+        if _bm_is_runtime(norm):
+            return
+        if not _bm_nonempty(root, norm):
+            abs_p = Path(norm) if Path(norm).is_absolute() else (root / norm)
+            report(norm, f"{label}（{where}）绑定的媒体文件缺失或为空：{norm}"
+                         f"（解析路径 {abs_p}）。补齐已绑定的资产文件，或修改绑定/能力策略。",
+                   job_id, dedup_key=("file", norm, str(job_id or "-"), label))
+
+    def check_video(raw, *, where, job_id=None, allow_internal=True):
+        if not isinstance(raw, str) or not raw.strip():
+            return
+        norm = _bm_norm(raw)
+        if _bm_is_runtime(norm):
+            return
+        if allow_internal and _bm_internal_product(norm, known_ids):
+            return
+        if not _bm_nonempty(root, norm):
+            abs_p = Path(norm) if Path(norm).is_absolute() else (root / norm)
+            report(norm, f"{where} 显式绑定的参考/源视频缺失或为空：{norm}（解析路径 {abs_p}）。"
+                         "补齐已绑定的资产文件，或修改绑定/能力策略。",
+                   job_id, dedup_key=("video", norm, str(job_id or "-")))
+
+    def check_binding_token(tok, *, where, label, job_id=None):
+        if isinstance(tok, dict):
+            direct = tok.get("file") or tok.get("path") or tok.get("source")
+            if isinstance(direct, str) and direct.strip():
+                check_path(direct, where=where, label=label, job_id=job_id)
+                return
+            tok = tok.get("asset_id") or tok.get("id") or tok.get("character_id")
+        if not isinstance(tok, str) or not tok.strip():
+            return
+        tok = tok.strip()
+        if tok.lower() in _BM_NULL_TOKENS or _bm_is_runtime(tok):
+            return
+        norm = _bm_norm(tok)
+        if ("/" in norm or "\\" in tok or norm.lower().endswith(_BM_IMAGE_EXTS)):
+            check_path(tok, where=where, label=label, job_id=job_id)
+            return
+        found, files = _bm_resolve_binding(tok, catalog)
+        if not found:
+            if tok in run_generated_ids:
+                return
+            report(where, f"{label}（{where}）显式绑定的 ID {tok!r} 在 reference-map / manifest / "
+                          "asset-registry 中无映射。补齐绑定映射与真实文件，或修改绑定。",
+                   job_id, dedup_key=("unmapped", tok, label, str(job_id or "-")))
+            return
+        for f in files:
+            if not _bm_is_runtime(f):
+                check_path(f, where=where, label=f"{label} -> {tok}", job_id=job_id)
+
+    def check_ref_ids(raw_ids, *, where, job_id=None):
+        if not isinstance(raw_ids, list):
+            return
+        for rid in raw_ids:
+            if not isinstance(rid, str) or not rid.strip():
+                continue
+            rid = rid.strip()
+            if rid.lower() in _BM_NULL_TOKENS:
+                continue
+            ref = refs_by_id.get(rid)
+            if ref is not None and ref.get("file"):
+                check_path(ref["file"], where=where, label=f"reference_ids {rid}",
+                           job_id=job_id)
+            else:
+                check_binding_token(rid, where=where, label=f"reference_ids {rid}",
+                                    job_id=job_id)
+
+    def check_holder_files(holder: dict, *, where, job_id=None):
+        for f in holder.get("ref_files") or []:
+            if isinstance(f, str):
+                check_path(f, where=where, label="ref_files", job_id=job_id)
+        for key in ("first_frame", "last_frame"):
+            v = holder.get(key)
+            if isinstance(v, str) and v.strip():
+                check_path(v, where=where, label=key, job_id=job_id)
+        for vkey in ("video_ref", "guide_video"):
+            if holder.get(vkey):
+                check_video(holder[vkey], where=where, job_id=job_id)
+        if holder.get("video_refs"):
+            for v in holder.get("video_refs") or []:
+                check_video(v, where=where, job_id=job_id, allow_internal=False)
+        ext = holder.get("extend_from")
+        if isinstance(ext, str) and ext.strip():
+            ext = ext.strip()
+            norm = _bm_norm(ext)
+            if norm.lower().endswith((".mp4", ".mov", ".webm", ".mkv", ".latent", ".safetensors")) or "/" in norm:
+                check_video(norm, where=f"{where} extend_from", job_id=job_id, allow_internal=True)
+            elif known_ids and ext not in known_ids and ext.lower() not in known_lower:
+                report(where, f"{where} extend_from 绑定的前序段/Job ID {ext!r} 在本工程中无映射。",
+                       job_id, dedup_key=("extend", ext, str(job_id or "-")))
+        for id_key in ("identity_ref", "character_ref"):
+            if id_key in holder and holder[id_key] is not None:
+                vals = holder[id_key] if isinstance(holder[id_key], list) else [holder[id_key]]
+                for v in vals:
+                    check_binding_token(v, where=where, label=id_key, job_id=job_id)
+        comp = holder.get("composition") if isinstance(holder.get("composition"), dict) else {}
+        for id_key in ("identity_ref", "character_ref"):
+            if id_key in comp and comp[id_key] is not None:
+                vals = comp[id_key] if isinstance(comp[id_key], list) else [comp[id_key]]
+                for v in vals:
+                    check_binding_token(v, where=where, label=id_key, job_id=job_id)
+        check_ref_ids(holder.get("reference_ids"), where=where, job_id=job_id)
+        check_ref_ids(holder.get("reference_asset_ids"), where=where, job_id=job_id)
+
+    for where, block in global_file_dicts:
+        for f in block.get("ref_files") or []:
+            if isinstance(f, str):
+                check_path(f, where=where, label="ref_files")
+    if isinstance(bcfg, dict) and bcfg.get("source_video"):
+        check_video(bcfg["source_video"], where="task/build-config.json source_video", allow_internal=False)
+    if isinstance(proj, dict) and proj.get("source_video"):
+        check_video(proj["source_video"], where="project.json source_video", allow_internal=False)
+
+    vr_top = refmap.get("video_ref")
+    if isinstance(vr_top, dict):
+        raw_v = vr_top.get("path") or vr_top.get("file")
+        if raw_v:
+            check_video(raw_v, where="task/reference-map.json video_ref")
+        elif vr_top.get("asset_id"):
+            found, files = _bm_resolve_binding(str(vr_top["asset_id"]), catalog)
+            if not found:
+                report("task/reference-map.json",
+                       f"reference-map.video_ref 的 asset_id={vr_top['asset_id']!r} 在 manifest/reference-map 中无映射。")
+            else:
+                for f in files:
+                    check_video(f, where="task/reference-map.json video_ref")
+
+    derived_rids: dict[str, list[str]] = {}
+    if route == "drama" and isinstance(drama_plan, dict) and drama_plan.get("scenes"):
+        try:
+            import asset_requirements as _areq
+            derived_rids = _areq.derive_job_reference_ids(drama_plan, refmap) or {}
+        except Exception:
+            derived_rids = {}
+
+    proj_gs = proj.get("generation_strategy") if isinstance(proj.get("generation_strategy"), dict) else {}
+    proj_default_mode = str(proj_gs.get("mode") or "").strip().lower()
+
+    for jid in unit_order:
+        dicts = unit_dicts[jid]
+        meta = unit_meta[jid]
+        where = unit_where[jid]
+        shot_ids = meta["shot_ids"]
+        for d in dicts:
+            check_holder_files(d, where=where, job_id=jid)
+
+        modes = set()
+        for d in dicts:
+            if isinstance(d.get("h3_mode"), str) and d["h3_mode"].strip():
+                modes.add(d["h3_mode"].strip().lower())
+            gs = d.get("generation_strategy") if isinstance(d.get("generation_strategy"), dict) else {}
+            if isinstance(gs.get("mode"), str) and gs["mode"].strip():
+                modes.add(gs["mode"].strip().lower())
+        if not modes and proj_default_mode:
+            modes.add(proj_default_mode)
+        has_first = any(isinstance(d.get("first_frame"), str) and d["first_frame"].strip()
+                        for d in dicts)
+        has_last = any(isinstance(d.get("last_frame"), str) and d["last_frame"].strip()
+                       for d in dicts)
+        kf_sources = {"first": False, "last": False}
+        for d in dicts:
+            gs = d.get("generation_strategy") if isinstance(d.get("generation_strategy"), dict) else {}
+            kf = gs.get("keyframes") if isinstance(gs.get("keyframes"), dict) else {}
+            for slot in ("first", "last"):
+                spec = kf.get(slot)
+                if not isinstance(spec, dict):
+                    continue
+                fpath = spec.get("file") or spec.get("path")
+                if isinstance(fpath, str) and fpath.strip():
+                    kf_sources[slot] = True
+                    check_path(fpath, where=where, label=f"keyframes.{slot}", job_id=jid)
+                elif str(spec.get("source") or "").strip().lower() in (
+                        "prev_last_frame", "prev_frame", "runtime", "previous_output"):
+                    kf_sources[slot] = True
+        for m in sorted(modes & set(_BM_FRAME_MODES.keys())):
+            for slot, present in (("first_frame", has_first), ("last_frame", has_last)):
+                need = ((slot == "first_frame" and m in ("i2va", "fl2va"))
+                        or (slot == "last_frame" and m in ("l2va", "fl2va")))
+                if need and not present and not kf_sources["first" if slot == "first_frame" else "last"]:
+                    report(where, f"{jid} 声明了生成模式 {m}，但 {slot} 绑定槽位为空，且没有可执行的运行时帧来源。"
+                                  f"请在 {slot} 绑定真实存在的非空图片文件，或调整生成模式（由导演决定）。",
+                           job_id=jid, dedup_key=("slot", jid, slot))
+
+        ps = per_segment.get(jid)
+        if isinstance(ps, dict):
+            for spec in ps.get("runtime_refs") or []:
+                if isinstance(spec, dict):
+                    src_job = str(spec.get("source_job") or "").strip()
+                    if src_job and known_ids and src_job not in known_ids:
+                        report("task/reference-map.json",
+                               f"per_segment[{jid}].runtime_refs 的 source_job={src_job!r} 指向不存在的段/Job ID。",
+                               job_id=jid, dedup_key=("rr_src", jid, src_job))
+            for lab in ps.get("add") or []:
+                if not isinstance(lab, str) or not lab.strip():
+                    continue
+                lab = lab.strip()
+                matched = assets_by_label.get(lab) or [
+                    a for a in (refmap.get("assets") or [])
+                    if isinstance(a, dict) and a.get("asset_id") and str(a["asset_id"]) == lab]
+                if not matched:
+                    found, files = _bm_resolve_binding(lab, catalog)
+                    if found:
+                        for f in files:
+                            check_path(f, where="task/reference-map.json",
+                                       label=f"per_segment[{jid}].add {lab}", job_id=jid)
+                    else:
+                        report("task/reference-map.json",
+                               f"per_segment[{jid}].add 标签 {lab!r} 在 reference-map.assets 中无映射。",
+                               job_id=jid, dedup_key=("add", jid, lab))
+                else:
+                    for a in matched:
+                        raw_f = a.get("source") or a.get("file")
+                        if raw_f and not str(a.get("label") or "").lower().startswith("<audio"):
+                            check_path(raw_f, where="task/reference-map.json",
+                                       label=f"per_segment[{jid}].add {lab}", job_id=jid)
+                        elif a.get("asset_id"):
+                            found, files = _bm_resolve_binding(str(a["asset_id"]), catalog)
+                            if not found or not files:
+                                report("task/reference-map.json",
+                                       f"per_segment[{jid}].add 资产 {a['asset_id']!r} 无文件映射。",
+                                       job_id=jid, dedup_key=("add_nf", jid, str(a["asset_id"])))
+                            else:
+                                for f in files:
+                                    check_path(f, where="task/reference-map.json",
+                                               label=f"per_segment[{jid}].add {lab}", job_id=jid)
+            inh = ps.get("inherit_from")
+            if isinstance(inh, str) and inh.strip() and known_ids and inh.strip() not in known_ids:
+                report("task/reference-map.json",
+                       f"per_segment[{jid}].inherit_from={inh!r} 指向不存在的段/Job ID。",
+                       job_id=jid, dedup_key=("inh", jid, inh))
+
+        for rid in derived_rids.get(jid) or []:
+            ref = refs_by_id.get(str(rid))
+            if ref is not None and ref.get("file"):
+                check_path(ref["file"], where=where,
+                           label=f"显式参考绑定 {rid}", job_id=jid)
+
+        # Declared execution dependency: a prompt that references <Picture N>
+        # chose that reference capability; at build/preflight every referenced
+        # picture slot must map to a declared/bound reference-map asset.
+        # Text-only prompts (no <Picture N>) stay non-blocking even without assets.
+        prompt_rel = meta.get("prompt_rel")
+        if prompt_rel and route in ("dance", "drama"):
+            prompt_path = root / prompt_rel
+            if prompt_path.is_file():
+                try:
+                    from h3_rules.prompt_contract import positive_picture_refs
+                    prompt_text = prompt_path.read_text(encoding="utf-8-sig")
+                    used_pics = sorted(set(positive_picture_refs(prompt_text)))
+                except Exception:
+                    used_pics = []
+                for n in used_pics:
+                    if n in declared_picture_labels:
+                        continue
+                    report(prompt_rel,
+                           f"{jid} 的提示词引用了 <Picture {n}>，但工程没有绑定这个图片参考槽"
+                           f"（task/reference-map.json 中没有 label=<Picture {n}> 的真实资产）。"
+                           "导演若选择用参考图锁定身份/场景/关键帧，请先补齐并经 assets fulfill 绑定真实文件后重跑；"
+                           "若改为纯文字描述，请修订提示词移除该引用（Python 不替导演编造槽位或改写正文）。",
+                           job_id=jid, dedup_key=("picref", jid, n))
+
+        job_tokens = {jid, f"job:{jid}", *(f"shot:{s}" for s in shot_ids), *shot_ids}
+        if meta.get("scene_id"):
+            job_tokens.add(f"scene:{meta['scene_id']}")
+        if route != "drama":
+            for ref in refs_by_id.values():
+                f = ref.get("file")
+                if not isinstance(f, str) or not f.strip() or _bm_is_runtime(f):
+                    continue
+                if Path(f).suffix.lower() in _BM_AUDIO_EXTS:
+                    continue
+                scopes = set(_bm_scope_list(ref.get("scopes")))
+                if scopes & job_tokens or scopes & _BM_GLOBAL_SCOPES:
+                    check_path(f, where="task/reference-map.json", label=f"references {ref.get('id')}",
+                               job_id=jid)
+            for a in refmap.get("assets") or []:
+                if not isinstance(a, dict) or str(a.get("label") or "").lower().startswith("<audio"):
+                    continue
+                f = a.get("source") or a.get("file")
+                if not isinstance(f, str) or not f.strip() or Path(f).suffix.lower() in _BM_AUDIO_EXTS:
+                    continue
+                scopes = set(_bm_scope_list(a.get("effective_scope") or a.get("scope")))
+                if scopes and (scopes & job_tokens or scopes & _BM_GLOBAL_SCOPES):
+                    check_path(f, where="task/reference-map.json",
+                               label=f"reference-map.assets {a.get('asset_id') or a.get('label')}",
+                               job_id=jid)
+
+    if route in ("dance", "drama"):
+        try:
+            import entry_preparation as _ep
+            for msg in _ep.design_errors(root, route, "build"):
+                if isinstance(msg, str) and msg.strip():
+                    key = ("ep", msg)
+                    if key not in seen:
+                        seen.add(key)
+                        issues.append({
+                            "code": "E_ENTRY_PREPARATION",
+                            "path": "task/storyboard.json" if route == "dance" else "task/drama/drama-plan.json",
+                            "reason": f"构建/预检入场物化检查未通过：{msg}",
+                            "action": "补齐已绑定的派生入场媒体（original_file / prompt_file / image_file）并真实记录 materialization，或修改 entry_preparation 声明；Python 不自动替导演决定创作。",
+                            "repair_class": "requires_author",
+                            "validator": "entry_preparation",
+                            "stage": stage,
+                        })
+        except Exception:
+            pass
+    return issues
 
 
 def _gate_contract_issues(doc, route):
@@ -434,11 +1058,16 @@ def _evaluate_stage(root, route, stage, no_write, task_type, contract=None,
         if targets:
             advisories.extend(review_notes(targets))
     if route == "drama" and stage in ("prompts", "build", "preflight"):
-        asset_issues, asset_advisories = _drama_asset_gate(root, route)
-        issues = list(issues) + asset_issues
+        _, asset_advisories = _drama_asset_gate(root, route)
         advisories = list(advisories) + asset_advisories
-        if asset_issues and status == "PASS":
-            status = "BLOCKED"
+    if route != "galgame" and stage in ("build", "preflight"):
+        bm_issues = bound_media_issues(root, route, stage)
+        if bm_issues:
+            seen = {(i.get("code"), i.get("reason")) for i in issues if isinstance(i, dict)}
+            fresh = [i for i in bm_issues if (i.get("code"), i.get("reason")) not in seen]
+            if fresh:
+                issues = list(issues) + fresh
+                status = "BLOCKED"
     if isinstance(extra, dict) and extra.get("detail"):
         extra_lines.append(f"contract layer: {extra['detail']}")
     if route in ("dance", "drama", "motion_transfer"):
@@ -452,8 +1081,7 @@ def _evaluate_stage(root, route, stage, no_write, task_type, contract=None,
                 if status == "PASS":
                     status = "BLOCKED"
         if stage == "preflight" and route in ("dance", "drama", "motion_transfer"):
-            # preflight is the last contract gate before generation; it must consume the
-            # same capability/LoRA authorization as build, not only graph/format checks.
+            # preflight checks technical capability environment/config and execution receipts.
             cap_issues = capability_gate(root)
             if cap_issues:
                 for detail in cap_issues:
@@ -461,7 +1089,7 @@ def _evaluate_stage(root, route, stage, no_write, task_type, contract=None,
                         issues.append(detail)
                     else:
                         issues.append(_gate_issue_of(
-                            "E_CAPABILITY_PREFLIGHT", "task/capability-decisions.json", str(detail)))
+                            "E_CAPABILITY_PREFLIGHT", "task/build-config.json", str(detail)))
                 status = "BLOCKED"
         if stage in ("preflight", "final") and (root / ".run_state.json").is_file():
             # 上游重跑后，下游在再次运行前不会自己发现已过期；按运行记录核对。
@@ -640,14 +1268,31 @@ def _run_preflight_child(cmd, *, cwd, env, timeout):
 
 
 def capability_gate(root: Path, *, runtime: bool = False, config: str = "project.json") -> list[dict]:
-    """Fail closed at the official video execution boundary; never rewrite a decision."""
+    """Technical capability environment / graph / execution-input check (never decision JSON presence)."""
     try:
         import capability_decision as cd
         errors = cd.verify_receipt(root, config) if runtime else cd.verify(root)
     except Exception as exc:
-        errors = [f"capability gate unavailable: {exc}"]
-    return [_gate_issue_of("E_CAPABILITY_DECISION_BLOCKED", "task/capability-decisions.json", message)
-            for message in errors]
+        errors = [f"能力技术检查器异常：{exc}"]
+    default_path = config if runtime else "task/build-config.json"
+    issues: list[dict] = []
+    for item in errors:
+        if isinstance(item, dict):
+            code = str(item.get("code") or "E_CAPABILITY_TECHNICAL_BLOCKED")
+            message = str(item.get("message") or item.get("reason") or item).replace("DICI 硬要求未满足", "能力技术检查未通过")
+            where = str(item.get("path") or (config if "receipt" in code.lower() or "receipt" in message.lower() else default_path))
+        else:
+            code = "E_CAPABILITY_TECHNICAL_BLOCKED"
+            message = str(item).replace("DICI 硬要求未满足", "能力技术检查未通过").replace(
+                "task/capability-decisions.json", default_path)
+            where = config if ("receipt" in message.lower() or "project.json" in message) and runtime else default_path
+        issue = _gate_issue_of(code, where, f"能力技术检查未通过：{message}")
+        issue["path"] = where
+        issue["action_code"] = "FIX_TECHNICAL_INPUTS"
+        issue["action"] = ("FIX_TECHNICAL_INPUTS — 按技术原因修复引擎/工作流/输入或真实编译回执后重跑"
+                           "（派生文件与哈希由编译器自动刷新，勿手改决策 JSON 或哈希）")
+        issues.append(issue)
+    return issues
 
 
 def build_project(root, *, route=None, extra=(), preflight_only=False, timeout=None, notify=None):
@@ -671,7 +1316,11 @@ def build_project(root, *, route=None, extra=(), preflight_only=False, timeout=N
     cap_issues = capability_gate(root) if route in ("dance", "drama", "motion_transfer") else []
     if cap_issues:
         return result("BLOCKED", route, "build", cap_issues, [],
-                          ["BUILD_REFUSED: DICI 硬要求未满足，拒绝编译"], NEXT_REPAIR, None)
+                          ["BUILD_REFUSED: 能力技术检查未通过，拒绝编译"], NEXT_REPAIR, None)
+    bm_issues = bound_media_issues(root, route, "build")
+    if bm_issues:
+        return result("BLOCKED", route, "build", bm_issues, [],
+                      ["BUILD_REFUSED: 显式绑定的媒体文件缺失/为空或绑定无映射；补齐已绑定文件或修改绑定"], NEXT_REPAIR, None)
     status, issues, advisories, _ = _gate_contract_check(
         root, route, "prompts", bool(preflight_only
                                     or "--dry-run" in forwarded_args(extra)))
@@ -679,12 +1328,8 @@ def build_project(root, *, route=None, extra=(), preflight_only=False, timeout=N
         return result(status if status != "PASS" else "BLOCKED", route, "build",
                           issues, advisories,
                           ["BUILD_REFUSED: prompts 阶段门禁未通过，拒绝编译"], NEXT_REPAIR, None)
-    # 直接 build 不经过 task next 的 PRODUCE_ASSETS 门禁；出镜角色身份缺口在此硬停。
-    asset_issues, asset_advisories = _drama_asset_gate(root, route)
-    if asset_issues:
-        return result("BLOCKED", route, "build", asset_issues, advisories + asset_advisories,
-                      ["BUILD_REFUSED: 出镜角色缺身份参考图，拒绝编译（assets needs / produce / fulfill）"],
-                      NEXT_REPAIR, None)
+    # 资产声明缺口仅作非阻断建议；显式绑定的缺失文件由后续真实文件检查拦截。
+    _, asset_advisories = _drama_asset_gate(root, route)
     advisories = advisories + asset_advisories
     build_py = REPO / "templates" / "build.py"
     if not build_py.is_file():
@@ -730,7 +1375,7 @@ def build_project(root, *, route=None, extra=(), preflight_only=False, timeout=N
         issues = capability_gate(root, runtime=True)
         if issues:
             return result("BLOCKED", route, "build", issues, [],
-                              ["BUILD_REFUSED: missing or stale execution receipt; update copied build.py"], NEXT_REPAIR, None)
+                              ["BUILD_REFUSED: 执行回执或编译图输入技术检查未通过"], NEXT_REPAIR, None)
     return result("PASS", route, "build", [], advisories, [], NEXT_PROCEED, None)
 
 
@@ -798,13 +1443,13 @@ def run_project(root, *, route=None, extra=(), preflight_only=False, prepare_onl
     cap_issues = capability_gate(root, runtime=True, config=config) if route in ("dance", "drama", "motion_transfer") else []
     if cap_issues:
         return result("BLOCKED", route, "preflight", cap_issues, [],
-                          ["RUN_REFUSED: DICI 硬要求未满足，拒绝执行"], NEXT_REPAIR, None)
-    # 直接 run 同样绕过 task next 的 PRODUCE_ASSETS；出镜角色身份缺口在此硬停。
-    asset_issues, asset_advisories = _drama_asset_gate(root, route)
-    if asset_issues:
-        return result("BLOCKED", route, "preflight", asset_issues, asset_advisories,
-                      ["RUN_REFUSED: 出镜角色缺身份参考图，拒绝执行（assets needs / produce / fulfill）"],
-                      NEXT_REPAIR, None)
+                          ["RUN_REFUSED: 能力技术检查未通过，拒绝执行"], NEXT_REPAIR, None)
+    bm_issues = bound_media_issues(root, route, "preflight")
+    if bm_issues:
+        return result("BLOCKED", route, "preflight", bm_issues, [],
+                      ["RUN_REFUSED: 显式绑定的媒体文件缺失/为空或绑定无映射；补齐已绑定文件或修改绑定"], NEXT_REPAIR, None)
+    # 资产声明缺口仅作非阻断建议，不阻断预检/执行。
+    _, asset_advisories = _drama_asset_gate(root, route)
     readonly = bool(preflight_only or "--check" in runner_args)
     status, issues, advisories, _ = _gate_contract_check(root, route, "preflight", readonly or prepare_only)
     advisories = list(advisories) + asset_advisories

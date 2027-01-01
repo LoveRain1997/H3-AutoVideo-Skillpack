@@ -498,8 +498,8 @@ def creative_call(route, request, selected, *, delivery=None, music_source=None,
                              "how_to_read": "h3av knowledge chapter --path <文件> --locator <章节标题> 取对应章节正文"},
            "discovery": {
                "basis": "catalog_only_not_semantic_retrieval",
-               "note": "同一目录对所有 brief 相同；本命令不做关键词召回。AI 先用自己的话拆出 1-3 个创作问题或机会，"
-                       "再从 problem_index 或 capability_navigation.domains[].problems 选入口读原文，"
+               "note": "同一目录对所有 brief 相同；本命令不做关键词召回。已知方法直接读权威章节，"
+                       "开放问题用 knowledge search --semantic 分别发现候选并核对适用条件，"
                        "把结论写进母稿与原生提示词；不要因为目录列出就全部加载。"}}
     if proposal_only:
         out["proposal_only"] = True

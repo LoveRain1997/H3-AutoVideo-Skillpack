@@ -17,13 +17,20 @@ from pathlib import Path
 
 METHODS = {"reuse_reference", "inherit_state", "inline_recomposition", "derived_keyframe"}
 RUNTIME_TYPES = ("generated_video_frame",)     # frames the Runner captures from a produced unit
-# Editing transitions (including hard_cut) never decide whether world or performance state
-# continues. A seam is a state break only when the director explicitly says so with
-# continuity_reference=["none"] or an explicit narrative/spatial jump.
+# A hard cut is an independent edit by default and needs no previous-output media input
+# unless the director explicitly declares continuity (continued_from, same_shot_continuation,
+# camera_relation=continue, addguide/extend_from, media continuity_reference, or inherit_state).
 TEMPORAL_ROLES = ("opening_keyframe", "start", "intermediate", "action_peak", "end")
 KEYFRAME_CONTROLS = ("native_keyframe", "reference_images", "opening_keyframe")
 FITS = {"compatible", "mismatch", "unknown", "not_applicable"}
 PLANS = {"dance": "task/storyboard.json", "drama": "task/drama/drama-plan.json"}
+SEAM_GUIDANCE = (
+    "当前镜头声明依赖前序连续画面，但生产计划没有可用的前序媒体输入；"
+    "需要导演确认是独立硬切还是实际连续生成——若是硬切，修改镜头关系"
+    "（去掉 continued_from/same_shot_continuation 或声明独立剪辑关系）；"
+    "若是连续生成，绑定真实前序媒体（runtime_refs 前序输出/尾帧、addguide+video_ref 或 extend_from），"
+    "或使用同 Job 技术窗口 windowed_long_video。"
+)
 
 
 def read(path):
@@ -105,7 +112,7 @@ def fingerprint(root, entry):
         raise ValueError("empty image prompt")
     result = {"original_sha256": sha(original), "prompt_sha256": sha(prompt),
               "image_sha256": sha(image),
-              "target_state_sha256": hashlib.sha256(entry["target_state"].encode("utf-8")).hexdigest()}
+              "target_state_sha256": hashlib.sha256((entry.get("target_state") or "").encode("utf-8")).hexdigest()}
     if "boundary_tradeoff" in entry:
         data = json.dumps(entry["boundary_tradeoff"], sort_keys=True, ensure_ascii=False)
         result["boundary_sha256"] = hashlib.sha256(data.encode("utf-8")).hexdigest()
@@ -113,29 +120,26 @@ def fingerprint(root, entry):
 
 
 def boundary_errors(jid, job, entry, previous_id, mandatory):
-    """Check explicit seam declarations, not movement aesthetics."""
+    """Validate boundary_tradeoff only when explicitly present; never require rationale JSON."""
     if previous_id is None:
-        return []  # Opening of this plan; external episode continuity is owned elsewhere.
+        return []
     tradeoff = entry.get("boundary_tradeoff")
-    shots = job.get("shots") or []
+    shots = [s for s in job.get("shots") or [] if isinstance(s, dict)]
     same_shot = (job.get("continuity_mode") == "same_shot_continuation"
                  or bool(shots and shots[0].get("continued_from")))
-    later_noninherit = entry["method"] != "inherit_state"
     if tradeoff is None:
-        if later_noninherit and (mandatory or same_shot):
-            return [f"{jid}: compare inheritance with chosen entry method; record boundary_tradeoff for preceding {previous_id}"]
         return []
     if (not isinstance(tradeoff, dict)
             or tradeoff.get("previous_job") != previous_id
             or not isinstance(tradeoff.get("intent"), str) or not tradeoff["intent"].strip()
             or not all(isinstance(tradeoff.get(k), str) and tradeoff[k].strip()
                        for k in ("preserve", "change"))):
-        return [f"{jid}: boundary_tradeoff must name immediate predecessor {previous_id}, intent, preserve and change"]
+        return [f"{jid}: 可选字段 boundary_tradeoff 若填写，必须指向紧邻前序单元 {previous_id}，并写明非空 intent、preserve、change（不需要时可直接省略该字段）"]
     if same_shot and tradeoff["intent"] in ("match_cut", "intentional_discontinuity"):
-        return [f"{jid}: same-shot continuation contradicts the declared cut/discontinuity; revise the authoritative boundary or intent"]
+        return [f"{jid}: 已声明同一镜头连续（same_shot_continuation / continued_from），与 boundary_tradeoff.intent={tradeoff['intent']} 矛盾；请确认是连续生成还是独立剪辑并统一声明"]
     if (job.get("continuity_mode") in ("same_scene_new_angle", "reaction_shot")
             and tradeoff["intent"] == "intentional_discontinuity"):
-        return [f"{jid}: same-scene angle/reaction must inherit world and performance state; revise boundary intent or authoritative scene continuity"]
+        return [f"{jid}: continuity_mode={job.get('continuity_mode')} 表示同场承接，与 boundary_tradeoff.intent=intentional_discontinuity 矛盾；请统一镜头连续性声明"]
     return []
 
 
@@ -374,24 +378,30 @@ def _carrier_any(carriers, allowed, previous_id):
 
 
 def _all_none_refs(transition):
-    refs = [str(r).strip().lower() for r in (transition.get("continuity_reference") or [])
-            if str(r).strip()]
+    raw = transition.get("continuity_reference") or []
+    if isinstance(raw, str):
+        raw = [raw]
+    refs = [str(r).strip().lower() for r in raw if str(r).strip()]
     return refs, bool(refs) and all(r == "none" for r in refs)
 
 
 def seam_requirement(job, boundary, config, previous_id=None, prior_ids=None):
-    """What work-state this seam needs, derived from the director's design.
+    """Work-state input need derived from explicit director continuity declarations.
 
-    Editing transitions (including hard_cut) are camera/cut decisions, not state
-    resets. Only an explicit continuity_reference=["none"] says the seam carries no
-    previous state. A state seam may be satisfied by any earlier unit in the work or
-    a real cross-asset state keyframe — never forced to be the immediately previous
-    clip. A requirement does not disappear when entry_preparation.method changes.
+    A hard cut is an independent edit (level=None), never a state-carrier requirement
+    by itself. Only explicit declarations create requirements: same_shot for
+    continued_from / same_shot_continuation / addguide / extend_from / camera continue;
+    state for explicit media continuity_reference (previous_early_frames /
+    workflow_guide_video) or non-cut explicit scene-continuation mode; none for
+    continuity_reference=["none"]. entry_preparation.method=inherit_state also
+    requires a real carrier in seam_errors even when level is None.
     """
     config = config or {}
     shots = [s for s in job.get("shots") or [] if isinstance(s, dict)]
     transition = (boundary or {}).get("transition") or {}
-    kind, camera = transition.get("type"), transition.get("camera_relation")
+    kind = str(transition.get("type") or "").strip().lower()
+    camera = transition.get("camera_relation")
+    mode = job.get("continuity_mode")
     prior = [str(s) for s in (prior_ids or []) if str(s)]
     if previous_id is not None and str(previous_id) not in prior:
         prior.append(str(previous_id))
@@ -406,46 +416,54 @@ def seam_requirement(job, boundary, config, previous_id=None, prior_ids=None):
         source = source if source in prior else previous_id
         return {"level": "same_shot", "evidence": f"continued_from={continued}",
                 "sources": [source] if source else []}
+    if mode == "same_shot_continuation":
+        return {"level": "same_shot", "evidence": f"continuity_mode={mode}",
+                "sources": [previous_id] if previous_id else []}
     if kind == "addguide":
         source = _video_ref_job(config.get("video_ref")) or previous_id
         return {"level": "same_shot", "evidence": "boundary transition=addguide",
                 "sources": [source] if source else []}
-    if config.get("addguide") or config.get("extend_from"):
-        source = str(config.get("extend_from") or _video_ref_job(config.get("video_ref")) or previous_id or "")
+    if config.get("addguide") or config.get("extend_from") or job.get("extend_from"):
+        source = str(config.get("extend_from") or job.get("extend_from")
+                     or _video_ref_job(config.get("video_ref")) or previous_id or "")
         return {"level": "same_shot", "evidence": "addguide / extend_from in the build configuration",
                 "sources": [source] if source else []}
     if camera == "continue":
         source = _video_ref_job(config.get("video_ref")) or previous_id
         return {"level": "same_shot", "evidence": "boundary camera_relation=continue",
                 "sources": [source] if source else []}
-    if boundary is not None:
-        # Including hard_cut: a cut changes the camera/edit, not the world or performance state.
-        return {"level": "state",
-                "evidence": f"boundary transition={kind}, camera_relation={camera}",
-                "sources": prior}
-    mode = job.get("continuity_mode")
-    if mode == "same_shot_continuation":
-        return {"level": "same_shot", "evidence": f"continuity_mode={mode}",
-                "sources": [previous_id] if previous_id else []}
-    handoff = job.get("handoff_in")
-    handoff = handoff.get("prompt_anchor") if isinstance(handoff, dict) else handoff
-    if (str(handoff or "").strip() or any(str(s.get("start_state") or "").strip() for s in shots[:1])
-            or mode in ("same_scene_new_angle", "reaction_shot")):
-        return {"level": "state", "evidence": "hand-off / performance state design", "sources": prior}
-    return {"level": None, "evidence": "", "sources": prior}
+    media_refs = [r for r in refs if r in ("previous_early_frames", "workflow_guide_video")]
+    if media_refs:
+        from_id = str((boundary or {}).get("from") or "").strip()
+        sources = ([from_id] if from_id else []) + [s for s in prior if s != from_id]
+        return {"level": "state", "evidence": f"显式声明 continuity_reference={media_refs}",
+                "sources": sources or ([previous_id] if previous_id else [])}
+    is_cut = kind in ("cut", "hard_cut", "camera_reset") or camera in ("new_angle", "new_distance", "reset")
+    if not is_cut and mode in ("same_scene_new_angle", "reaction_shot"):
+        from_id = str((boundary or {}).get("from") or "").strip()
+        sources = ([from_id] if from_id else []) + [s for s in prior if s != from_id]
+        return {"level": "state", "evidence": f"continuity_mode={mode}", "sources": sources}
+    return {"level": None,
+            "evidence": (f"独立剪辑过渡 transition={kind or 'unclassified'}, camera_relation={camera}"
+                         if boundary is not None else "未声明跨单元状态继承"),
+            "sources": prior}
 
 
 def seam_requirements(jobs, rows, overrides):
     """Per unit, in plan order: (previous id, boundary decision, build config, requirement)."""
-    by_target = {str(row.get("to") or "").lower(): row for row in rows if isinstance(row, dict)}
+    by_target = {str(row.get("to") or "").lower(): row for row in rows
+                 if isinstance(row, dict) and row.get("to")}
     out = {}
     for index, (jid, job) in enumerate(jobs):
         config = overrides.get(jid.lower()) or {}
-        boundary = by_target.get(jid.lower())
+        target_key = jid.lower()
+        boundary = by_target.get(target_key)
+        if boundary is None and "-j" in target_key:
+            boundary = by_target.get(target_key.split("-j", 1)[0])
         previous_id = jobs[index - 1][0] if index else None
         prior_ids = [str(j) for j, _ in jobs[:index]]
-        out[jid.lower()] = (previous_id, boundary, config,
-                            seam_requirement(job, boundary, config, previous_id, prior_ids))
+        out[target_key] = (previous_id, boundary, config,
+                           seam_requirement(job, boundary, config, previous_id, prior_ids))
     return out
 
 
@@ -467,48 +485,132 @@ def seam_errors(jid, entry, previous_id, requirement, carriers, *, uncertain=Fal
     level = requirement.get("level")
     evidence = requirement.get("evidence") or ""
     allowed = {str(s) for s in requirement.get("sources") or []} or {previous_id}
-    where = "bound" if bound else "declared"
+    where = "已编译绑定输入" if bound else "母稿声明输入"
     method = entry.get("method")
+    sources = " / ".join(sorted(allowed))
     if level == "none":
         if method == "inherit_state":
-            return [f"{jid}: inherit_state claims state across a seam the design explicitly marks as carrying "
-                    f"nothing ({evidence}); use reuse_reference / inline_recomposition, or revise the design"]
+            return [f"{jid}: entry_preparation.method=inherit_state 声明继承前序状态，但接缝已显式声明 continuity_reference=['none'] 不承接任何前序内容（{evidence}）。"
+                    "若导演确认此处是独立剪辑，请把 entry_preparation.method 改为 reuse_reference 或 inline_recomposition；若确实需要连续，请修正接缝连续性声明并绑定真实前序媒体。"]
         return []
     if level is None:
         if method == "inherit_state" and not _carrier_any(carriers, allowed, previous_id) and not uncertain:
-            return [f"{jid}: inherit_state claims state of an earlier unit but no input is {where}; "
-                    "declare runtime_refs with a real source and authority, a bound formal state asset (state_key) "
-                    "or target state keyframe, addguide or extend_from, or record a rebuilt entry with boundary_tradeoff"]
+            return [f"{jid}: entry_preparation.method=inherit_state 显式声明继承前序状态，但{where}没有来自前序单元（{sources}，也可来自更早持有该状态的单元）的真实状态载体"
+                    f"（task/reference-map.json 中 source_job 指向真实前序单元的 runtime_refs、绑定 state_key 资产或目标状态关键帧、addguide 或 extend_from）。{SEAM_GUIDANCE}"]
         return []
     if level == "same_shot":
         if any(_carrier_hit(carriers, kind, allowed, previous_id)
                for kind in ("extend", "addguide", "native_frame")):
             return []
-        sources = " / ".join(sorted(allowed))
-        return [f"{jid}: the design continues the same shot ({evidence}) but no real continuous mechanism "
-                f"from {sources} is {where}; a soft runtime frame is not enough — use AddGuide with video_ref, "
-                "extend_from, or a bound native first frame / pin from that source"]
+        return [f"{jid}: 设计声明同一镜头跨单元连续（{evidence}），但{where}缺少来自 {sources} 的真实同镜连续机制"
+                f"（extend_from、addguide+video_ref，或绑定 pin_start/inherit_camera 原生首帧；普通软参考帧不能保证同镜连续）。{SEAM_GUIDANCE}"]
     if _carrier_any(carriers, allowed, previous_id):
         return []
-    sources = " / ".join(sorted(allowed))
-    return [f"{jid}: the design continues work state across this seam ({evidence}) but no real state input "
-            f"from an earlier unit ({sources}) is {where}; declare task/reference-map.json runtime_refs with "
-            "source_job pointing to the unit that actually holds the needed state and authority for the "
-            "dimension, bind a formal state asset (state_key) or target state keyframe, or use AddGuide / "
-            "extend_from. The source need not be the immediately previous clip; changing "
-            "entry_preparation.method or boundary_tradeoff does not remove the requirement"]
+    return [f"{jid}: 接缝显式声明继承前序媒体/状态（{evidence}），但{where}没有来自前序单元（{sources}；可来自任何持有该状态的前序单元，不必是紧邻上一段）的真实状态输入"
+            f"（task/reference-map.json runtime_refs 的 source_job 指向真实来源且 authority 覆盖所需维度、绑定 state_key 资产或目标状态关键帧、addguide 或 extend_from）。{SEAM_GUIDANCE}"]
+
+
+def _plan_seam_rows(root):
+    """Project explicit seam facts from storyboard/plan itself (independent of creative_decisions.json)."""
+    root = Path(root)
+    route = "dance" if (root / PLANS["dance"]).is_file() else (
+        "drama" if (root / PLANS["drama"]).is_file() else None)
+    if route is None:
+        return []
+    try:
+        _, doc, jobs = plan_jobs(root, route)
+    except (OSError, ValueError, KeyError, ImportError):
+        return []
+    merged = {}
+    order = []
+
+    def put(key, row):
+        key = str(key).lower()
+        if key in merged:
+            prev_t = merged[key].get("transition") or {}
+            new_t = row.get("transition") or {}
+            base = {**merged[key], **{k: v for k, v in row.items() if v is not None}}
+            if isinstance(prev_t, dict) and isinstance(new_t, dict):
+                base["transition"] = {**prev_t, **new_t}
+            merged[key] = base
+        else:
+            merged[key] = row
+            order.append(key)
+
+    for item in doc.get("transitions") or []:
+        if isinstance(item, dict) and item.get("to"):
+            row = dict(item)
+            if not isinstance(row.get("transition"), dict):
+                row["transition"] = {k: item[k] for k in
+                                     ("type", "camera_relation", "continuity_reference", "transition_kind")
+                                     if k in item}
+            put(item["to"], row)
+    if route == "dance":
+        for seg in doc.get("segments") or []:
+            if not isinstance(seg, dict) or not seg.get("id"):
+                continue
+            trans = seg.get("transition") if isinstance(seg.get("transition"), dict) else {}
+            tk = str(seg.get("transition_kind") or "").strip().lower()
+            if not trans and not tk:
+                continue
+            t = dict(trans)
+            if tk and "type" not in t:
+                t["type"] = tk
+            put(seg["id"], {"from": None, "to": str(seg["id"]), "transition": t})
+    for index, (jid, job) in enumerate(jobs):
+        if index == 0:
+            continue
+        shots = [s for s in job.get("shots") or [] if isinstance(s, dict)]
+        first_shot = shots[0] if shots else {}
+        tk = str(first_shot.get("transition_kind") or job.get("transition_kind") or "").strip().lower()
+        job_trans = job.get("transition") if isinstance(job.get("transition"), dict) else {}
+        if not tk and not job_trans:
+            continue
+        t = dict(job_trans)
+        if tk and "type" not in t:
+            t["type"] = tk
+        t.setdefault("camera_relation", "continue" if (first_shot.get("continued_from") or tk in
+                    ("continuous_camera", "within_shot_reframe", "long_take_phase"))
+                    else "reset" if tk == "hard_cut" else "n/a")
+        put(jid, {"from": str(jobs[index - 1][0]), "to": str(jid), "transition": t})
+    return [merged[k] for k in order]
 
 
 def _boundaries(root):
-    """Seam decisions from task/creative_decisions.json; no file = none."""
+    """Seam rows from storyboard/plan explicit facts, overlaid by creative_decisions.json.
+
+    creative_decisions.json boundaries are optional director overrides, never the
+    sole source of seam facts; absent that file (or for unlisted segments), explicit
+    transition_kind / transition / transitions on the plan still apply.
+    """
+    root = Path(root)
+    base = _plan_seam_rows(root)
+    overrides = []
     path = root / "task/creative_decisions.json"
-    if not path.is_file():
-        return []
-    try:
-        rows = read(path).get("boundaries") or []
-    except (OSError, ValueError, AttributeError):
-        return []
-    return [row for row in rows if isinstance(row, dict)]
+    if path.is_file():
+        try:
+            overrides = [row for row in (read(path).get("boundaries") or []) if isinstance(row, dict)]
+        except (OSError, ValueError, AttributeError):
+            overrides = []
+    if not overrides:
+        return base
+    merged = {str(r.get("to") or "").lower(): dict(r) for r in base if r.get("to")}
+    order = [str(r.get("to") or "").lower() for r in base if r.get("to")]
+    for row in overrides:
+        key = str(row.get("to") or "").lower()
+        if not key:
+            continue
+        if key in merged:
+            prev_t = merged[key].get("transition") or {}
+            new_t = row.get("transition") or {}
+            row_merged = {**merged[key], **row}
+            if isinstance(prev_t, dict) and isinstance(new_t, dict):
+                row_merged["transition"] = {**prev_t, **new_t}
+            merged[key] = row_merged
+        else:
+            merged[key] = row
+            order.append(key)
+    return [merged[k] for k in order]
 
 
 def reference_errors(rows, carriers_of):
@@ -522,10 +624,9 @@ def reference_errors(rows, carriers_of):
         if bound is None:      # not a generation unit of this plan / run
             continue
         transition = row.get("transition") or {}
-        refs = [str(r).strip().lower() for r in (transition.get("continuity_reference") or [])
-                if str(r).strip()]
+        refs, all_none = _all_none_refs(transition)
         carried = [r for r in refs if r in ("previous_early_frames", "workflow_guide_video")]
-        if refs and all(r == "none" for r in refs) and carried:
+        if all_none and carried:
             errors.append(f"{target}: continuity_reference declares no visual inheritance but also names "
                           f"{', '.join(carried)}; revise the decision")
             continue
@@ -561,9 +662,8 @@ def design_errors(root, route, scope):
             _, explicit_break = _all_none_refs(transition)
             if explicit_break and transition.get("camera_relation") == "continue":
                 errors.append(
-                    f"{row.get('to')}: continuity_reference=['none'] conflicts with camera_relation=continue; "
-                    "an independent seam cannot claim the previous camera continues — use new_angle / "
-                    "new_distance / reset / n/a and write a standard film transition, or change the continuity design")
+                    f"{row.get('to')}: continuity_reference=['none'] 与 camera_relation=continue 矛盾（conflicts with camera_relation=continue）；"
+                    "独立剪辑请把 camera_relation 改为 new_angle / new_distance / reset / n/a；若需摄影机连续生成，请改为真实承接声明并绑定前序媒体")
         requirements = seam_requirements(jobs, rows, _config_overrides(root))
         seen = set()
         positions = {jid.lower(): index for index, (jid, _) in enumerate(jobs)}
@@ -576,13 +676,17 @@ def design_errors(root, route, scope):
             if entry is None and not mandatory:
                 continue
             if not isinstance(entry, dict):
-                errors.append(f"{jid}: write entry_preparation in {PLANS[route]} before proceeding")
+                errors.append(f"{jid}: 请在 {PLANS[route]} 为镜头/生成单元声明最小入场事实 entry_preparation"
+                              "（method + source_fit 即可，reason/boundary_tradeoff 按需可选）")
                 continue
             method = entry.get("method")
+            target_state = entry.get("target_state")
             if (method not in METHODS or entry.get("source_fit") not in FITS
-                    or not all(isinstance(entry.get(k), str) and entry[k].strip()
-                               for k in ("reason", "target_state"))):
-                errors.append(f"{jid}: invalid entry method, fit, reason or target_state")
+                    or ("reason" in entry and not isinstance(entry.get("reason"), str))
+                    or (method == "derived_keyframe"
+                        and (not isinstance(target_state, str) or not target_state.strip()))):
+                errors.append(f"{jid}: entry_preparation 字段无效：method 须为 {sorted(METHODS)} 之一，source_fit 须为 {sorted(FITS)} 之一；"
+                              "reason 可省略，target_state 仅在 method=derived_keyframe 时必填（用于派生首帧目标状态与指纹核对）")
                 continue
             if method == "reuse_reference" and entry["source_fit"] == "mismatch":
                 errors.append(f"{jid}: mismatched source cannot be reused without adaptation")
@@ -608,12 +712,12 @@ def design_errors(root, route, scope):
                     raise ValueError("original, image prompt and derived image must be distinct files")
                 if not isinstance(d["image_recipe"], str) or not d["image_recipe"].strip():
                     raise ValueError("image_recipe missing")
-                if scope in ("prompts", "build", "generate"):
+                if scope in ("build", "generate"):
                     if not original.is_file() or not prompt.is_file() or not prompt.read_text(encoding="utf-8-sig").strip():
                         raise ValueError("original image or authored static image prompt missing")
                 if scope in ("build", "generate"):
                     if d.get("materialization") != fingerprint(root, entry):
-                        raise ValueError("formal entry image missing or stale; generate it using the authorized image route and record materialization")
+                        raise ValueError("派生首帧（derived_keyframe）尚未物化或源图/生图提示词/目标状态已变化：请通过已授权的静态生图路线生成 image_file，并由系统写入真实 materialization（勿手填哈希）")
             except (KeyError, TypeError, ValueError, OSError) as exc:
                 errors.append(f"{jid}: {exc}")
         if mandatory:

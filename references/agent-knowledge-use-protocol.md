@@ -30,7 +30,7 @@
 - **短剧事件**：按阅读合同 `progressive.drama_direction`，已写入攻防或特效事件就按需交付相应非风格章节。设计阶段默认只给章节定位（`task.drama_direction.chapters`），正文用 `task next --section capabilities`、`reading page` 或 `advance --details` 按需读完整技法段；Job 只在时间相交时收到自检段，显式排除优先。摘录不修改授权、阅读登记或艺术结论。
 - **镜头级隔离**：项目允许某种风格，不代表每个镜头都使用。镜头 `knowledge_refs`（舞蹈 `task/storyboard.json` `segments[].shots[]`；短剧 `task/drama/drama-plan.json` `scenes[].shots[]`；动作迁移 `master/transfer-plan.json` `segments[]`；Galgame `task/galgame/story-master.json` `scenes[]`）必须是项目有效选择的子集。导演阶段可了解全片风格，单镜头生成只接收本镜声明的 L2/L3 模块；未声明的风格不注入。同一镜头还可写可选 `still_design`（`facts` / `composition` / `narrative` / 可选 `motif`）作为分镜静帧的三层画面意图，由导演撰写，写正式关键帧/多格分镜生图提示词时直接读取；它是导演设计，不是强制字段、审美评分或脚本判断项。
 - **优先级覆盖**：① 用户明确要求与禁止项 ＞ ② 参考图视觉权责与项目锁定 ＞ ③ 当前场景及镜头导演意图 ＞ ④ 已选定特殊风格知识 ＞ ⑤ 已选定通用专业技法 ＞ ⑥ 历史案例与经验建议。低优先级知识不得覆盖高优先级创作授权（歌词/脚本里的气氛词不能诱导背景黑化、添加未授权特效，与视觉权限污染同类）。
-- **工具**：`knowledge browse --route R [--project P]` 看四层索引、四态与紧凑 `related_map`（加 `--around <知识ID...>` 只看指定种子的关系邻域，不输出全目录）；`knowledge search --semantic "<检索意图>" ... [--project P]` 用本地 HNSW 按专业问题语义召回候选（CLI 自动保障索引新鲜度，多意图 RRF 融合去重）并按同一四态与路线隔离过滤（不带 `--semantic` 的 `knowledge search` 只做已知精确术语的词面定位，`--motion` 查精确动作编号）；`knowledge chapter` 按精确标题读大纲或正文；`knowledge context --project P [--shot ID]` 看镜头级注入清单；`knowledge check --repo|--project P` 做事实检查（索引入口/文件存在、路由兼容、知识域映射完整、本地索引状态展示、`requires` 硬依赖与 `related` 指针可解析、排除项未被加载、L3 未被列为全局必读/默认导航、镜头未注入未授权风格；维护后加 `--index` 核验本地派生索引为 `ready`）。
+- **工具**：`knowledge browse --route R [--project P]` 看四层索引、四态与紧凑 `related_map`（加 `--around <知识ID...>` 只看指定种子的关系邻域，不输出全目录）；`knowledge search --semantic "<检索意图>" ... [--project P]` 用本地向量按专业问题语义召回候选（CLI 自动保障索引新鲜度，多意图 RRF 融合去重）并按同一四态与路线隔离过滤（不带 `--semantic` 的 `knowledge search` 只做已知精确术语的词面定位，`--motion` 查精确动作编号）；`knowledge chapter` 按精确标题读大纲或正文；`knowledge context --project P [--shot ID]` 看镜头级注入清单；`knowledge check --repo|--project P` 做事实检查（索引入口/文件存在、路由兼容、知识域映射完整、本地索引状态展示、`requires` 硬依赖与 `related` 指针可解析、排除项未被加载、L3 未被列为全局必读/默认导航、镜头未注入未授权风格；维护后加 `--index` 核验本地派生索引为 `ready`）。
 - **诚实边界**：脚本只约束 Skill 构建的上下文、阅读计划、检索与结构化引用，**不能证明外部 AI 从未自行读取其他文件**，也不按关键词判断画面是否克苏鲁或是否有艺术质量；不以 Token 数作为艺术质量指标。
 
 ### 跨专业借用的边界
@@ -39,19 +39,22 @@
 
 ### 五种按需发现路径（任选或组合，不是五道必经流程）
 
-Markdown 是知识原文，HNSW 是语义检索基础设施，AI 是导演决策主体，CLI 是生产执行工具。先按知识类型选择获取方式，再按当前创作问题选择发现路径；不把相似度最高的召回结果直接当成导演决策，也不让 Python 用关键词字典替 AI 理解创作意图。
+Markdown 是知识原文，本地向量索引用于发现候选，AI 是导演决策主体，CLI 是生产执行工具。先按知识类型选择获取方式，再按当前创作问题选择发现路径；不把相似度最高的召回结果直接当成导演决策，也不让 Python 用关键词字典替 AI 理解创作意图。
 
 **获取方式分流（单一权威约定，其它入口文档只引用本节）**：
 
 | 知识 / 事实类型 | 获取方式 | 选择依据 |
 |---|---|---|
 | 核心 Skill 行为规范、Reframe 与创作自检原则 | 入口与路线阅读合同直接加载（根/导演 `SKILL.md`、创作访谈协议 §2A.1/§2A.2） | 每次创作都必须遵守的行为准则，直接加载保证在场，不靠概率性召回 |
-| 专业导演知识、能力使用经验、历史失败经验 | `knowledge search --semantic`（本地 HNSW + Embedding 语义召回）→ `knowledge chapter` 读完整小节正文 | 按 AI 拆出的专业问题跨域召回机制、方法与反模式；原文只保留一份，同一单元可挂多个知识域 |
+| 已知专业原理、明确依赖 | 直接读原文或 `knowledge chapter --path 文件 [--locator 标题]` | 从目录定位，必要时沿同一资料的因果、前置和反例章节读下去 |
+| 开放创作问题、替代手法与失败经验 | `knowledge search --semantic` → 按命中范围回读原文 | 按 AI 拆出的专业问题跨域召回机制、方法与反模式；原文只保留一份，同一单元可挂多个知识域 |
 | 当前模型支持状态与能力边界 | `capability list --id <ID>`（或 `capability list --domain "<领域>"` 展开候选） | 精确能力 ID 查询当前 Provider 声明，向量相似度不能证明模型支持 |
 | Provider 版本及技术限制、生产参数合同 | 权威配置、能力解析、Schema 与执行代码（`profiles/`、`schemas/`、编译与 `check` 校验） | 技术事实有唯一机器权威，不能从可能过时的段落里凭相似度猜参数 |
 | 文件路径、资产与工程状态信息 | CLI 精确查询（`inspect`、`task advance`、`knowledge context`、参考映射与资产命令） | 工程状态与真实绑定必须读当前事实，不做语义近似 |
 
-本地语义检索配置（17 个知识域、Qwen3-Embedding 模型、HNSW 参数 `M=16`、`ef_construction=200`、`ef_search=64`、`top_k=8`、cosine 相似度与 RRF 参数）统一登记在 `core/quality/route-reading-contract.json` 的 `progressive.knowledge_architecture.semantic`；索引与向量缓存在用户缓存目录按源文件哈希维护，不进仓库、不复制正文。索引新鲜度由 CLI 自动保障：语义检索前自动检查，缺失/过期/不兼容/损坏时自动增量刷新或重建，日常创作无需手工维护 HNSW。知识原文的治理、沉淀质量、生命周期维护流程与检索参数规范的唯一权威文档是[语义知识库与 HNSW 索引维护规范](knowledge-lifecycle-maintenance.md)。知识按 L0–L3 层级与四态授权：L0 入口与核心合同走默认加载，`excluded`（含未选择的 L3 与项目排除）和当前路线 `incompatible` 在语义召回与词面定位中都不返回候选，元数据过滤不改变授权语义。
+先想清观众应看懂什么、当前方案可能在哪儿失效，再选择需要查证的问题。例如双人交锋先读武打导演的攻防链，若人物遮住接触点，再比较变换观看位置与延迟切镜。对跨段舞蹈先连排切口两边，观察重心卸力和镜头去向，再决定是否借用接续技术。读到的案例应核对适用条件和反例，允许全部放弃。采纳时直接改变对应的动作、机位、声音或剪辑决定，写词后连读相邻正文核对效果，不交检索证明。
+
+参数见阅读合同 `knowledge_architecture.semantic`，同名章节用命中命令中的 `--line` 配合完整标题定位，保留项目的排除范围。索引由 CLI 自动维护，细则见[知识维护规范](knowledge-lifecycle-maintenance.md)。
 
 语义查询本身怎么形成（由 AI 按当前情境选用，不是七步流程，也不强制查询次数）：
 
@@ -135,7 +138,7 @@ Provider 技术知识只约束“怎么实现”，不反客为主改变导演�
 
 2. **五源创作意图召回（AI 负责理解、拆问题与筛选，Python 负责索引、过滤与交付原文）**
 
-   召回扩大创作选择空间，不替 AI 选定唯一答案。用户不懂术语时由 AI 把体验目标转译成多个专业子问题；对专业创作知识、能力使用经验与失败经验，用 `knowledge search --semantic` 把这些子问题作为**彼此独立**的检索意图传入本地 HNSW（每个位置参数是一条完整检索意图，不拆成词袋、不拼成一句大杂烩向量，也不把整句用户原话只压成一个向量查一次）。检索意图由 AI 按作品需求动态产生，Python 不预设创作问题模板，也不按词面关键词路由到固定艺术模板。也不生成 `knowledge_graph.json`、`intent_recall.json`、`creative_opportunities.json` 等工程文件。
+   召回扩大创作选择空间，不替 AI 选定唯一答案。用户不懂术语时由 AI 把体验目标转译成多个专业子问题；对专业创作知识、能力使用经验与失败经验，用 `knowledge search --semantic` 把这些子问题作为**彼此独立**的检索意图传入本地向量索引（每个位置参数是一条完整检索意图，不拆成词袋、不拼成一句大杂烩向量，也不把整句用户原话只压成一个向量查一次）。检索意图由 AI 按作品需求动态产生，Python 不预设创作问题模板，也不按词面关键词路由到固定艺术模板。也不生成 `knowledge_graph.json`、`intent_recall.json`、`creative_opportunities.json` 等工程文件。
 
    | 召回来源 | 什么时候发生 | 共用的现有入口 |
    |---|---|---|
@@ -167,9 +170,9 @@ Provider 技术知识只约束“怎么实现”，不反客为主改变导演�
 4. **章节直接交付（命中或大纲选节后的正文主路径）**：用通用命令 `python scripts/h3av.py knowledge chapter --path <文件> [--locator "<完整标题含 # 或章节号如 §2/2.1>"] [--route R] [--project P]`。不传 `--locator` 先返回大纲（精确标题、起止行、字数），选定后传 `--locator` 直接拿该节完整正文、行号与 sha256；`--semantic` 命中的 `locator` 可直接传给 `--locator`，若 `part_count > 1` 表示该小节拆成了多个相邻自然块，用 `chapter` 读整节或用 `reading page` 按命中 `start_line`/`end_line` 读对应块。`--locator` 也接受 `references/KNOWLEDGE_INDEX.md` 反引号里的完整标题字符串或纯章节号 `§2`/`2.1`（按标题数字前缀确定性匹配）；标题写错时返回 `LOCATOR_UNRESOLVED` 和相近候选标题供立即重试。`excluded`（含 L3 默认隔离）知识不会交付正文；若作品确需某 L3 风格，须由用户/导演授权写入 `knowledge_policy.select`。也可直接打开文件按行号阅读或用 `reading page` 续读。
 
 5. **语义检索与词面定位的分工（创作问题走 `--semantic`，已知精确名称才用词面）**：
-   - **语义检索（专业问题主路径）**：`python scripts/h3av.py knowledge search --semantic "<专业检索意图1>" "<检索意图2>" [--domain 知识域ID或中文名] [--route R] [--project P] [--limit K]`（`--domain` 可重复）。底层是本地 ONNX Qwen3-Embedding + HNSW（cosine）图检索（默认参数以合同 `knowledge_architecture.semantic.hnsw` 为准）。返回候选小节的 `score`、`path`、`locator`、精确行范围、知识域、`authority`、`excerpt`（定位预览，不是完整阅读）与 `related`。默认跨域召回，`--domain` 只在明确限定领域时收窄（如 `--domain 动作设计 --domain 摄影设计`）。同一意图命中的不同块先按小节折叠，多意图结果用 RRF（倒数排名融合）合并并按融合分排序（可选 `--mmr` 降低方向冗余），保留各条命中的原始分数与名次于 `matched_queries` 供 AI 判断跨域协同，不自动当“必须采用”权重。默认 `--detail l1` 只返回标题、定位与短摘要控制上下文；需要命中单元正文用 `--detail l2`，需要结合原理/适用条件/反例读父章节完整原文用 `--detail l3`（配合小 `--limit`），也可用 `knowledge chapter` 展开。
+   - **语义检索（专业问题主路径）**：`python scripts/h3av.py knowledge search --semantic "<专业检索意图1>" "<检索意图2>" [--domain 知识域ID或中文名] [--route R] [--project P] [--limit K]`（`--domain` 可重复）。先看命中位置、`authority`、适用条件和 `matched_queries`。多问题先保留各自首选章节，再融合去重。`queries_without_top_hit` 提醒哪些问题没有保留首选，必要时拆查。若只找到旁支，先看命中文件目录或 `--around` 的关联章节，再按尚未解决的机制换问法。默认只给定位与摘要，`--detail l2` 读命中原文，`--detail l3` 按预算展开，`text_ref` 指向本次已返回的正文。
    - **词面定位（已知术语辅助）**：不带 `--semantic` 的 `knowledge search "<精确术语>" --library all`（或指定 `camera/performance/drama/dance/continuity/music/combat/post_vfx/lighting_reveal/slow_accents` 等库）是词面子串匹配，只查**已经知道确切名称**的技术、机位、方法或案例；`--motion` 查动作编号或已知动作名（精确编号优先）。词面命中不做创作意图推断，脚本不维护创作短语别名表（Markdown 原文不埋“检索用语”或检索别名查找表，同义词与口语差异交给语义模型理解）。词面命中标 `kind_hint`（`creative_method`/`case`）。
-   - **共同过滤与索引新鲜度**：两种检索都只过滤 `excluded` 章节（项目 `knowledge_policy.exclude` 与未显式选择的 L3 默认隔离，无论是否传 `--project`，跳过条目列于 `excluded_skipped`）。业务路线的 `routes` 标签差异（`ka.resolve` 的 `incompatible` 桶）不阻断跨域语义检索与阅读：跨路线命中标 `cross_route: true`，只借鉴机制、不照搬其他路线的专属字段；跨业务路线的 L2/L3 同样允许写入项目 `knowledge_policy.select` 与镜头 `knowledge_refs`（显式选择优先于业务 `routes` 标签），镜头注入仍要求该项目已授权且未被 `excluded`/L3 隔离。`--semantic` 默认在检索前自动确保索引新鲜（`stale`/`not_built` 自动增量刷新，`incompatible`/`corrupt` 自动完整重建，互斥加锁且原子换入）；若自动恢复失败（如缺依赖或离线无模型），返回 `INDEX_UNAVAILABLE` 与 `fallback` 原文导航建议并停止，绝不把过期索引或词面匹配冒充新语义结果。维护者也可显式运行 `python scripts/h3av.py knowledge index --build` 预热、`python scripts/h3av.py knowledge index --rebuild` 全量重编码，或用 `--no-auto-refresh` 诊断未就绪原因；维护机制详见[维护规范](knowledge-lifecycle-maintenance.md)。Embedding/HNSW 是本地可选依赖（`config/requirements-knowledge.txt`），核心入口直接读取、`chapter`、`--around` 与工程合同检查不要求本地 Embedding 服务、大模型推理服务或 GPU。
+   - **共同过滤与索引新鲜度**：两种检索都过滤 `excluded` 章节（项目 `knowledge_policy.exclude` 与未显式选择的 L3 默认隔离，无论是否传 `--project`，跳过条目列于 `excluded_skipped`）。语义推荐还排除标明已淘汰的章节。业务路线的 `routes` 标签差异（`ka.resolve` 的 `incompatible` 桶）不阻断跨域语义检索与阅读：跨路线命中标 `cross_route: true`，只借鉴机制、不照搬其他路线的专属字段；跨业务路线的 L2/L3 同样允许写入项目 `knowledge_policy.select` 与镜头 `knowledge_refs`（显式选择优先于业务 `routes` 标签），镜头注入仍要求该项目已授权且未被 `excluded`/L3 隔离。`--semantic` 默认在检索前自动确保索引新鲜（`stale`/`not_built` 自动增量刷新，`incompatible`/`corrupt` 自动完整重建，互斥加锁且原子换入）；若自动恢复失败（如缺依赖或离线无模型），返回 `INDEX_UNAVAILABLE` 与 `fallback` 原文导航建议并停止，绝不把过期索引或词面匹配冒充新语义结果。维护者也可显式运行 `python scripts/h3av.py knowledge index --build` 预热、`python scripts/h3av.py knowledge index --rebuild` 全量重编码，或用 `--no-auto-refresh` 诊断未就绪原因；维护机制详见[维护规范](knowledge-lifecycle-maintenance.md)。Embedding/HNSW 是本地可选依赖（`config/requirements-knowledge.txt`），核心入口直接读取、`chapter`、`--around` 与工程合同检查不要求本地 Embedding 服务、大模型推理服务或 GPU。
 
 6. **0 命中恢复步骤（搜索失败不终止学习）**：① 回看检索意图是否只抄了用户形容词（如“高级”“震撼”），改写成具体机制问题（如“如何用空间尺度差与回应延迟建立压迫感”）；② 检查是否被 `--domain` 或当前路线 `incompatible` 过滤挡掉，去掉 `--domain` 或核对路线参数重查；③ 用 `--around <已知相关EID>` 走协同/失败关系邻域；④ 对候选文件运行 `knowledge chapter --path <文件>` 看完整大纲后直接选节；⑤ 若查的是模型支持、参数或路径事实，改走 `capability list --id`、Schema/配置与工程 CLI 精确查询；⑥ 仓库确无覆盖时先用导演自身专业判断完成设计并标明该部分来自导演判断，普通创作不中断；确需补充长期复用知识时，按[维护规范](knowledge-lifecycle-maintenance.md)先修订已有权威 Markdown 原文，索引由 CLI 自动更新。
 
@@ -199,7 +202,7 @@ Provider 技术知识只约束“怎么实现”，不反客为主改变导演�
 | L2 摘要 | `dance-motion-system.md`、`references/*.md` 摘要 | 定位原文条目编号 | 据此声称"已读过该条目" |
 | L3 原文 | `source-library/dance-motion-chain-h3-Rev1.14.md` 里条目的完整「入态/分解/H3/来源」 | 引用、比较、改编 | 只看标题/编号就当读过 |
 
-**L3 证据只适用于声明采用的库条目。** 写了 `chain` 编号的动作必须有 L3 证据。原创连接、动作变奏、综合编排不要求冒充库条目：它们在 `dance-composition.json` 里用 `description` 写清身体机制，来源标 original / adapted 即可。
+**L3 证据只适用于声明采用的库条目。** 写了 `chain` 编号的动作必须有 L3 证据。原创连接、动作变奏、综合编排不要求冒充库条目：设计直接写在 `task/director-manuscript.md`（或在兼容的可选 `dance-composition.json` 里用 `description` 写清身体机制），来源标 original / adapted 即可。
 
 ## 2. 决策链（在哪一步用）
 
@@ -231,8 +234,8 @@ Provider 技术知识只约束“怎么实现”，不反客为主改变导演�
 
 - `read_status` 只能是 `full_entry` / `summary_only` / `unavailable`。非 `full_entry` 的条目不得作为最终稿依据。
 - `candidates_considered` 可选：确有多个合适方案、比较能帮导演决策时才记录真实比较；一个最合适的来源可以直接选用，不设数量下限，也不要求跨章节各选一条。
-- `decision` 必须指向库的真实原编号，`source_line` 必须来自实际条目。动作权威仍是 dance-composition.json；现有 check_composition.py 的 SOURCE-READ / SOURCE-LINE / SOURCE-QUOTE 校验的是 motions[].source 与真实条目的对应关系，不是对 knowledge_trace 自述的理解认证。最终 H3 正文不写库编号，审计按实际动作和时间窗对照原文；audit-basis 的 adopted_motion_read_plan 提供已采用条目完整范围与条目哈希。
-- 不要求每一段、每个动作都有一条 trace 记录；只有 `dance-composition.json` 里声明了 `chain` 的动作需要对应条目。
+- `decision` 必须指向库的真实原编号，`source_line` 必须来自实际条目。动作设计权威仍是 `task/director-manuscript.md`；只有显式使用兼容 `dance-composition.json` 记录了动作库映射时，现有 check_composition.py 的 SOURCE-READ / SOURCE-LINE / SOURCE-QUOTE 才校验 motions[].source 与真实条目的对应关系，不是对 knowledge_trace 自述的理解认证。最终 H3 正文不写库编号，审计按实际动作和时间窗对照原文；audit-basis 的 adopted_motion_read_plan 提供已采用条目完整范围与条目哈希。
+- 不要求每一段、每个动作都有一条 trace 记录；只有显式在兼容 `dance-composition.json` 里声明了 `chain` 的动作需要对应条目。
 
 ## 3.1 Guidance / Pressure 的读取矩阵（不新增读取枚举）
 

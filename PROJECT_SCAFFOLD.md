@@ -20,9 +20,10 @@
 ```
 <project>/
 ├── project.manifest.json      # 项目身份 / 素材登记 / 用户确认
+├── task/director-manuscript.md # 唯一艺术权威（自然语言导演母稿）
 ├── prompts/                   # 实际 H3 提示词（唯一模型输入）
 ├── inputs/ 或 reference/      # 实际参考素材（保留原文件名）
-├── <路线创作 JSON>
+├── <路线最小执行 JSON>
 │   ├── dance:  task/art-direction.json, task/dance-composition.json, task/storyboard.json,
 │   │           task/cuts_manifest.json, task/music-analysis.json, task/reference-map.json
 │   ├── drama:  task/drama/drama-plan.json（剧情/台词/表演/分镜权威）, task/common/, task/reference-map.json
@@ -42,10 +43,10 @@
 
 - **构建入口**：`h3av build --project <project>` → 共享 `templates/build.py --project-root <project>`。改提示词、分段、图槽或音频后重新运行 `h3av build`，不手改 `project.json` / `workflow*.api.json`。
 - **生成入口**：`h3av run --project <project>` → 共享 `runner/run_all.py --project-root <project>`；日志、运行状态、输出都写入当前工程。
-- **唯一创作权威**：不新建 `task/master-prompt.md`、`task/episode-master.md`、`task/story-master.md`、`task/transfer-master.md`、`task/user_constraints.md` 或 `reverse-engineering/*.md` 等平行母稿；剧情/台词/人物/动作意图写入上述结构化创作 JSON；用户明确要求独立剧本或人工报告时才作为附加成果按需生成。
+- **唯一艺术权威**：`task/director-manuscript.md`（自然语言导演母稿）是艺术设计（构思、表演、镜头意图、动作与剪辑取舍）的唯一权威（见 `core/quality/director-manuscript.md`）；最小执行 JSON 只写时间、ID、资产绑定、真实剪辑操作等执行事实。不新建 `task/master-prompt.md`、`task/episode-master.md`、`task/story-master.md`、`task/transfer-master.md`、`task/user_constraints.md` 或 `reverse-engineering/*.md` 等平行艺术母稿；用户明确要求独立剧本或人工报告时才作为附加成果按需生成。
 - **命名**：段提示词 `segNN.md`、Job 提示词 `jobNN.md`、段产物 `S01.mp4…`、音频切片 `s01.mp3…`；`segNN.md` / `jobNN.md` 保留 `## H3 BODY (English only)` 分隔标记。提示词文件路径以 `task/build-config.json` 为准。
 - **引擎与启动**：服务/共享 Runner 由 `h3av` 或仓库 `templates/start_gen.ps1`（读取 `H3AV_PROJECT_ROOT`）管理；ComfyUI 模型搜索路径如需任务级覆盖写入工程 `extra_model_paths.yaml`，不依赖全局配置。
-- **审核**：审核请求动态组装；独立审核结构化证据写入 `task/reviews/prompt-review-calls/`；不生成 `task/prompt-audit.md` / `task/art-review.md` 默认报告。
+- **审核**：日常提示词质量由导演创作闭环自检负责；独立审核按需执行（仅用户要求或明确开启时），实际执行时审核请求动态组装、结构化证据写入 `task/reviews/prompt-review-calls/`；普通 build/preflight 不要求该目录回执作为门禁，不生成 `task/prompt-audit.md` / `task/art-review.md` 默认报告。
 - **不生成固定空目录**：需要的素材/输出目录在真实产物写入时创建。
 
 ## 3. 路线裁剪

@@ -104,11 +104,14 @@ class DanceJobPartitionTests(unittest.TestCase):
             writer = ka.writing_context(root, "dance", job_id=jobs[1]["id"])["job"]
             neighbors = writer["neighbors"]
             prev = neighbors["previous"]
-            self.assertEqual(prev["camera"]["path"], "track right")
-            self.assertEqual(prev["dancer_space"]["path"], "right diagonal")
+            # Neighbour edges carry execution facts and reading pointers only;
+            # artistic direction lives in task/director-manuscript.md.
+            self.assertEqual(prev["design_source"], "task/director-manuscript.md")
+            self.assertEqual(prev["shot_id"], "SEG01-SH02")
+            for art_key in ("camera", "dancer_space", "motion_detail", "handoff_point",
+                            "start_state", "end_state"):
+                self.assertNotIn(art_key, prev)
             self.assertEqual(review_coverage._artistic_text({"asset": {"path": "secret"}}), {"asset": {}})
-            self.assertEqual(prev["motion_detail"], "transfer")
-            self.assertEqual(prev["handoff_point"], "still travelling")
             motion, = prev["motions_at_cut"]
             self.assertTrue(motion["continues_out"])
             self.assertEqual(motion["description"], "heel lifts")
@@ -121,7 +124,8 @@ class DanceJobPartitionTests(unittest.TestCase):
             self.assertTrue(refs["previous"][0]["prompt_exists"])
             self.assertEqual(refs["next"][0]["job_id"], jobs[2]["id"])
             self.assertFalse(refs["next"][0]["prompt_exists"])
-            self.assertEqual(neighbors["next"]["camera"]["trajectory"], "tilt up")
+            self.assertEqual(neighbors["next"]["shot_id"], "SEG02-SH01")
+            self.assertNotIn("camera", neighbors["next"])
             shared = review_coverage._shared_design(
                 root, "dance", [j["prompt_file"] for j in jobs], [writer["prompt_file"]], {},
                 required=[writer["prompt_file"]])
@@ -129,7 +133,8 @@ class DanceJobPartitionTests(unittest.TestCase):
             (root / jobs[2]["prompt_file"]).write_text(
                 "## H3 BODY\ndetailed_description:\n[Shot 1] release\n[Shot 2] later", encoding="utf8")
             view = ka.dance_job_context(root, "dance", jobs[1]["id"])
-            self.assertEqual(view["job"]["neighbors"]["previous"]["handoff_point"], "still travelling")
+            self.assertEqual(view["job"]["neighbors"]["previous"]["design_source"],
+                             "task/director-manuscript.md")
             self.assertTrue(view["context_refs"]["next"][0]["prompt_exists"])
             self.assertEqual(view["context_refs"]["next"][0]["prompt_path"], jobs[2]["prompt_file"])
 
@@ -194,9 +199,10 @@ class DanceJobPartitionTests(unittest.TestCase):
             self.assertEqual(job["whole_work"]["camera_language"], {"unifying": "低位凝视"})
             self.assertIn("segment_id", job)
             self.assertIn("design", job)
-            # 4 前后镜头关系 + 5 人物状态
+            # 4 前后镜头关系 + 5 人物状态（艺术内容由导演母稿承载，邻镜边只留执行事实与读取指针）
             self.assertEqual(job["neighbors"]["previous"]["job_id"], "SEG01-J01")
-            self.assertIn("start_state", job["neighbors"]["previous"])
+            self.assertEqual(job["neighbors"]["previous"]["design_source"], "task/director-manuscript.md")
+            self.assertNotIn("start_state", job["neighbors"]["previous"])
             # 6 音乐时间关系 + 7 参考权责诚实投影（未声明参考图时不伪造绑定）+ 8 用户关键决定
             self.assertIn("segment_cues", ctx["performance_audio"])
             self.assertNotIn("reference_preview", job["design"])
@@ -884,7 +890,10 @@ class DeriveAndPromptTests(unittest.TestCase):
             gbc.derive_dance_segments(self.root, self.root/"task/storyboard.json")
         intent["creative_mode"] = "original"
         write_json(self.root/"task/art-direction.json", {"director_intent": intent})
-        self.assertIn("creative_mode=fusion", str(dra.direction(self.root)["issues"]))
+        direction = dra.direction(self.root)
+        self.assertIn("creative_mode", str(direction["advisory"]))
+        self.assertTrue(direction["fusion"])
+        self.assertTrue(any("指纹" in x for x in direction["issues"]))
 
     def test_prompt_contract_uses_job_local_shots_and_duration(self):
         self.write_base(with_audio=False)
@@ -895,12 +904,27 @@ class DeriveAndPromptTests(unittest.TestCase):
         from h3_rules import prompt_contract
         issues = prompt_contract.validate_design(self.root, "dance")
         self.assertEqual([i.code for i in issues if i.severity == "ERROR"], [])
-        # A J01 prompt with three shots is rejected against its own two-shot Job.
+        # Cut count is a director decision: three cuts in a two-shot Job do not raise E_SHOT_COUNT.
         (self.root / "prompts/seg01-j01.md").write_text(
             "## H3 BODY\n[Shot 1] One.\n[Shot 2] At 00:01.000 Two.\n[Shot 3] At 00:03.000 Three.\n",
             encoding="utf-8")
         issues = prompt_contract.validate_design(self.root, "dance")
-        self.assertIn("E_SHOT_COUNT", [i.code for i in issues])
+        codes = [i.code for i in issues if i.severity == "ERROR"]
+        self.assertNotIn("E_SHOT_COUNT", codes)
+        # Untimed native prose without [Shot 1] is legal and not rejected.
+        (self.root / "prompts/seg01-j01.md").write_text(
+            "## H3 BODY\nThe dancer turns once and holds still.\n", encoding="utf-8")
+        issues = prompt_contract.validate_design(self.root, "dance")
+        self.assertNotIn("E_SHOT_SYNTAX", [i.code for i in issues if i.severity == "ERROR"])
+        # Official Shot-label syntax errors are still caught when the author uses [Shot N].
+        (self.root / "prompts/seg01-j01.md").write_text(
+            "## H3 BODY\n[Shot 1] At 00:02.000 One.\n[Shot 3] At 00:01.000 Three.\n",
+            encoding="utf-8")
+        issues = prompt_contract.validate_design(self.root, "dance")
+        codes = [i.code for i in issues if i.severity == "ERROR"]
+        self.assertIn("E_SHOT_FIRST_TS", codes)
+        self.assertIn("E_SHOT_SEQUENCE", codes)
+        self.assertIn("E_SHOT_ORDER", codes)
 
 
     def test_review_rows_and_plan_jobs_follow_jobs(self):
@@ -956,11 +980,11 @@ class StoryboardSchemaJobsTests(unittest.TestCase):
             self.skipTest("jsonschema not installed")
         schema = json.loads((REPO / "dance-quality-system/schemas/storyboard.schema.json")
                             .read_text(encoding="utf-8"))
-        from test_mv_contract_wiring import shot as schema_shot
-        doc = {"schema": "storyboard/v1", "segments": [{
+        doc = {"schema": "storyboard/v2", "segments": [{
             "id": "SEG01", "seconds": 6,
-            "shots": [schema_shot("SEG01-SH01", 0, 2), schema_shot("SEG01-SH02", 2, 4),
-                      schema_shot("SEG01-SH03", 4, 6)],
+            "shots": [{"id": "SEG01-SH01", "start": 0, "end": 2, "motion_refs": ["M01"]},
+                      {"id": "SEG01-SH02", "start": 2, "end": 4, "motion_refs": ["M01"]},
+                      {"id": "SEG01-SH03", "start": 4, "end": 6, "motion_refs": ["M01"]}],
             "jobs": JOBS,
         }]}
         jsonschema.Draft202012Validator(schema).validate(doc)
@@ -1039,7 +1063,14 @@ class CreativeContextRefsTests(unittest.TestCase):
             self.assertIn("task/storyboard.json#/segments/4", refs["current"]["design_refs"])
             self.assertEqual([r["prompt_path"] for r in refs["ordered_jobs"]],
                              [f"prompts/seg{i:02d}.md" for i in range(1, 7)])
-            self.assertNotIn("BODY_TOKEN", json.dumps(doc, ensure_ascii=False))
+            # Written previous/next prompts are inlined in full; ordered_jobs and unwritten
+            # current remain lightweight references without prompt_text.
+            self.assertEqual([r["prompt_text"] for r in refs["previous"]],
+                             [f"## H3 BODY\ndetailed_description:\n[Shot 1] BODY_TOKEN_{i}" for i in (2, 3, 4)])
+            self.assertEqual(refs["next"][0]["prompt_text"],
+                             "## H3 BODY\ndetailed_description:\n[Shot 1] BODY_TOKEN_6")
+            self.assertTrue(all("prompt_text" not in r for r in refs["ordered_jobs"]))
+            self.assertNotIn("prompt_text", refs["current"])
             self.assertNotIn("draft_excerpt", json.dumps(doc, ensure_ascii=False))
             wide = ka.writing_context(root, "dance", job_id="SEG05", before=5, after=0)
             self.assertEqual([r["job_id"] for r in wide["context_refs"]["previous"]],

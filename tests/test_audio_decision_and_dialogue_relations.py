@@ -136,7 +136,8 @@ class AudioDecisionTests(unittest.TestCase):
         self.assertEqual(decision["state"], "NEEDS_AUDIO_DESIGN")
         self.assertIsNone(decision["strategy"])
         self.assertFalse(decision["explicit"])
-        self.assertTrue(any("E_AUDIO_DESIGN_MISSING" in b for b in decision["blockers"]))
+        self.assertEqual(decision["blockers"], [])
+        self.assertTrue(any("W_AUDIO_NATIVE_DEFAULT" in w for w in decision["warnings"]))
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             with self.assertRaisesRegex(ValueError, "声音路线|audio_production_plan"):

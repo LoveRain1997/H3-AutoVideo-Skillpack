@@ -53,7 +53,7 @@ def story_doc(segments):
 
 class SchemaTests(unittest.TestCase):
     def setUp(self):
-        self.schema = json.loads((REPO / "dance-quality-system/schemas/storyboard.schema.json").read_text(encoding="utf-8"))
+        self.schema = json.loads((REPO / "dance-quality-system/schemas/storyboard.v1.schema.json").read_text(encoding="utf-8"))
         try:
             import jsonschema
         except ImportError:  # pragma: no cover - repo requires jsonschema

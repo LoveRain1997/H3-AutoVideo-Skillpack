@@ -32,21 +32,22 @@ REFERENCE_ROLES = (
 
 
 def production_authorized_by_default(kind: str, view_role: str | None = None) -> bool:
-    """出镜角色身份缺口与场景主视角/反打视角默认自动生成，不逐资产索要授权。
+    """默认生产授权策略（授权策略不代表创作必要性）。
 
-    画面内的人没有身份图就不能进入编译与生成（gate 硬停）；场景双视角是镜头空间的
-    基础权威，master（主视角）与 reverse（反打）属于默认资产生产范围，生成它们
-    默认视为已授权。场景补充视角（supplement）、道具与状态图仍由导演按需声明，
-    需显式 ``--authorized``。不存在用户预览确认阶段：登记状态即正式资产状态。
-    本函数是这条策略的唯一权威，CLI 与探针都引用它。
+    授权策略不代表创作必要性；反打视角（reverse）不默认授权自动生产，主视角
+    （master）也不因默认场景而自动要求生产。场景环境图（scene_environment）
+    只是可选视觉参考，场景文字描述即可支撑创作：一律默认返回 False，需显式
+    ``--authorized`` 或导演显式声明资产请求（asset_requests）后才生产。
+    ``character_identity`` 仅在被显式投影为需求（出镜 frame_subjects 或显式参考
+    绑定）时进入生产链，此处对其默认授权返回 True；导演显式声明的
+    keyframe / storyboard_lineart / action_storyboard 同样声明即授权。
+    本函数是默认授权策略的唯一权威，CLI 与探针都引用它。
     """
     if kind == "character_identity":
         return True
-    # 时间关键帧、多格导演分镜与动作分解宫格由导演设计显式声明，属于正式视觉
-    # 规划资产：声明即授权生产，不以用户预览或逐资产确认作为前置条件。
     if kind in ("keyframe", "storyboard_lineart", "action_storyboard"):
         return True
-    return kind == "scene_environment" and view_role in ("master", "reverse")
+    return False
 
 # Defaults mirror IMAGE_GEN.md / asset_canvas.py; they are production defaults,
 # not visual direction. The director may override them on the command line.
@@ -457,31 +458,41 @@ def _job_views(plan: dict | None) -> dict[str, dict]:
                     token = str(raw_view or "").strip()
                     if token:
                         declared_views.add(token)
-            if not declared_views:
-                declared_views = {"master"}
             has_frame_decl = any(
                 "frame_subjects" in ((s.get("composition") or {}) if isinstance(s.get("composition"), dict) else {})
                 for s in job_shots
             )
             chars: set[str] = set()
+            frame_chars: set[str] = set()
             if has_frame_decl:
                 for shot in job_shots:
                     comp = shot.get("composition") or {}
-                    chars.update(str(c) for c in (comp.get("frame_subjects") or []) if c)
-                rng = job.get("scene_time_range")
+                    ids = {str(c) for c in (comp.get("frame_subjects") or []) if c}
+                    frame_chars.update(ids)
+                    chars.update(ids)
+            rng = job.get("scene_time_range")
+            for ev in comp_events:
+                if "frame_subjects" not in ev:
+                    continue
+                ids = {str(c) for c in (ev.get("frame_subjects") or []) if c}
                 if isinstance(rng, list) and len(rng) == 2:
-                    start, end = rng[0], rng[1]
-                    for ev in comp_events:
-                        try:
-                            a, b = ev.get("start"), ev.get("end")
-                            if a is not None and b is not None and float(a) < float(end) and float(b) > float(start):
-                                chars.update(str(c) for c in (ev.get("frame_subjects") or []) if c)
-                        except (TypeError, ValueError):
+                    try:
+                        a, b = ev.get("start"), ev.get("end")
+                        if a is None or b is None or not (float(a) < float(rng[1]) and float(b) > float(rng[0])):
                             continue
+                    except (TypeError, ValueError):
+                        continue
+                frame_chars.update(ids)
+                chars.update(ids)
             props = set(scene_props)
+            declared_props: set[str] = set()
             state_ids: set[str] = set()
             visual_state_ids: dict[str, str] = {}
-            rng = job.get("scene_time_range")
+            for holder in [job] + job_shots:
+                if not isinstance(holder, dict):
+                    continue
+                for key in ("prop_ids", "prop_asset_ids"):
+                    declared_props.update(str(p) for p in (holder.get(key) or []) if p)
             for row in blocking.get("state_timeline") or []:
                 if not isinstance(row, dict):
                     continue
@@ -507,18 +518,33 @@ def _job_views(plan: dict | None) -> dict[str, dict]:
                     vsid = prop.get("visual_state_asset_id")
                     if pid:
                         props.add(pid)
+                        declared_props.add(pid)
                     if pid and vsid:
                         visual_state_ids[str(vsid)] = pid
+            ref_ids: set[str] = set()
+            ref_asset_ids: set[str] = set()
+            explicit_char_ids: set[str] = set()
+            for holder in [job] + job_shots:
+                if not isinstance(holder, dict):
+                    continue
+                ref_ids.update(str(r) for r in (holder.get("reference_ids") or []) if r)
+                ref_asset_ids.update(str(r) for r in (holder.get("reference_asset_ids") or []) if r)
+                explicit_char_ids.update(str(c) for c in (holder.get("reference_character_ids") or []) if c)
             out[jid] = {
                 "job_id": jid,
                 "scene_id": str(scene_id) if scene_id else None,
                 "shot_ids": shot_ids,
                 "characters": chars,
+                "frame_characters": frame_chars,
+                "explicit_character_ids": explicit_char_ids,
                 "props": props,
+                "declared_props": declared_props,
                 "location_asset_id": scene.get("location_asset_id"),
                 "scene_views": sorted(declared_views),
                 "state_ids": state_ids,
                 "visual_state_ids": visual_state_ids,
+                "reference_ids": ref_ids,
+                "reference_asset_ids": ref_asset_ids,
                 "scene_has_frame_subjects": any(
                     "frame_subjects" in ((s.get("composition") or {}) if isinstance(s.get("composition"), dict) else {})
                     for s in shots
@@ -606,8 +632,8 @@ def _scene_matches(index: dict[str, dict], scene_id: str | None, location_id: st
                    view_id: str | None = None) -> tuple[list[str], list[str]]:
     """Match same-scene environment assets for one view role.
 
-    A scene has one environment requirement per required view role
-    (master always; reverse / supplement only when a Shot declares them).
+    A scene has an environment requirement only for each view role explicitly
+    declared by its Shots (master / reverse / supplement via ``scene_views``).
     Assets without ``view_role`` never satisfy a view requirement — the role is
     the formal semantic, never inferred from file names.
     """
@@ -677,17 +703,22 @@ def _state_matches(index: dict[str, dict], asset_id: str, owner: str,
 
 
 def _scene_view_specs(scene: dict) -> list[tuple[str, str | None]]:
-    """View roles a scene needs: master always; reverse / supplement only when
-    declared by at least one Shot (``shot.scene_views``)."""
+    """View roles explicitly declared by Shots (``shot.scene_views``).
+
+    No implicit master default: a scene whose Shots declare no ``scene_views``
+    requires no scene environment image at all (scene text description suffices).
+    """
     declared: set[str] = set()
-    for shot in scene.get("shots") or []:
+    for shot in (scene or {}).get("shots") or []:
         if not isinstance(shot, dict):
             continue
         for raw in shot.get("scene_views") or []:
             token = str(raw or "").strip()
             if token:
                 declared.add(token)
-    specs: list[tuple[str, str | None]] = [("master", None)]
+    specs: list[tuple[str, str | None]] = []
+    if "master" in declared:
+        specs.append(("master", None))
     if "reverse" in declared:
         specs.append(("reverse", None))
     for token in sorted(t for t in declared if t.startswith("supplement:")):
@@ -728,6 +759,33 @@ def derive_requirements(root: Path, plan: dict | None = None) -> dict:
         return {"schema_version": "drama-asset-production/v1", "status": "NOT_APPLICABLE",
                 "requirements": [], "gaps": [], "layers": layers}
 
+    refmap_doc = layers.get("refmap_doc") or {}
+    rm_assets = [a for a in (refmap_doc.get("assets") or []) if isinstance(a, dict)]
+
+    def _refmap_char(a: dict) -> str | None:
+        aroles = [str(r) for r in (a.get("roles") or [])] + ([str(a["role"])] if a.get("role") else [])
+        cid = a.get("character_id") or (
+            a.get("owner_id") if any(r.startswith("identity") for r in aroles) else None)
+        return str(cid) if cid else None
+
+    char_by_asset_id = {str(a["asset_id"]): c for a in rm_assets
+                        if a.get("asset_id") and (c := _refmap_char(a))}
+    char_by_ref_id: dict[str, str] = {}
+    for r in refmap_doc.get("references") or []:
+        if not isinstance(r, dict) or not r.get("id"):
+            continue
+        rfile = str(r.get("file") or "").replace("\\", "/")
+        rroles = ([str(x) for x in r["role"]] if isinstance(r.get("role"), list)
+                  else ([str(r["role"])] if r.get("role") else []))
+        for a in rm_assets:
+            aroles = [str(x) for x in (a.get("roles") or [])] + ([str(a["role"])] if a.get("role") else [])
+            if str(a.get("source") or "").replace("\\", "/") != rfile:
+                continue
+            if rroles and aroles and not (set(rroles) & set(aroles)):
+                continue
+            if c := _refmap_char(a):
+                char_by_ref_id[str(r["id"])] = c
+
     chars: dict[str, dict] = {}
     props: dict[str, dict] = {}
     scenes: dict[str, dict] = {}
@@ -738,13 +796,23 @@ def derive_requirements(root: Path, plan: dict | None = None) -> dict:
                                             "jobs": set(), "shots": set()})
             entry["jobs"].add(jid)
             entry["shots"].update(view.get("shot_ids") or [])
-        for cid in view.get("characters") or []:
+        # Identity images are required only for explicit on-screen frame_subjects or
+        # explicit character reference declarations, never mere state_timeline mentions.
+        identity_cids = {str(c) for c in (view.get("frame_characters") or set()) if c}
+        identity_cids.update(view.get("explicit_character_ids") or set())
+        for rid in view.get("reference_ids") or set():
+            if rid in char_by_ref_id:
+                identity_cids.add(char_by_ref_id[rid])
+        for aid in view.get("reference_asset_ids") or set():
+            if aid in char_by_asset_id:
+                identity_cids.add(char_by_asset_id[aid])
+        for cid in identity_cids:
             entry = chars.setdefault(cid, {"owner_id": cid, "jobs": set(), "scenes": set(), "shots": set()})
             entry["jobs"].add(jid)
             if sid:
                 entry["scenes"].add(sid)
             entry["shots"].update(view.get("shot_ids") or [])
-        for pid in view.get("props") or []:
+        for pid in view.get("declared_props") or []:
             entry = props.setdefault(pid, {"owner_id": pid, "jobs": set(), "scenes": set(), "shots": set()})
             entry["jobs"].add(jid)
             if sid:
@@ -807,29 +875,33 @@ def derive_requirements(root: Path, plan: dict | None = None) -> dict:
             req["reference_images"] = _identity_reference_images(index, owner)
         requirements.append(req)
 
-    # 3. Scene / location environment — one requirement per declared view role.
-    #    master is always required (studio base); reverse / supplement only when
-    #    at least one Shot declares them through ``shot.scene_views``.
+    # 3. Scene / location environment — one requirement per Shot-declared view role
+    #    (``shot.scene_views``). No scene_views declared -> no environment requirement.
     for sid in sorted(scenes):
         info = scenes[sid]
         scene_obj = next((s for s in (plan.get("scenes") or []) if str(s.get("scene_id")) == sid), {})
+        specs = _scene_view_specs(scene_obj)
+        if not specs:
+            continue
+        has_master = any(vr == "master" for vr, _ in specs)
         loc = info.get("location_asset_id") or scene_obj.get("location_asset_id")
         base_target = loc or f"SCN-{sid}"
-        master_matched, _ = _scene_matches(index, sid, loc, info["jobs"], "master")
+        master_matched, _ = _scene_matches(index, sid, loc, info["jobs"], "master") if (
+            has_master or "reverse" in {vr for vr, _ in specs}) else ([], [])
         master_files = [index[a]["file"] for a in master_matched
                         if a in index and index[a].get("file")]
-        for view_role, view_id in _scene_view_specs(scene_obj):
+        for view_role, view_id in specs:
             matched, reasons = _scene_matches(index, sid, loc, info["jobs"], view_role, view_id)
             if view_role == "master":
                 req_id, target = f"scene:{sid}:environment:master", base_target
-                why = "场景主视角权威：锁定空间结构、材质与环境光；空镜不带人物和文字。"
+                why = "导演在镜头 scene_views 显式声明主视角：锁定空间结构、材质与环境光；空镜不带人物和文字。"
             elif view_role == "reverse":
                 req_id, target = f"scene:{sid}:environment:reverse", f"{base_target}-REV"
-                why = "同一场景的反打视角：补全主视角未覆盖的反向空间，继承世界布局、材质与光源世界位置。"
+                why = "导演在镜头 scene_views 显式声明反打视角：补全反向空间，继承世界布局、材质与光源世界位置。"
             else:
                 req_id = f"scene:{sid}:environment:supplement:{view_id}"
                 target = f"{base_target}-SUP-{view_id}"
-                why = "同一场景的补充视角：补全镜头声明的特定盲区，继承世界布局、材质与光源世界位置。"
+                why = "导演在镜头 scene_views 显式声明补充视角：补全镜头声明的特定盲区，继承世界布局、材质与光源世界位置。"
             req = _requirement(
                 req_id, "scene_environment", owner_id=sid, asset_id=target,
                 view_role=view_role, why=why,
@@ -840,6 +912,7 @@ def derive_requirements(root: Path, plan: dict | None = None) -> dict:
             if view_role != "master":
                 req["reference_asset_ids"] = list(master_matched)
                 req["reference_images"] = list(master_files)
+            if view_role != "master" and has_master:
                 req["depends_on_requirement_id"] = f"scene:{sid}:environment:master"
             req.update(matched_asset_ids=matched, status="covered" if matched else "gap",
                        gap=None if matched else ("no_scene_asset" if not reasons else "scene_asset_unusable"),
@@ -1014,6 +1087,10 @@ def derive_requirements(root: Path, plan: dict | None = None) -> dict:
                 action = "review"
         defaults = {k: request.get(k) for k in ("asset_kind", "asset_role", "reference_role",
                                                 "authority_dimensions") if request.get(k)}
+        if kind == "scene_environment":
+            for k in ("view_role", "view_id", "reference_asset_ids"):
+                if request.get(k) not in (None, "", []):
+                    defaults[k] = request.get(k)
         if kind == "keyframe":
             opening = str(request.get("temporal_role") or "") == "opening_keyframe" or \
                 str(request.get("reference_role") or "") == "opening_hero_keyframe"
@@ -1081,6 +1158,46 @@ def _find_requirement(doc: dict, requirement_id: str) -> dict:
         if row.get("asset_id") == requirement_id and row.get("kind") in ("character_state", "prop_state"):
             return row
     raise ValueError(f"unknown asset requirement: {requirement_id!r}")
+
+
+def _explicit_scene_view_requirement(plan: dict, requirement_id: str, *,
+                                     view_role: str | None = None,
+                                     view_id: str | None = None) -> dict | None:
+    """Explicit opt-in fallback for ``scene:<SID>:environment:...`` fulfill calls.
+
+    Scene views are not auto-required without ``scene_views``, but a director who
+    explicitly fulfills a scene view requirement ID is making an explicit declaration.
+    """
+    m = re.fullmatch(r"scene:([^:]+):environment:(master|reverse|supplement(?::([^:]+))?)",
+                     str(requirement_id or ""))
+    if not m or not isinstance(plan, dict):
+        return None
+    sid, role_token, vid_in_id = m.group(1), m.group(2), m.group(3)
+    scene = next((s for s in (plan.get("scenes") or [])
+                  if isinstance(s, dict) and str(s.get("scene_id")) == sid), None)
+    if scene is None:
+        return None
+    view_role = view_role or ("supplement" if role_token.startswith("supplement") else role_token)
+    view_id = view_id or vid_in_id
+    if view_role not in ("master", "reverse", "supplement"):
+        return None
+    if view_role == "supplement" and not view_id:
+        return None
+    views = _job_views(plan)
+    job_ids = sorted(jid for jid, v in views.items() if v.get("scene_id") == sid)
+    shot_ids = sorted({s for jid in job_ids for s in (views[jid].get("shot_ids") or [])})
+    loc = scene.get("location_asset_id")
+    base = str(loc or f"SCN-{sid}")
+    target = (base if view_role == "master" else
+              f"{base}-REV" if view_role == "reverse" else f"{base}-SUP-{view_id}")
+    req = _requirement(
+        requirement_id, "scene_environment", owner_id=sid, asset_id=target,
+        view_role=view_role, why="导演显式登记场景视角参考资产。",
+        jobs=job_ids, scenes=[sid], shots=shot_ids,
+    )
+    if view_id:
+        req["view_id"] = view_id
+    return req
 
 
 def _next_picture_label(doc: dict) -> str:
@@ -1192,7 +1309,13 @@ def fulfill(root: Path, requirement_id: str, file: str | Path, *, asset_id: str 
     root = Path(root).resolve()
     plan = plan if plan is not None else load_plan(root)
     doc = derive_requirements(root, plan)
-    req = _find_requirement(doc, requirement_id)
+    try:
+        req = _find_requirement(doc, requirement_id)
+    except ValueError:
+        req = _explicit_scene_view_requirement(plan, requirement_id,
+                                               view_role=view_role, view_id=view_id)
+        if req is None:
+            raise
     kind = req["kind"]
     req_view_role, req_view_id = req.get("view_role"), req.get("view_id")
     if kind == "keyframe":
@@ -1561,12 +1684,14 @@ def _asset_view_token(asset: dict) -> str | None:
 
 
 def derive_job_reference_ids(plan: dict, doc: dict | None) -> dict[str, list[str]]:
-    """Derive per-Job reference ids from director design + asset relationships.
+    """Derive per-Job reference ids from explicit director design declarations.
 
-    Job-level ``reference_ids`` is no longer something the AI must hand-maintain.
-    This projection uses on-screen characters, scene location, props, declared
-    state assets and explicit reference scopes; it fuses with any legacy
-    ``reference_ids`` already present.
+    Only binds what the director explicitly declared for the Job/scene:
+    ``scene_views`` (no implicit master), on-screen ``frame_subjects`` identity,
+    explicit state/prop asset IDs (``state_timeline`` / ``reference_asset_ids`` /
+    ``reference_ids``), reference-map bindings (``per_segment``, ``references``)
+    and scopes explicitly naming this Job or its Shots. Never auto-injects scene
+    master images or unrelated props merely because they belong to the scene.
     """
     if not isinstance(plan, dict) or not isinstance(doc, dict):
         return {}
@@ -1575,19 +1700,17 @@ def derive_job_reference_ids(plan: dict, doc: dict | None) -> dict[str, list[str
         return {}
     assets = [a for a in (doc.get("assets") or []) if isinstance(a, dict)]
     refs = [r for r in (doc.get("references") or []) if isinstance(r, dict)]
+    all_ref_ids = {str(r["id"]) for r in refs if r.get("id")}
     refs_by_key: dict[tuple[str, str], list[str]] = {}
     for ref in refs:
         rid = ref.get("id")
         if not rid:
             continue
         file_key = str(ref.get("file") or "").replace("\\", "/")
-        role = str(ref.get("role") or "")
-        roles = [role] if role else []
-        if isinstance(ref.get("role"), list):
-            roles = [str(x) for x in ref["role"]]
+        role = ref.get("role")
+        roles = [str(x) for x in role] if isinstance(role, list) else ([str(role)] if role else [])
         for r in roles:
             refs_by_key.setdefault((file_key, r), []).append(str(rid))
-    # Map each asset entry to candidate reference ids by file + matching role.
     asset_refs: dict[int, list[str]] = {}
     for i, asset in enumerate(assets):
         source = str(asset.get("source") or "").replace("\\", "/")
@@ -1598,63 +1721,123 @@ def derive_job_reference_ids(plan: dict, doc: dict | None) -> dict[str, list[str
         for r in roles or [""]:
             ids.extend(refs_by_key.get((source, r), []))
         if not ids:
-            # Unique reference by source alone is still a valid mechanical link.
             ids = [str(ref["id"]) for ref in refs
                    if ref.get("id") and str(ref.get("file") or "").replace("\\", "/") == source]
         asset_refs[i] = list(dict.fromkeys(ids))
-    # Which view role each reference belongs to (scene assets only): a Job only
-    # receives the scene views its Shots declare (default master).
+    refs_for_aid: dict[str, list[str]] = {}
+    refs_for_label: dict[str, list[str]] = {}
     ref_views: dict[str, str] = {}
+    ref_char: dict[str, str] = {}
+    ref_roles: dict[str, set[str]] = {}
     for i, asset in enumerate(assets):
+        rids = asset_refs.get(i) or []
+        if asset.get("asset_id"):
+            refs_for_aid.setdefault(str(asset["asset_id"]), []).extend(rids)
+        if asset.get("reference_id"):
+            refs_for_aid.setdefault(str(asset["reference_id"]), []).extend(rids)
+        if asset.get("label"):
+            refs_for_label.setdefault(str(asset["label"]), []).extend(rids)
         token = _asset_view_token(asset)
-        if token is None:
-            continue
-        for rid in asset_refs.get(i) or []:
-            ref_views[str(rid)] = token
+        aroles = {str(r) for r in (asset.get("roles") or []) if r}
+        if asset.get("role"):
+            aroles.add(str(asset["role"]))
+        cid = asset.get("character_id") or (
+            asset.get("owner_id") if any(r.startswith("identity") for r in aroles) else None)
+        for rid in rids:
+            if token is not None:
+                ref_views[rid] = token
+            if cid:
+                ref_char[rid] = str(cid)
+            ref_roles.setdefault(rid, set()).update(aroles)
+    refs_for_aid = {k: list(dict.fromkeys(v)) for k, v in refs_for_aid.items()}
+    refs_for_label = {k: list(dict.fromkeys(v)) for k, v in refs_for_label.items()}
+    per_segment = doc.get("per_segment") or {}
+    global_tokens = ("all", "全片", "*")
+
     out: dict[str, list[str]] = {jid: [] for jid in views}
     for jid, view in views.items():
-        chars = set(view.get("characters") or [])
-        props = set(view.get("props") or [])
+        identity_chars = {str(c) for c in (view.get("frame_characters") or set()) if c}
         state_ids = set(view.get("state_ids") or []) | set((view.get("visual_state_ids") or {}).keys())
+        declared_props = set(view.get("declared_props") or [])
         loc = view.get("location_asset_id")
         scene_id = view.get("scene_id")
-        shot_ids = set(view.get("shot_ids") or [])
-        allowed_views = set(view.get("scene_views") or ["master"])
-        tokens = set(shot_ids) | set(chars) | set(props) | state_ids
-        if scene_id:
-            tokens.add(scene_id)
-        if loc:
-            tokens.add(str(loc))
+        shot_ids = {str(s) for s in (view.get("shot_ids") or [])}
+        allowed_views = set(view.get("scene_views") or [])
+        job_tokens = {jid, f"job:{jid}"} | shot_ids | {f"shot:{s}" for s in shot_ids}
+
+        explicit_rids: list[str] = []
+        explicit_tokens = set(view.get("reference_ids") or set()) | set(view.get("reference_asset_ids") or set())
+        for tok in sorted(explicit_tokens):
+            if tok in all_ref_ids:
+                explicit_rids.append(tok)
+            explicit_rids.extend(refs_for_aid.get(tok) or [])
+        ps = per_segment.get(jid) if isinstance(per_segment, dict) else None
+        if isinstance(ps, dict):
+            for lab in ps.get("add") or []:
+                explicit_rids.extend(refs_for_label.get(str(lab)) or [])
+
+        for rid in explicit_rids:
+            if rid not in out[jid]:
+                out[jid].append(rid)
+
         for i, asset in enumerate(assets):
             aid = str(asset.get("asset_id") or "")
             asset_view = _asset_view_token(asset)
-            if asset_view is not None and asset_view not in allowed_views:
+            aroles = {str(r) for r in (asset.get("roles") or []) if r}
+            if asset.get("role"):
+                aroles.add(str(asset["role"]))
+            is_env = asset_view is not None or bool(aroles & {"environment", "world_master"})
+            rids = asset_refs.get(i) or []
+            if not rids:
+                continue
+            if is_env:
+                # Scene environment images bind only for explicitly declared scene_views
+                # (or explicit reference ids handled above), never by scene scope alone.
+                if asset_view is None or asset_view not in allowed_views:
+                    continue
+                if not (scene_id in _owners(asset) or (loc and aid == str(loc))
+                        or _scope_hits_any(asset, {jid}, scene_id)):
+                    continue
+                for rid in rids:
+                    if rid not in out[jid]:
+                        out[jid].append(rid)
                 continue
             cid = asset.get("character_id")
-            if cid and str(cid) in chars:
-                out[jid].extend(asset_refs.get(i) or [])
-                continue
-            if aid and aid in tokens:
-                out[jid].extend(asset_refs.get(i) or [])
-                continue
-            if _scope_hits_any(asset, {jid}, scene_id):
-                out[jid].extend(asset_refs.get(i) or [])
-        # References with explicit scopes also select themselves by declared scope.
+            hit = False
+            if cid and str(cid) in identity_chars:
+                hit = True
+            elif aid and aid in (state_ids | declared_props):
+                hit = True
+            elif asset.get("shot_id") and str(asset.get("shot_id")) in shot_ids:
+                hit = True
+            elif any(v in job_tokens for v in _scope_values(asset)):
+                hit = True
+            if hit:
+                for rid in rids:
+                    if rid not in out[jid]:
+                        out[jid].append(rid)
+
         for ref in refs:
             rid = str(ref.get("id") or "")
             if not rid or rid in out[jid]:
                 continue
             ref_view = ref_views.get(rid)
-            if ref_view is not None and ref_view not in allowed_views:
-                continue
             scopes = ref.get("scopes") or []
             if not isinstance(scopes, list):
                 scopes = [scopes]
-            for scope in scopes:
-                s = str(scope)
-                if s in ("all", "全片", "*", jid, f"job:{jid}", f"scene:{scene_id}") or s in shot_ids:
-                    out[jid].append(rid)
-                    break
+            s_list = [str(s) for s in scopes]
+            if ref_view is not None and ref_view not in allowed_views:
+                continue
+            if any(s in job_tokens for s in s_list):
+                out[jid].append(rid)
+                continue
+            if scene_id and f"scene:{scene_id}" in s_list and ref_view is not None:
+                out[jid].append(rid)
+                continue
+            if (any(s in global_tokens for s in s_list) and ref_view is None
+                    and any(r.startswith("identity") for r in ref_roles.get(rid, set()))
+                    and ref_char.get(rid) in identity_chars):
+                out[jid].append(rid)
         out[jid] = list(dict.fromkeys(out[jid]))
     return out
 

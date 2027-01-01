@@ -2652,13 +2652,11 @@ def cmd_assets(args) -> int:
             raise ValueError(
                 f"{req['requirement_id']} 需从主视角参考派生，但 {req['depends_on_requirement_id']} 尚未有已登记资产；"
                 "请先完成并 fulfill 主视角，再生成反打/补充视角")
-        # 出镜角色身份图与场景主视角/反打图默认自动生成（asset_requirements.
-        # production_authorized_by_default 是唯一权威）；场景补充视角/道具/状态图仍需显式授权。
+        # production_authorized_by_default 是唯一默认授权策略权威；其余视角/道具/状态图需显式授权。
         default_authorized = asset_requirements.production_authorized_by_default(
             req.get("kind"), req.get("view_role"))
         if not args.authorized and not args.dry_run and not default_authorized:
-            raise ValueError("生成场景补充视角/道具/状态图前需取得用户明确同意；确认后加 --authorized，或先用 --dry-run 查看命令"
-                             "（出镜角色身份图与场景主视角/反打图默认自动生成，不受此限）")
+            raise ValueError("已显式投影的角色身份图与显式声明的关键帧/分镜按默认授权策略处理；场景视角图（含主视角/反打/补充）及道具/状态图需显式声明或 --authorized")
         out_dir = args.out_dir or f"assets/candidates/{asset_requirements.prompt_slug(req['requirement_id'])}"
         argv = ["--prompt-file", str(prompt_path), "--out-dir", out_dir,
                 "--asset-role", args.asset_role or req.get("asset_role") or "character_sheet",
@@ -2753,7 +2751,7 @@ def _repair_navigation(doc, plan, command, qproject):
             sources.append(issue["schema_path"])
         if code.startswith("E_CAPABILITY_"):
             sources.extend(["references/generation-strategy-guide.md", "core/abstraction/capability-catalog.json"])
-            repair = "核对实际 Job 请求、候选及绑定；修复后重新 discover/resolve/decisions-check，不只改哈希。"
+            repair = "核对实际 Job 请求、真实引擎/工作流文件及绑定；修复真实技术输入后由 task advance 自动刷新能力派生快照，不要手工改哈希或决策 JSON。"
         elif code.startswith(("E_SHOT_", "E_DIALOGUE_", "E_CONTINUITY_")):
             sources.extend(["core/quality/h3-prompt-integrity.md", "references/generation-continuity-policy.md"])
             repair = "从实际导演时间轴与参考权责回查，不为通过格式检查擅自改创作设计。"
@@ -2982,8 +2980,8 @@ def _capability_sync_probe(project):
     try:
         import capability_engine as ce
         synced = ce.sync(project, generate_config=True)
-    except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError) as exc:
-        return {"status": "NOT_RUN", "reason": str(exc)[:240]}
+    except Exception as exc:  # noqa: BLE001 — probe must never crash task advance on GenError
+        return {"status": "NOT_RUN", "reason": str(exc)[:300]}
     issues = synced.get("issues") or []
     summary = {key: synced.get(key) for key in
                ("status", "updated", "discovery_sha256", "summary", "root_causes", "next")
@@ -3434,6 +3432,40 @@ def _asset_production_probe(project, *, plan_doc=None):
 
 
 def _advance_result(doc, details):
+    if not details:
+        # 默认精简模式：就地压缩 doc 中的大对象，使下方 output 与 advance_stage 随后组装的 task
+        # 共享紧凑摘要（保留路径、状态、计数与前若干条目的 code/reason/action）；--details 完整返回。
+        assets = doc.get("asset_production")
+        if isinstance(assets, dict) and isinstance(assets.get("requirements"), list):
+            reqs = assets["requirements"]
+            slim_reqs = [{k: str(row[k])[:160] for k in (
+                "requirement_id", "kind", "owner_id", "asset_id", "gap", "state", "status",
+                "prompt_file", "reason", "action") if row.get(k) not in (None, "")}
+                for row in reqs[:4] if isinstance(row, dict)]
+            slim_assets = {k: assets[k] for k in ("schema_version", "status", "summary", "advisory") if k in assets}
+            slim_assets["requirements_count"] = len(reqs)
+            slim_assets["requirements"] = slim_reqs
+            if isinstance(assets.get("commands"), dict) and assets["commands"].get("needs"):
+                slim_assets["commands"] = {"needs": assets["commands"]["needs"]}
+            slim_assets["note"] = "仅列前 4 项资产缺口摘要；完整生成命令与缺口明细请加 --details 或运行 h3av assets needs。"
+            doc["asset_production"] = slim_assets
+        audio = doc.get("audio_direction")
+        if isinstance(audio, dict) and isinstance(audio.get("auto"), dict):
+            auto = audio["auto"]
+            auto_brief = {k: auto[k] for k in ("status", "engine") if k in auto}
+            contract = auto.get("contract") if isinstance(auto.get("contract"), dict) else {}
+            auto_brief["contract"] = {k: contract[k] for k in ("state", "status", "issue_count") if k in contract}
+            direct = auto.get("direct") if isinstance(auto.get("direct"), dict) else {}
+            if direct.get("next_step"):
+                auto_brief["next_step"] = str(direct["next_step"])[:200]
+            produce = auto.get("produce") if isinstance(auto.get("produce"), dict) else {}
+            auto_brief["produce"] = {k: produce[k] for k in ("status", "unique_pending") if k in produce}
+            slim_audio = {k: audio[k] for k in ("draft",) if audio.get(k)}
+            slim_audio["auto"] = auto_brief
+            choices = audio.get("design_choices")
+            if isinstance(choices, dict) and choices.get("audio_strategy"):
+                slim_audio["design_choices"] = {"audio_strategy": choices["audio_strategy"]}
+            doc["audio_direction"] = slim_audio
     action = doc["action"]
     stage = doc.get("stage")
     issues = list(doc.get("issues", []))
@@ -3456,7 +3488,7 @@ def _advance_result(doc, details):
     for issue in issues:
         key = (issue.get("code"), issue.get("artifact_id") or issue.get("path"))
         if key not in groups:
-            groups[key] = {k: str(issue[k])[:220] for k in ("code", "artifact_id", "path", "reason", "action", "location")
+            groups[key] = {k: str(issue[k])[:480] for k in ("code", "artifact_id", "path", "reason", "action", "location")
                            if issue.get(k)}
             groups[key]["count"] = 0
         groups[key]["count"] += 1
@@ -3465,12 +3497,12 @@ def _advance_result(doc, details):
     if "verified" in output:
         output["engineering_verified"] = output.pop("verified")
     output["readiness_note"] = (
-        "engineering_verified 只表示工程合同、绑定与编译门禁通过；不代表导演设计、"
-        "创作质量、能力授权或成片已经就绪或验收，生成前仍须完成导演判断与用户授权。")
+        "engineering_verified 只表示工程合同、真实绑定与技术门禁通过；不代表导演设计、"
+        "创作质量或成片已经就绪或验收，生成前仍须完成导演判断与用户授权。")
     output.update(stop_reason=reason, action=action, issue_count=len(issues),
                   issues=issues if details or any(i.get("code") in ("E_DESIGN_TRANSACTION", "E_ADVANCE_ACTION_UNCLASSIFIED")
                                                   for i in issues)
-                  else list(groups.values())[:4])
+                  else list(groups.values())[:6])
     if reason not in ("COMPLETED", "PLANNED"):
         output["query"] = doc["next_query"]
     return output
@@ -3505,7 +3537,14 @@ def _director_decision_focus(doc, contract=None, details=False):
     focus = {
         "route": route, "stage": stage,
         "states": ["DECIDED", "NOT_APPLICABLE", "UNRESOLVED"],
-        "instruction": "强制考虑不等于强制记录：按整片级→段落/场景级→镜头级→生产级分层决策，整片定创作与能力路线，段落按需定组织与连接，镜头定开场/首尾帧/参考/专项/提示词控制，生产层只忠实执行、不重做艺术决策。能沿用上级决定就不重复记录；不要求逐项问卷或评分表，只对真正有选择空间的候选方案按 0–10 适配度比较，不设阈值；Provider 不支持的能力直接标不可用，不伪造支持。先在母稿里真实想清作品涉及的人物动机/潜台词、听者反应、空间与持物承接、光色变化与声音路线（见 director-sovereignty.md §0.2），再按三态处理：采用（DECIDED，写回现有母稿字段）、不采用（想过且作品不需要，无需理由或落盘）、不适用（NOT_APPLICABLE，作品确无此问题，无需记录）。不用标不适用掩盖未思考；只有影响下游执行的 UNRESOLVED 未决项先解决，重大取舍才按需写 task/common/decisions.jsonl。工程边界：task advance/build/preflight PASS 只证明合同与绑定成立，不等于导演设计完成；不得用字段、能力标签、策略字段或 PASS 代替设计。长镜头先比较一镜到底/切镜/缩短连续段/真实续接的艺术收益与代价，windowed_long_video 只是选定连续长镜头后的生产执行；空间必须按世界位置→摄影机侧→画面左右→相邻镜逐镜投影核对并写进母稿与原生提示词，同场左右翻转须有换轴/中性镜/人物移动/机位运动/主观视点依据；固定声线先完成试音登记与路线实测，再写正式提示词与生成；改分镜/时长/素材/声线后复核受影响决定。按需读知识：双人/多人对话反打与换轴→BLOCKING；长镜头与切镜→CAMERA-EDIT-SOUND；声线身份与试音→audio-direction。",
+        "instruction": (
+            "AI 在 task/director-manuscript.md 用自然语言完成整片与镜头设计（唯一艺术权威）；"
+            "关键能力（CAP01–CAP08 对应的长镜头、首尾帧、重绘起始状态、Ref2VA/FL2VA 路线、动作迁移、"
+            "身份与背景锁定、音乐驱动、反打视角）在母稿、完整镜头时间轴、原生提示词与真实资产绑定中体现真实选择；"
+            "L4 生产层只执行、不重新导演。不要求决策理由 JSON、逐项评分、decisions.jsonl 或满足率证明。"
+            "技术边界事实：Provider 不支持的能力不可用，不得伪造支持；windowed_long_video 是已选连续长镜头的生产技术窗口；"
+            "task advance/build/preflight PASS 只证明工程合同与真实绑定成立，不等于导演设计或成片质量已验收。"
+        ),
         "items": [{"id": key, "scope": scope, "question": question, "write_to": target}
                   for key, (scope, question, target) in rows.items()],
     }
@@ -3691,6 +3730,177 @@ def _resume_walk_stage(project, route, limit):
     return start
 
 
+_DERIVED_PLAN_PATH = {
+    "dance": "task/storyboard.json",
+    "drama": "task/drama/drama-plan.json",
+    "motion_transfer": "master/transfer-plan.json",
+}
+
+
+def _strip_bookkeeping_text(text):
+    """Drop clauses that instruct manual hash/discover/resolve/decisions bookkeeping."""
+    parts = re.split(r"(?<=；)|(?<=;)|(?<=。)", str(text or ""))
+    kept = []
+    for part in parts:
+        low = part.lower()
+        if any(tok in low for tok in (
+                "capability discover", "capability resolve", "capability sync",
+                "decisions-check", "discovery_sha256", "boundary_tradeoff")):
+            continue
+        if "recompute" in low and ("hash" in low or "sha256" in low):
+            continue
+        kept.append(part)
+    out = "".join(kept).strip(" ;；")
+    out = re.sub(r"\brediscover\b", "rebuild", out, flags=re.I)
+    return out
+
+
+def _advance_actionable_issues(issues, project=None):
+    """Surface root causes and director-facing actions, never manual hash/bookkeeping loops."""
+    import entry_preparation as ep
+    out = []
+    for raw in issues or []:
+        row = dict(raw) if isinstance(raw, dict) else {"code": "E_STAGE_ISSUE", "reason": str(raw)}
+        code = str(row.get("code") or "E_STAGE_ISSUE")
+        path = str(row.get("path") or "")
+        aid = str(row.get("artifact_id") or "")
+        reason = str(row.get("reason") or row.get("message") or "").strip()
+        act = str(row.get("action") or "").strip()
+        blob = f"{reason} {act}"
+        low_blob = blob.lower()
+
+        is_ep = code == "E_ENTRY_PREPARATION" or aid == "entry_preparation"
+        seam_tokens = ("continued_from", "inherit_state", "same_shot", "continuity_reference",
+                       "addguide", "extend_from", "当前镜头声明依赖前序", "前序状态", "接缝", "连续",
+                       "state input", "前序媒体", "状态载体")
+        is_seam = (is_ep and any(t in (blob + reason) for t in seam_tokens)) or any(
+            t in blob for t in ("continued_from", "inherit_state", "continues work state", "continues the same shot"))
+
+        is_derived = (aid in ("job_contexts", "segment_plan")
+                      or code in ("E_DERIVED_PLAN_MISSING", "E_DERIVED_PLAN_INVALID")
+                      or (code == "E_FRESHNESS" and any(
+                          t in low_blob for t in ("contexts", "segment-plan", "segment_plan", "job_contexts")))
+                      or (aid == "prompts" and "job_contexts" in low_blob))
+        is_cap_bookkeeping = (
+            code in ("E_CAPABILITY_DISCOVERY_STALE", "E_CAPABILITY_RESOLUTION_STALE", "E_CAPABILITY_DECISION_STALE")
+            or any(t in low_blob for t in ("capability discover", "capability resolve", "capability sync",
+                                           "decisions-check", "discovery_sha256")))
+        is_receipt = ("receipt" in low_blob and any(
+            t in low_blob for t in ("receipt missing", "receipt input", "receipt policy", "receipt changed",
+                                    "receipt execution", "receipt output")))
+
+        if is_seam:
+            clean = _strip_bookkeeping_text(reason).replace(ep.SEAM_GUIDANCE, "").strip(" ;；。")
+            row["reason"] = ep.SEAM_GUIDANCE + (" 具体原因：" + clean if clean else "")
+            row["action"] = "由导演确认硬切还是连续生成，修改镜头关系或绑定真实前序媒体后重跑 task advance"
+            row.setdefault("repair_class", "requires_author")
+        elif is_derived:
+            clean = _strip_bookkeeping_text(reason)
+            for phrase in ("rerun the compiler", "recompile", "重新运行编译器"):
+                clean = re.sub(phrase, "由 advance 自动重编译", clean, flags=re.I)
+            row["reason"] = "派生执行文件（segment-plan / job_contexts）与当前权威母稿未同步（advance 已自动重编译）。" + (
+                clean if clean else "请检查权威母稿结构是否可被编译器正常解析。")
+            row["action"] = "核对权威母稿（storyboard / drama-plan / transfer-plan）结构后重跑 task advance 自动派生，勿手改派生 JSON 或哈希"
+            row.setdefault("repair_class", "requires_author")
+        elif is_cap_bookkeeping:
+            clean = _strip_bookkeeping_text(reason)
+            if "未通过" not in clean and not clean.startswith("E_CAPABILITY"):
+                clean = "能力执行环境/配置技术检查未完全对齐：" + clean
+            row["reason"] = "能力技术检查在自动同步派生快照后仍有残留问题：" + (clean or "请检查引擎锁定与工作流文件配置。")
+            row["action"] = "核对 task/build-config.json 的引擎、工作流路径与输入参数等真实技术配置后重跑 task advance（派生哈希自动刷新）"
+            if row.get("path") == "task/capability-decisions.json":
+                row["path"] = "task/build-config.json"
+            row["repair_class"] = row.get("repair_class") if row.get("repair_class") == "requires_dependency" else "requires_author"
+        elif is_receipt:
+            clean = _strip_bookkeeping_text(reason)
+            row["reason"] = "编译产物或执行回执（task/capability-execution-receipt.json）缺失或与当前输入不一致：" + clean
+            row["action"] = f"运行 h3av build --project \"{project or '.'}\" 重新编译生成 project.json 与执行回执后重跑 task advance（勿手改回执或哈希）"
+            row["repair_class"] = "requires_author"
+        else:
+            clean = _strip_bookkeeping_text(reason)
+            row["reason"] = clean or reason
+            if any(t in act.lower() for t in ("discovery_sha256", "boundary_tradeoff", "capability discover",
+                                               "capability resolve", "decisions-check")):
+                row["action"] = "修复上述真实输入或结构问题后重跑 task advance（派生文件与哈希由系统自动刷新）"
+        if "reason" not in row or not row["reason"]:
+            row["reason"] = str(raw)
+        row.setdefault("code", code)
+        out.append(row)
+    return out
+
+
+def _refresh_derived_contracts(project, route, stage, *, prepare_only=False):
+    """Refresh segment-plan / job_contexts / execution contracts from the authoritative plan.
+
+    Source prompts are never written (include_prompts=False). build-config is also
+    refreshed at build/preflight once prompts are present and engine is locked.
+    Returns (ok, issues, derived_status).
+    """
+    import artifact_compiler
+    project = Path(project)
+    plan_path = _DERIVED_PLAN_PATH.get(route, "task/storyboard.json")
+    issues = []
+    derived_status = None
+    try:
+        derived = artifact_compiler.compile_target(
+            project, route, include_prompts=False, prepare_only=prepare_only)
+        derived_status = derived.get("status")
+        if derived_status not in ("COMPILED", "UNCHANGED"):
+            raw_issues = derived.get("issues") or []
+            for item in raw_issues:
+                row = dict(item) if isinstance(item, dict) else {"reason": str(item)}
+                orig_code = str(row.get("code") or "")
+                row["code"] = ("E_DERIVED_PLAN_MISSING" if orig_code == "E_ARTIFACT_MISSING"
+                               else orig_code if orig_code else "E_DERIVED_PLAN_INVALID")
+                row["artifact_id"] = row.get("artifact_id") or Path(plan_path).stem
+                row["path"] = row.get("path") or plan_path
+                detail = str(row.get("reason") or row.get("message") or item)
+                if row["code"] == "E_DERIVED_PLAN_MISSING":
+                    row["reason"] = f"缺少权威设计计划或输入文件，无法派生 segment-plan/job_contexts：{detail}"
+                else:
+                    row["reason"] = f"派生执行合同未能从当前权威母稿生成，请修正母稿结构/引用（非哈希问题）：{detail}"
+                row["action"] = "修正权威母稿（storyboard / drama-plan / transfer-plan）后重跑 task advance 自动派生"
+                row["repair_class"] = "requires_author"
+                issues.append(row)
+            if not issues:
+                issues.append({
+                    "code": "E_DERIVED_PLAN_INVALID", "path": plan_path,
+                    "reason": f"派生执行合同编译返回 {derived_status}，请检查权威母稿是否完整且可编译。",
+                    "action": "补全权威母稿后重跑 task advance", "repair_class": "requires_author",
+                })
+    except Exception as exc:  # noqa: BLE001 — surface GenError / compiler errors as actionable issues
+        issues.append({
+            "code": "E_DERIVED_PLAN_INVALID", "path": plan_path,
+            "reason": f"派生执行合同自动编译失败（{type(exc).__name__}）：{exc}。请检查母稿结构/引用是否有效。",
+            "action": "修正权威母稿后重跑 task advance（派生文件由系统自动生成）",
+            "repair_class": "requires_author",
+        })
+
+    if (not issues and not prepare_only and stage in ("build", "preflight")
+            and (project / "task/build-config.json").is_file()):
+        import gen_build_config as gen
+        try:
+            gen.generate(project, write=True)
+        except gen.GenError as exc:
+            text = str(exc)
+            # Missing/unparseable prompts at build/preflight are reported precisely by stage prompt checks.
+            if not ("提示词" in text and ("不存在" in text or "空文件" in text)):
+                issues.append({
+                    "code": "E_DERIVED_PLAN_INVALID", "path": "task/build-config.json",
+                    "reason": f"从当前母稿自动刷新派生构建配置失败：{text}。请修正母稿或引擎/段参数声明（勿手改派生哈希）。",
+                    "action": "修正母稿或 task/build-config.json 源参数后重跑 task advance",
+                    "repair_class": "requires_author",
+                })
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            issues.append({
+                "code": "E_DERIVED_PLAN_INVALID", "path": "task/build-config.json",
+                "reason": f"刷新派生构建配置异常（{type(exc).__name__}）：{exc}",
+                "action": "核对 task/build-config.json 源参数与权威母稿后重跑 task advance",
+                "repair_class": "requires_author",
+            })
+    return (not issues), issues, derived_status
+
+
 def _walk(project, *, write, requested_scope, until=None, file=None, plan=False, refresh_sources=False,
           prepare=False, section=None, brief=False, metadata_only=False, text_lines=None, details=False,
           metric=None):
@@ -3852,17 +4062,37 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
             doc["stage"] = stage = "preflight"
             doc["verified"].extend(["capability", "build"])
         elif stage == "capability":
-            if write and not prepare:
+            if write and not prepare and (project / "task/capability-requests.json").is_file():
                 t0 = time.perf_counter()
-                doc.setdefault("auto_mechanics", {})["capability_sync"] = _capability_sync_probe(project)
+                sync_info = _capability_sync_probe(project)
+                doc.setdefault("auto_mechanics", {})["capability_sync"] = sync_info
                 _mark("probes_ms", "capability_sync", t0)
+                if sync_info.get("status") == "NOT_RUN":
+                    doc.setdefault("advisories", []).append(
+                        "能力派生同步未执行完成：" + str(sync_info.get("reason") or "")[:200]
+                        + "（不手改哈希；随后仍按真实技术门禁检查，若因提示词未齐导致，将在 prompts 产物检查中给出具体文件）")
             t0 = time.perf_counter()
             issues = cli.capability_gate(project)
             _mark("stages_ms", "capability", t0)
             if issues:
-                doc.update(action="RESOLVE_CAPABILITIES", issues=issues)
+                reported = _advance_actionable_issues(issues, project)
+                doc.update(action="REPAIR", issues=reported)
                 break
         else:
+            # Refresh deterministic derived contracts before checking so resuming past design
+            # never fails solely on stale/missing segment-plan or job_contexts.
+            if write and not game and stage in ("prompts", "capability", "build", "preflight"):
+                t0 = time.perf_counter()
+                ok, derive_issues, derived_status = _refresh_derived_contracts(
+                    project, route, stage,
+                    prepare_only=(route == "motion_transfer" and stage == "prompts"))
+                _mark("context_ms", "artifact_compile", t0)
+                if derived_status:
+                    doc["derived"] = derived_status
+                if not ok:
+                    doc.update(action="REPAIR", stage=stage,
+                               issues=_advance_actionable_issues(derive_issues, project))
+                    break
             if stage == "build" and not game and limit == "preflight":
                 if format_result is None and route != "galgame":
                     format_result = cli._gate_format_check(project)
@@ -3882,6 +4112,7 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
                 reported = result.get("issues") or [cli._gate_not_run(
                     "E_STAGE_CHECK_NOT_RUN" if result["status"] == "NOT_RUN" else "E_STAGE_BLOCKED",
                     "scripts/h3av.py", f"{stage}: checker returned no issue details")]
+                reported = _advance_actionable_issues(reported, project)
                 action = "RESOLVE_DEPENDENCIES" if result.get("status") == "NOT_RUN" else "REPAIR"
                 doc.update(action=action,
                            issues=reported, status=result.get("status"),
@@ -3890,33 +4121,34 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
             if stage == "build" and not game:
                 issues = cli.capability_gate(project, runtime=True)
                 if issues:
-                    doc.update(action="REBUILD", issues=issues)
+                    doc.update(action="REBUILD", issues=_advance_actionable_issues(issues, project))
                     break
         doc["verified"].append(stage)
-        if route == "drama" and stage == "design" and limit != "design":
+        if route == "drama" and stage == "design":
             t0 = time.perf_counter()
             probe = _asset_production_probe(project, plan_doc=read_json(project / "task/drama/drama-plan.json", None))
             _mark("probes_ms", "asset_production", t0)
             if probe and probe.get("status") == "NEEDS_PRODUCTION":
-                doc["stage"] = "design"
+                probe["advisory"] = True
+                probe["note"] = (
+                    "非阻断资产缺口参考：资产声明/角色出场不等于强制生图，文字描述可直接生成；"
+                    "是否生成身份/场景/道具参考图由导演按需决定，task advance 不因此停止。"
+                    "只有 Job 明确绑定且缺失的文件会在 build/preflight 被真实文件检查拦截。")
                 doc["asset_production"] = probe
-                doc.update(action="PRODUCE_ASSETS", issues=[])
-                break
-        if write and ((stage == "design" and limit != "design") or (
-                route == "motion_transfer" and stage == "prompts" and scope in ("build", "generate"))) and (
-                not game or (project / "game/script.rpy").is_file()):
-            import artifact_compiler
-            options = {"prepare_only": True} if route == "motion_transfer" and stage == "design" else {}
+                doc.setdefault("advisories", []).append(
+                    "存在视觉资产声明缺口（参考图尚未生产），仅作导演按需参考，不阻断 task advance。")
+        if write and not game and ((stage == "design" and limit != "design") or (
+                route == "motion_transfer" and stage == "prompts"
+                and limit in ("capability", "build", "preflight"))):
             t0 = time.perf_counter()
-            derived = artifact_compiler.compile_target(project, route, include_prompts=route == "drama", **options)
+            ok, derive_issues, derived_status = _refresh_derived_contracts(
+                project, route, stage,
+                prepare_only=(route == "motion_transfer" and stage == "design"))
             _mark("context_ms", "artifact_compile", t0)
-            if route == "drama" and (derived.get("generated_from") or {}).get("changed"):
-                doc.setdefault("auto_mechanics", {})["prompt_compilation"] = derived["generated_from"]
-            doc["derived"] = derived["status"]
-            if derived["status"] not in ("COMPILED", "UNCHANGED"):
-                if any(i.get("code") == "E_PROMPT_COMPILE" for i in derived.get("issues", [])):
-                    doc["stage"] = stage = "prompts"
-                doc.update(action="REPAIR", issues=derived.get("issues", []))
+            if derived_status:
+                doc["derived"] = derived_status
+            if not ok:
+                doc.update(action="REPAIR", issues=_advance_actionable_issues(derive_issues, project))
                 break
         if stage == limit:
             completion = None
@@ -4159,7 +4391,7 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
     doc["required_outputs"] = {
         "intake": ["project.manifest.json"], "design": cli.GATE_PLAN_CANDIDATES[route],
         "prompts": [cli.GATE_PROMPT_PATTERN[route]],
-        "capability": ["task/capability-decisions.json"],
+        "capability": ["task/director-manuscript.md"],
         "build": galgame_outputs if game else ["project.json", "task/capability-execution-receipt.json"],
         "preflight": ["project.json"], "final": galgame_outputs if game else ["task/reviews/receipt.json"],
     }[stage]
@@ -4227,6 +4459,18 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
 def cmd_task(args) -> int:
     project = project_path(args.dir)
     if args.task_cmd == "advance":
+        # --scope 归一为 --until 阶段上限（--until 优先），并清空 args.scope 避免误作 delivery_scope 触发冲突。
+        scope_to_until = {
+            "design": "design", "design_only": "design", "prompts": "prompts",
+            "capability": "capability", "build": "build", "preflight": "preflight",
+            "final": "final", "generate": "preflight",
+        }
+        raw_scope = getattr(args, "scope", None)
+        if not args.until and raw_scope in scope_to_until:
+            args.until = scope_to_until[raw_scope]
+        args.scope = None
+        if getattr(args, "brief", False):
+            args.details = False
         if not project.is_dir():
             raise ValueError("project not found")
         import run_metrics
@@ -4589,7 +4833,11 @@ def build_parser() -> argparse.ArgumentParser:
     advance.add_argument("--refresh-sources", action="store_true", help="仅刷新已登记阶段的来源身份，不证明理解或审核")
     advance.add_argument("--prepare", action="store_true", help="generate 范围内显式执行工程准备与预检，不生成")
     advance.add_argument("--details", action="store_true")
-    advance.set_defaults(scope=None)
+    advance.add_argument("--scope", choices=("design", "design_only", "prompts", "capability", "build",
+                                             "preflight", "final", "generate"),
+                         help="--until 的兼容别名（design_only→design，generate→preflight，不触发 GPU 生成）；与 --until 同传时 --until 优先")
+    advance.add_argument("--brief", action="store_true",
+                         help="默认精简输出的显式别名，可与 --json 同传（--details 单独使用时展开完整明细）")
     trc = add_json(tsub.add_parser("reconcile", help="导演镜头→Job/提示词/分镜静帧/生成输出对账（不签发通过）"))
     trc.add_argument("dir")
     trc.add_argument("--write", action="store_true", help="写入 task/director-map.json")

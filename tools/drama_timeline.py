@@ -22,8 +22,8 @@ def speech_window(line, event):
 def dialogue_binding_errors(plan):
     """Shared G7 invariants for design, prompt compilation and direct builds."""
     from build_drama_job_context import job_visibility
-    lines = {line["line_id"]: line for line in plan.get("dialogue_lines", [])}
-    profiles = {v["voice_id"]: v for v in plan.get("voice_profiles", [])}
+    lines = {line["line_id"]: line for line in (plan.get("dialogue_lines") or [])}
+    profiles = {v["voice_id"]: v for v in (plan.get("voice_profiles") or [])}
     errors, seen = [], set()
     for scene in plan.get("scenes", []):
         tracks = scene.get("scene_timeline") or {}
@@ -240,15 +240,16 @@ def timeline_errors(plan):
     def index(rows, key, where):
         result = {}
         for row in rows:
-            value = row[key]
-            if not value.strip() or value in result:
+            value = row.get(key) if isinstance(row, dict) else None
+            if not isinstance(value, str) or not value.strip() or value in result:
                 fail(where, f"empty or duplicate {key}: {value}")
+                continue
             result[value] = row
         return result
 
-    lines = index(plan["dialogue_lines"], "line_id", "dialogue_lines")
-    scenes = index(plan["scenes"], "scene_id", "scenes")
-    index((j for s in scenes.values() for j in s["jobs"]), "job_id", "jobs")
+    lines = index(plan.get("dialogue_lines") or [], "line_id", "dialogue_lines")
+    scenes = index(plan.get("scenes") or [], "scene_id", "scenes")
+    index((j for s in scenes.values() for j in (s.get("jobs") or [])), "job_id", "jobs")
     errors.extend(dialogue_binding_errors(plan))
     line_routes = audio_decision.resolve(plan).get("line_routes") or {}
     for sid, scene in scenes.items():
@@ -271,40 +272,61 @@ def timeline_errors(plan):
         cursor = 0
         covered = set()
         shot_cursor = 0
+        shot_clock_complete = bool(shot_rows)
         for shot in shot_rows:
-            where = f"{sid}/{shot['shot_id']}"
+            where = f"{sid}/{shot.get('shot_id')}"
             start, end = shot.get("scene_start"), shot.get("scene_end")
             if start is None or end is None:
                 if single_shot_range and len(shot_rows) == 1:
                     start, end = single_shot_range
                 else:
-                    fail(where, "G8 Shot needs numeric Scene clock range")
+                    # Shots may rely on the Job clock in minimal execution contracts;
+                    # only validate Scene clock ordering when numeric bounds are given.
+                    shot_clock_complete = False
                     continue
             if not isfinite(start) or not isfinite(end) or abs(start - shot_cursor) > 1e-6 or end <= start:
                 fail(where, "G8 Shot needs ordered, gap-free Scene clock range")
             else:
                 shot_cursor = end
         for job in job_rows:
-            start, end = job["scene_time_range"]
-            where = f"{sid}/{job['job_id']}"
+            where = f"{sid}/{job.get('job_id')}"
+            dur_raw = job.get("duration_seconds")
+            if dur_raw is not None and isinstance(dur_raw, (int, float)) and (not isfinite(dur_raw) or dur_raw <= 0):
+                fail(where, "duration_seconds must be positive")
+            rng = job.get("scene_time_range")
+            if isinstance(rng, (list, tuple)) and len(rng) == 2 and all(isinstance(v, (int, float)) for v in rng):
+                start, end = rng
+            else:
+                refs = job.get("shot_refs") or []
+                bounds = [(shots[r]["scene_start"], shots[r]["scene_end"]) for r in refs
+                          if r in shots and shots[r].get("scene_start") is not None and shots[r].get("scene_end") is not None]
+                if not bounds:
+                    dur = job.get("duration_seconds")
+                    if isinstance(dur, (int, float)) and isfinite(dur) and dur > 0:
+                        cursor += dur
+                    covered.update(r for r in refs if r in shots)
+                    continue
+                start, end = bounds[0][0], bounds[-1][1]
+            duration = job.get("duration_seconds")
             if (not isfinite(start) or not isfinite(end) or abs(start - cursor) > 1e-6
-                    or abs(end - start - job["duration_seconds"]) > 1e-6):
+                    or (isinstance(duration, (int, float)) and abs(end - start - duration) > 1e-6)):
                 fail(where, "scene_time_range gap, overlap or duration mismatch")
             cursor = end
-            for beat in job.get("beat_refs", []):
+            for beat in job.get("beat_refs") or []:
                 if beat not in beats:
                     fail(where, f"unknown beat {beat}")
-            covered.update(job["shot_refs"])
+            refs = list(job.get("shot_refs") or [])
+            covered.update(refs)
             overlap = [sh["shot_id"] for sh in shot_rows if sh.get("scene_start") is not None and sh.get("scene_end") is not None and sh["scene_start"] < end - 1e-6 and sh["scene_end"] > start + 1e-6]
-            if len(overlap) > 1:
-                fail(where, "一个短剧 Job 只能覆盖一个 Shot，请在切镜处拆分 Job 并重新绑定交接参考")
-            if overlap and overlap != job["shot_refs"]:
+            # Shot is the artistic unit and Job is the production container: one Job may
+            # span multiple authored cuts (e.g. multi_shot) without being split at cuts.
+            if refs and overlap and refs != overlap and all(r in overlap for r in refs):
                 fail(where, "G8 shot_refs differ from actual Scene-clock overlap/order")
-            if not overlap and not single_shot_range and job.get("shot_refs") != sorted(job.get("shot_refs") or []):
+            if not overlap and not single_shot_range and refs != sorted(refs):
                 fail(where, "G8 shot_refs order mismatch")
-        if abs(shot_cursor - cursor) > 1e-6:
+        if shot_clock_complete and abs(shot_cursor - cursor) > 1e-6:
             fail(sid, "G8 Shot clock and Job clock end differ")
-        if covered != set(shots):
+        if covered and covered != set(shots):
             fail(sid, f"shot coverage mismatch {sorted(covered ^ set(shots))}")
         for eid, event in events.items():
             if not 0 <= event["start"] < event["end"] <= cursor:
@@ -432,7 +454,7 @@ def compile_generation_units(plan, jobs=None):
 
 def drama_review_targets(plan, *, decision=None):
     """Project explicit scene facts only. No media inference or acceptance decisions."""
-    lines = {x["line_id"]: x for x in plan.get("dialogue_lines", []) if x.get("line_id")}
+    lines = {x["line_id"]: x for x in (plan.get("dialogue_lines") or []) if x.get("line_id")}
     voices, dialogue, cues, returns, shots = {}, [], [], [], []
     for scene in plan.get("scenes", []):
         sid = scene.get("scene_id")

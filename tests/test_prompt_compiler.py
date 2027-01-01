@@ -115,14 +115,24 @@ class WindowPromptCompilerTests(unittest.TestCase):
         self.assertEqual(project["prompt_compilation"]["A"]["mode"],
                          "precompiled_prompt_blocks")
 
-    def test_missing_timecodes_or_coarse_beats_fail_with_reason(self):
+    def test_missing_timecodes_or_coarse_beats_are_lossless_not_blocked(self):
         plan = tw.plan(seconds=12, fps=24, render_strategy="windowed_long_video")
-        with self.assertRaisesRegex(ValueError, "没有时间码"):
-            tw.compile_window_prompts("[Shot 1]\nA dancer spins across the roof.", plan)
+        untimed = "[Shot 1]\nA dancer spins across the roof."
+        res = tw.compile_window_prompts(untimed, plan)
+        self.assertEqual(res["window_count"], plan["expected_windows"])
+        for block in res["prompt"].split(" || "):
+            self.assertIn("A dancer spins across the roof.", block)
+            self.assertIn("[Shot 1]", block)
+        plain = "A dancer breathes in stillness and slowly raises one arm."
+        res_plain = tw.compile_prompt_blocks(
+            plain, [{"start_frame": 0, "end_frame": 124}, {"start_frame": 85, "end_frame": 209}], fps=24)
+        self.assertEqual(res_plain["prompt"].split(" || "), [plain, plain])
         coarse = ("[Shot 1]\nCamera arcs right.\n"
                   "At 00:00.000, the dancer spins once and continues to the end.")
-        with self.assertRaisesRegex(ValueError, "没有新增时间码正文段"):
-            tw.compile_window_prompts(coarse, plan)
+        c_res = tw.compile_window_prompts(coarse, plan)
+        self.assertEqual(c_res["window_count"], plan["expected_windows"])
+        for block in c_res["prompt"].split(" || "):
+            self.assertIn("the dancer spins once and continues to the end.", block)
 
     def test_multi_shot_prompt_is_rejected_for_windowed_job(self):
         plan = tw.plan(seconds=12, fps=24, render_strategy="windowed_long_video")

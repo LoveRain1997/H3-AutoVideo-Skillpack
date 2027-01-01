@@ -2,7 +2,7 @@
 
 > 这是 H3 AutoVideo 的**判断层**，不是第二套工作流，也不是新的数据源。
 >
-> 它只回答：这场戏/这支舞该往哪里想、为什么这样选择、什么情况下这个选择不成立。最终设计仍写进现有产物：短剧 `task/drama/drama-plan.json`、舞蹈 `task/art-direction.json` + `task/dance-composition.json` + `task/storyboard.json`、执行仍以 H3 多模态提示词为唯一权威。
+> 它只回答：这场戏/这支舞该往哪里想、为什么这样选择、什么情况下这个选择不成立。最终设计仍写进现有产物：短剧 `task/director-manuscript.md`（艺术唯一权威）+ `task/drama/drama-plan.json`（最小执行合同）；舞蹈 `task/director-manuscript.md`（艺术唯一权威）+ `task/storyboard.json`（`storyboard/v2` 最小执行合同），旧 `art-direction.json` / `dance-composition.json` 仅 legacy 兼容；执行仍以 H3 多模态提示词为唯一权威。
 
 ## 1. 权威链（从上到下，不能倒置）
 

@@ -518,16 +518,17 @@ def _slice_job_audio(src, job):
 
 def derive_dance_segments(root: Path, storyboard_path: Path,
                           cuts_path: Path | None = None, *, audio_outputs=None) -> tuple[dict, dict]:
-    """Derive task/segment-plan.json from dance source authorities.
+    """Derive task/segment-plan.json from storyboard Shot Timeline.
 
-    task/storyboard.json is the Shot Timeline and task/dance-composition.json is the sole
-    choreography source; action_previsualization, when the director chooses to previsualize,
-    is authored once on the storyboard segment and copied here. cuts_manifest supplies only
-    explicit audio file paths (never guessed).
+    task/storyboard.json（v2 最小执行合同）与 task/director-manuscript.md 为权威；
+    task/dance-composition.json 仅作可选兼容输入。本函数按 storyboard 真实镜头时间轴
+    与 jobs_for_storyboard 派生 Job，不自动按乐句或时长拆分 Shot。
+    cuts_manifest 仅提供显式音频文件路径（不猜测）。
     """
     sb = read_json(storyboard_path, "storyboard")
     if not isinstance(sb, dict) or not isinstance(sb.get("segments"), list) or not sb["segments"]:
         raise GenError("task/storyboard.json 缺少 segments")
+    legacy_v1 = sb.get("schema") == "storyboard/v1"
     comp_path = root / "task/dance-composition.json"
     comp = read_json(comp_path, "dance-composition") if comp_path.is_file() else {}
     comp_segs = comp.get("segments") if isinstance(comp, dict) and isinstance(comp.get("segments"), list) else []
@@ -538,7 +539,7 @@ def derive_dance_segments(root: Path, storyboard_path: Path,
     ids = [s.get("id") if isinstance(s, dict) else None for s in sb["segments"]]
     if any(not isinstance(i, str) or not i.strip() for i in ids) or len(set(ids)) != len(ids):
         raise GenError("task/storyboard.json segments[].id 缺失或重复")
-    if comp_path.exists() and (len(comp_by_id) != len(comp_segs) or set(comp_by_id) != set(ids)):
+    if legacy_v1 and comp_path.exists() and (len(comp_by_id) != len(comp_segs) or set(comp_by_id) != set(ids)):
         raise GenError("task/dance-composition.json segments[].id 必须唯一且与 storyboard 逐段对应")
     if cuts_path.exists() and len(cut_segs) != len(ids):
         raise GenError("task/cuts_manifest.json segments 数量与 storyboard 不符")
@@ -580,7 +581,10 @@ def derive_dance_segments(root: Path, storyboard_path: Path,
         raise GenError(str(exc)) from exc
     direction = dra.direction(root, jobs=jobs)
     mixed_jobs = dance_jobs.has_explicit_jobs(sb)
-    if direction["issues"]:
+    reference_declared = bool(direction.get("fusion")
+                              or direction.get("mode") in ("reference_assisted", "fusion")
+                              or direction.get("by_job") or direction.get("clips"))
+    if direction["issues"] and reference_declared:
         raise GenError("E_REFERENCE_DIRECTION " + "；".join(direction["issues"]))
     by_segment = {}
     for job in jobs:
@@ -590,10 +594,12 @@ def derive_dance_segments(root: Path, storyboard_path: Path,
             raise GenError(f"storyboard 第 {n} 段不是对象")
         comp_seg = comp_by_id.get(st["id"], {})
         shots = [s for s in (st.get("shots") or []) if isinstance(s, dict)]
+        shot_ends = [float(s["end"]) for s in shots if isinstance(s.get("end"), (int, float))]
+        fallback_seconds = max(shot_ends) if shot_ends else sum(
+            float(s.get("end") or 0) - float(s.get("start") or 0) for s in shots)
         seg_base = {
             "id": str(st.get("id") or f"S{n:02d}"),
-            "seconds": float(st.get("seconds") or sum(float(s.get("end") or 0) - float(s.get("start") or 0)
-                                                       for s in shots)),
+            "seconds": float(st.get("seconds") or fallback_seconds),
             "shots": len(shots) or 1,
         }
         cut = cut_segs[n - 1] if cut_segs else {}
@@ -605,11 +611,13 @@ def derive_dance_segments(root: Path, storyboard_path: Path,
         if (("start" in cut) != ("end" in cut)
                 or ("start_sec" in cut) != ("end_sec" in cut)):
             raise GenError(f"{sid} cuts_manifest.start/end 必须成对提供")
-        for row, fields in ((comp_seg, {"seconds": seconds}),
-                            (cut, {"seconds": seconds, "length": seconds, "duration": seconds,
-                                   "duration_sec": seconds, "duration_seconds": seconds,
-                                   "start_sec": elapsed, "end_sec": elapsed + seconds,
-                                   "start": elapsed, "end": elapsed + seconds})):
+        duration_checks = ([(comp_seg, {"seconds": seconds})] if legacy_v1 else []) + [
+            (cut, {"seconds": seconds, "length": seconds, "duration": seconds,
+                   "duration_sec": seconds, "duration_seconds": seconds,
+                   "start_sec": elapsed, "end_sec": elapsed + seconds,
+                   "start": elapsed, "end": elapsed + seconds})
+        ]
+        for row, fields in duration_checks:
             for field, expected in fields.items():
                 if field in row and (type(row[field]) not in (int, float)
                                      or not abs(row[field] - expected) <= 0.001):
@@ -649,8 +657,8 @@ def derive_dance_segments(root: Path, storyboard_path: Path,
                 raise GenError(f"{sid}: 多 Job 段落的 visual_dependencies 必须写到 jobs[] 条目，使用 Job 内镜号")
         for job in jobs:
             seg = copy.deepcopy(seg_base)
-            if mixed_jobs:
-                # After a split, the execution index no longer equals the music segment number.
+            if mixed_jobs or job["prompt_file"] != f"prompts/seg{n:02d}.md":
+                # After a split or with explicit prompt path, bind the Job's real prompt file.
                 seg["prompt_file"] = job["prompt_file"]
             if explicit:
                 jid = job["id"]
@@ -932,11 +940,31 @@ def collect_segments(root: Path, cfg: dict, *, audio_outputs=None) -> tuple[list
                                     and sha(root / path) == track["sha256"]):
                                 continue
                             raise GenError(f"{jid}: 旧 audio_file 与声音策略冲突，核对后移除旧覆盖")
-                    items.append({
+                    sec_val = job.get("duration_seconds")
+                    if sec_val is None:
+                        sec_val = job.get("seconds")
+                    if sec_val is None and isinstance(job.get("scene_time_range"), (list, tuple)) \
+                            and len(job["scene_time_range"]) == 2 \
+                            and all(isinstance(v, (int, float)) for v in job["scene_time_range"]):
+                        sec_val = float(job["scene_time_range"][1]) - float(job["scene_time_range"][0])
+                    if sec_val is None:
+                        sids = [str(r) for r in (job.get("shot_refs") or [])]
+                        all_shots = [s for s in (scene.get("shots") or []) if isinstance(s, dict)]
+                        chosen = [s for s in all_shots if s.get("shot_id") in sids] or all_shots
+                        durs = [(float(s["scene_end"]) - float(s["scene_start"]))
+                                for s in chosen
+                                if isinstance(s.get("scene_start"), (int, float))
+                                and isinstance(s.get("scene_end"), (int, float)) and s["scene_end"] > s["scene_start"]]
+                        if not durs:
+                            durs = [float(s["duration_seconds"]) for s in chosen
+                                    if isinstance(s.get("duration_seconds"), (int, float)) and s["duration_seconds"] > 0]
+                        if durs:
+                            sec_val = sum(durs)
+                    row = {
                         "id": jid,
                         **({"dialogue_drive":track} if track else {}),
                         "audio_strategy": decision.get("strategy"),
-                        "seconds": job.get("duration_seconds", job.get("seconds")),
+                        "seconds": sec_val,
                         "scene_id": scene.get("scene_id") or scene.get("id"),
                         "audio_file": track.get("file") or job.get("audio_file"),
                         "voice_references": audio_production.voice_reference_bindings(root, raw, jid),
@@ -945,7 +973,11 @@ def collect_segments(root: Path, cfg: dict, *, audio_outputs=None) -> tuple[list
                                     else job.get("shot_id")),
                         "continuity_mode": job.get("continuity_mode"),
                         "render_strategy": job.get("render_strategy"),
-                    })
+                    }
+                    pf = job.get("prompt_path") or job.get("prompt_file")
+                    if pf:
+                        row["prompt_file"] = str(pf)
+                    items.append(row)
             raw = items
         else:
             raw = (raw.get("segments") or []) if isinstance(raw, dict) else raw
@@ -972,12 +1004,12 @@ def collect_segments(root: Path, cfg: dict, *, audio_outputs=None) -> tuple[list
 
 def check_prompts(root: Path, cfg: dict, segments: list[dict]) -> tuple[list[dict], str]:
     sc = cfg.get("scenes") or {}
-    pattern = sc.get("prompt_file") or "prompts/seg{nn}.md"
+    pattern = sc.get("prompt_file") or ("prompts/job{nn}.md" if cfg.get("mode") == "drama" else "prompts/seg{nn}.md")
     rows = []
     for idx, item in enumerate(segments, 1):
         variables = {**item, "index": idx, "nn": f"{idx:02d}",
                      "prev_id": segments[idx - 2]["id"] if idx > 1 else ""}
-        item_pattern = str(item.get("prompt_file") or pattern)
+        item_pattern = str(item.get("prompt_path") or item.get("prompt_file") or pattern)
         try:
             text_path = item_pattern.format(**variables) if "{" in item_pattern else item_pattern
         except KeyError as exc:
@@ -1363,15 +1395,17 @@ def validate_config(root: Path, cfg: dict, segments: list[dict], errors: list[st
                     f"（windowed 约 {alternative['expected_windows']} 窗）；请由导演显式选择 "
                     "render_strategy 或 continuity_contract.generation_preference，不能由 Python 默认 single_pass")
         if limits.engine == "tela":
+            explicit_strategy = str(strategy or "").strip().lower() in ("single_pass", "windowed_long_video")
             limit = tw.production_limit_for(strategy, fps,
-                                            max_segment_seconds=limits.max_segment_seconds)
+                                            max_segment_seconds=limits.max_segment_seconds,
+                                            explicit=explicit_strategy)
         else:
             limit = limits.limit_for(strategy)
         if sec > limit + 0.000001:
-            if limits.engine == "tela" and str(strategy or "") != "windowed_long_video":
+            if limits.engine == "tela" and str(strategy or "") == "single_pass":
                 errors.append(f"段 {item['id']} 显式声明 single_pass 但 {sec:g}s 超过 Tela "
-                              f"常规单窗上限 {ordinary_frames} 帧 / {fps} FPS = {ordinary_seconds:g}s；"
-                              "请改用 windowed_long_video，或按导演镜头拆分")
+                              f"引擎单次采样硬边界 {tw.SINGLE_PASS_MAX_FRAMES} 帧 "
+                              f"（{limit:g}s / {fps} FPS）；请改用 windowed_long_video，或按导演镜头拆分")
             elif limits.engine == "comfyui" and str(strategy or "") in ("", "single_pass"):
                 errors.append(f"段 {item['id']} 的 {sec:g}s 超过 ComfyUI 普通单窗口 15 s 上限；"
                               "同一不中断长镜头请由导演显式声明 render_strategy=windowed_long_video"

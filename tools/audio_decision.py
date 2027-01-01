@@ -463,8 +463,12 @@ def resolve(plan):
             voice_routes, line_routes = _resolve_legacy(plan, strategy, caps, blockers, warnings)
         state = "BLOCKED" if blockers else "READY"
     else:
-        blockers.append(
-            "E_AUDIO_DESIGN_MISSING: 计划没有声音设计。请声明逐角色/逐事件 audio_production_plan（或显式 audio_strategy），不再静默默认 native_av。"
+        # 原生 H3 提示词本身可以承载对白与环境声；未填写声音路线 JSON 不构成编译阻断。
+        # 保留 NEEDS_AUDIO_DESIGN 状态供外部 TTS/音频批产探针识别，但移入非阻断 warnings。
+        warnings.append(
+            "W_AUDIO_NATIVE_DEFAULT: 未声明 audio_production_plan/audio_strategy，"
+            "对白与声音默认由 H3 原生提示词承载（不阻断提示词编译与生成）；"
+            "如需外部 TTS、固定音色样本或锁定音轨，请显式声明 production_route。"
         )
 
     job_routes = {}

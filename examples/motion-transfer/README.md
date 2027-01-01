@@ -22,7 +22,7 @@
 | `reverse-engineering/<source_id>.json` | 每个参考来源一份结构化证据：建档、因果链、机位、剪辑特效、事实三态、缺口表、推测（source-evidence/v1）；模板见 `source-evidence.template.json` |
 | `task/reference-map.json` | 目标人物映射：左/右 performer → 参考图角色，全片锁定 |
 | `master/motion-sequence.json` | 动作序列唯一源（动作与时间关系） |
-| `master/transfer-plan.json` | 分段计划：统一 Ref2VA，每段源时间范围、开场/结尾状态 |
+| `master/transfer-plan.json` | 分段执行计划（本示例采用 Ref2VA 绑定人物图与动作参考视频，非所有镜头强制统一 Ref2VA；每段源时间范围、开场/结尾状态） |
 | `prompts/segNN.md` | 每段独立完整英文 H3（段长按已锁定引擎、段内时钟 00:00、reference authority 三件套），模板见 `prompts.template.md` |
 | `project.template.json` | motion_transfer 配置：源视频、参考图、ref_videos 槽映射 |
 | `start.bat` | 启动入口（沿用老样式：前台进度窗口、`%*` 透传、python/py 双探测、pause）。AI 静默调用 `start.bat --silent` |

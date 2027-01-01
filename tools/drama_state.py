@@ -85,15 +85,18 @@ def job_world_state(scene, start, end):
 def state_errors(scene):
     """Check state-asset row structure and Job continuity mechanisms only."""
     errors = []
-    sid = scene["scene_id"]
-    jobs, shots = scene["jobs"], scene["shots"]
+    sid = scene.get("scene_id") or "?"
+    jobs, shots = scene.get("jobs") or [], scene.get("shots") or []
 
     def fail(where, msg):
         errors.append({"path": where, "message": msg})
 
     rows = _state_rows(scene)
     if rows:
-        duration = jobs[-1]["scene_time_range"][1] if jobs else 0
+        last_range = jobs[-1].get("scene_time_range") if jobs else None
+        duration = (last_range[1] if isinstance(last_range, (list, tuple)) and len(last_range) == 2
+                    else next((s.get("scene_end") for s in reversed(shots)
+                               if isinstance(s.get("scene_end"), (int, float))), 0))
         ids = set()
         previous = None
         for row in rows:
@@ -113,17 +116,19 @@ def state_errors(scene):
             previous = row
 
     for i, job in enumerate(jobs):
-        where = f"{sid}/{job['job_id']}"
-        mode = job["continuity_mode"]
+        where = f"{sid}/{job.get('job_id')}"
+        mode = job.get("continuity_mode")
         if (job.get("continuity_anchor") or {}).get("require_user_source_confirmation") is True and (
                 i == 0 or mode not in CONTINUOUS):
             fail(where, "E_USER_SOURCE_CONFIRMATION: requires a preceding continuous Scene Job")
-        if i == 0:
-            if mode not in {"scene_opening", "time_jump", "location_change"}:
-                fail(where, "E_CONTINUITY_SOURCE: first Job has no preceding Job in this Scene")
+        if not mode:
+            # Minimal execution contracts may omit continuity_mode; only explicit
+            # continuous mechanisms or entry_preparation carriers are enforced.
             continue
-        if mode == "scene_opening":
-            fail(where, "E_CONTINUITY_SOURCE: scene_opening cannot reset a continuing Scene")
+        if i == 0:
+            if mode in CONTINUOUS:
+                fail(where, "E_CONTINUITY_SOURCE: first Job cannot declare continuity from a missing preceding Job")
+            continue
         if mode not in CONTINUOUS:
             continue
         prev = jobs[i - 1]
@@ -138,9 +143,12 @@ def state_errors(scene):
         if method == "text_only":
             fail(where, "E_CONTINUITY_ANCHOR_TEXT_ONLY: text_only is not a visual carrier for a continuing seam; "
                         "use runtime_ref (soft state frame), target_keyframe, native_start, addguide or tela_extend")
-        if mode == "same_shot_continuation" and prev["shot_refs"][-1] != job["shot_refs"][0]:
+        prev_refs = prev.get("shot_refs") or []
+        curr_refs = job.get("shot_refs") or []
+        if mode == "same_shot_continuation" and prev_refs and curr_refs and prev_refs[-1] != curr_refs[0]:
             fail(where, "E_CONTINUITY_SHOT: same-shot continuation does not share its boundary Shot")
-        if mode in ("same_scene_new_angle", "reaction_shot") and prev["shot_refs"][-1] == job["shot_refs"][0]:
+        if (mode in ("same_scene_new_angle", "reaction_shot") and prev_refs and curr_refs
+                and prev_refs[-1] == curr_refs[0]):
             fail(where, "E_CONTINUITY_SHOT: new-angle/reaction cut must reference the actual new Shot")
 
     # action_previsualization moment references and dependency DAG (facts only)
@@ -219,13 +227,14 @@ def state_errors(scene):
 
 def seam_requirements(plan):
     out = {}
-    for scene in plan.get("scenes", []):
-        for i, job in enumerate(scene["jobs"]):
-            if i and job["continuity_mode"] in CONTINUOUS:
+    for scene in plan.get("scenes") or []:
+        jobs = scene.get("jobs") or []
+        for i, job in enumerate(jobs):
+            if i and job.get("continuity_mode") in CONTINUOUS:
                 out[job["job_id"]] = {
-                    "source_job": scene["jobs"][i - 1]["job_id"],
+                    "source_job": jobs[i - 1]["job_id"],
                     "mode": job["continuity_mode"],
-                    "shot_refs": job["shot_refs"],
+                    "shot_refs": job.get("shot_refs") or [],
                     "anchor": job.get("continuity_anchor") or {},
                     "source_review_required": False,
                     "user_source_confirmation_required": (
@@ -244,7 +253,7 @@ def load_requirements(root):
 
 
 def requirements_from_plan(plan):
-    errors = [e for sc in plan["scenes"] for e in state_errors(sc)]
+    errors = [e for sc in (plan.get("scenes") or []) for e in state_errors(sc)]
     if errors:
         raise ValueError("; ".join(e["path"] + ": " + e["message"] for e in errors))
     return seam_requirements(plan)

@@ -7,6 +7,8 @@
 
 ## 0. 先做实现方式选择（本模块最重要的一节）
 
+> 适用问题：从亮灯到关灯只剩剪影，观众要看到光线消退的过程，还是只看到前后反差？先分清灯灭、曝光变化与切到暗场。
+
 先分清人物为什么暗，再决定何时切。摄影、轮廓设计和切点是三个独立选择。
 
 | 目标 | 做法 |
@@ -170,6 +172,8 @@
 
 ### 暗场有效原句｜H3 首帧驱动，0.2MP 实心剪影
 
+> 知识性质：实测案例
+
 用户提供的 SEG01-B 验证词，6.52 秒独立暗场，由亮场交付末帧重绘首帧。用户认可暗部表现，未认可舞蹈。以下为原文节选，整段在该条件下出片，未隔离验证单句贡献。
 
 - 实拍基调与景别：`live-action photographic shot, a hard-cut continuation of the opening phrase in a close full-height two-shot at chest height, 50mm perspective`
@@ -179,6 +183,8 @@
 只借暗部时，按现有镜头替换光源、景别与场景。动作另从舞句设计取，人物、发型和配饰由当前参考决定。首帧权责取决于真实输入槽，不靠复制历史图片标签建立。
 
 ### 真实逆光无衣人体轮廓｜项目验收写法（Ref2VA 暗场）
+
+> 知识性质：实测案例
 
 一个圣诞舞厅双人舞蹈项目的暗场成片（如 SEG01-J02）获用户验收，后续该项目暗场 Job 统一沿用以下写法。它写的是真人实拍逆光：人物挡住窗光，身体自然压暗成写实、无服装体积的人体轮廓，只保留头饰、鞋型与鞋跟。验收边界是该项目的暗场镜头效果；动作质量与跨题材泛化另评。
 
@@ -201,6 +207,8 @@
 
 ### 写实逆光剪影｜保留服装暗影（旧候选）
 
+> 知识性质：已淘汰
+
 用户反馈旧画面偏卡通，要求人物因遮光自然变暗。可沿用上面的摄影和空间表达，去掉实心填色及剪纸指令。以下写法保留服装暗影，适合目标仍是“保留服装轮廓、只是自然落入暗部”的镜头；若目标是真实逆光无衣人体轮廓，会带出服装体积，应改用上一节。尚未单独做 A/B 验证。
 
 `Live-action cinematography throughout. Expose for the luminous window panes behind the dancers and hold that exposure. With no camera-side fill, their faces and clothing fall naturally into deep shadow. A few loose hairs catch the window light as they turn. Reflections shift across the floor with each transfer of weight.`
@@ -208,6 +216,8 @@
 复核转身时发丝和暗面是否随遮挡变化，地板反射是否跟脚。若人像仍过亮，先查首帧正面补光与曝光。若剪影已经像贴纸，先查图形化的首帧和措辞。
 
 ### 本案例失败观察（未完成 A/B 验证，不是通用禁用词）
+
+> 知识性质：失败观察
 
 以下是 2026-12-28 旧版 12.32s 单次生成提示词里观察到的问题记录，**不作为禁止写法**：同一个词在别的场景或工作流里可能完全正确；没有做“删掉/换掉该词”的对照生成，不能把失败归因于词本身。
 

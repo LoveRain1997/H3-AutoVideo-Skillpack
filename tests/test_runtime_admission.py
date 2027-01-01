@@ -26,6 +26,12 @@ class RuntimeAdmission(unittest.TestCase):
                 plan = rr.reading_plan(Path(tmp), route, "design")
                 self.assertEqual([i["path"] for i in plan["current"] if i["path"].endswith("SKILL.md")],
                                  [f"skills/{plan['director']}/SKILL.md"])
+                current_paths = [i["path"] for i in plan["current"]]
+                self.assertIn("core/quality/director-manuscript.md", current_paths)
+                self.assertLessEqual(len(current_paths), 6)
+                self.assertNotIn("LORA_DECISION.md", current_paths)
+                self.assertFalse(any("tela-engine" in p or "build-config.md" in p or
+                                     "python-script-generator" in p for p in current_paths))
                 camera = "skills/h3-camera-director/SKILL.md"
                 self.assertTrue(any(i["path"] == camera and i["bind_source"] for i in plan["on_demand"]))
                 self.assertFalse(any("h3-camera-director" in i["path"] for i in plan["focus_sources"]))

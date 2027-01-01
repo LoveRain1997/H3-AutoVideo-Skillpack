@@ -43,9 +43,13 @@ def schema_check() -> bool:
     except ImportError:
         print("[SKIP] schema: jsonschema not installed")
         return True
+    sb_doc = json.loads(STORYBOARD.read_text(encoding="utf-8"))
+    sb_schema = (ROOT / "schemas" / ("storyboard.v1.schema.json"
+                                     if sb_doc.get("schema") == "storyboard/v1"
+                                     else "storyboard.schema.json"))
     pairs = [
         ("dance-composition", ROOT / "schemas" / "dance-composition.schema.json", EXAMPLE),
-        ("storyboard", ROOT / "schemas" / "storyboard.schema.json", STORYBOARD),
+        ("storyboard", sb_schema, STORYBOARD),
 
     ]
     ok = True

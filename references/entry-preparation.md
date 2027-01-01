@@ -17,7 +17,7 @@
 
 **与 Opening Hero Keyframe / Cinematic Storyboard Lineart 的分工**：`entry_preparation` 只负责“这一生成窗口的起始真实状态怎样建立”。若导演需要真实特殊开场画面/第一帧，优先复用已有合适参考；确需专门真实画面时走 Opening Hero Keyframe / 真实关键帧（按能力走原生首帧或软参考），**不自动触发 `lineart_keyframes`**。`derived_keyframe` 生成的是真实起始画面派生图，不是白盒分镜；`lineart_keyframes` 是独立的多格专业导演分镜，只用于复杂镜头调度，不负责建立首帧，也不能替代 `entry_preparation` 或原生 first_frame。`entry_preparation` 的目标状态只服务真实起点，不负责 10～15 秒连续分镜；首帧准备不需要为了“看起来完整”再配一张白盒分镜。
 
-每个决策写 method、source_fit (compatible/mismatch/unknown/not_applicable)、reason、target_state；可写 source_basis 与 alternatives。target_state 摘要或引用已有状态，明确人物姿态、重心、视线、摄影高度/相对位置/距离/朝向/透视/构图、前中后景、运动空间、剧情/道具/光线和后续动作起点。简单镜头精简，复杂镜头比较可行候选。用户说明、已有计划、生成意图、实际观察分开；不强制视觉模型，不凭生成提示词声称图片已达到目标。
+每个决策的核心字段是 `method`（执行方式）；`source_fit`（compatible/mismatch/unknown/not_applicable）按现有合同取值。`reason`、`target_state`（非 `derived_keyframe` 场景）与 `boundary_tradeoff` 都是**可选说明，不作为阻断门禁**；`source_basis` 与 `alternatives` 也可按需选写。只有 `derived_keyframe` 因涉及真实派生图与素材指纹绑定而要求 `target_state`（及 `derived` 资产信息）。`target_state` 若写，用自然语言摘要或引用已有状态（人物姿态、重心、视线、摄影高度/距离/朝向/构图、剧情/道具/光线起点等），简单镜头一句带过即可。用户说明、已有计划、生成意图、实际观察分开；不强制视觉模型，不凭生成提示词声称图片已达到目标。
 
 ## 1.1 段间权衡（首帧准备不等于重复开场）
 
@@ -30,9 +30,9 @@
 | 标准影视转场：同场景换机位、动作匹配剪辑、局部特写、短剧反打 | 写清转场语法（局部特写开场、视线引导、动作匹配剪辑、前景遮挡、甩镜、硬切景别反差、声音桥等），按本段设计建立第一帧；身份/服装/世界事实可延续，动作相位/重心/衣摆/发丝不要求精确继承 | 新角度、遮挡、构图或动作切点需要新起点时，可重构/派生首帧；可选 `runtime_refs` 仅作外观/动作相位软辅助 |
 | 明确硬切、新场、时间跳跃、刻意的舞蹈段落切换 | 按标准影视转场写清新景别/机位/视线/遮挡/声音桥或明确跳时；保留同角色身份、服装与叙事事实，不把“硬切”当作精确继承身体状态的合同 | 新段自足建立第一帧；姿态、景别、机位与表演状态按本段设计改变，不以“承接”为由要求复现上一段尾帧 |
 
-不设“仅第一段可处理”“每段必须重构”“最多生几张”等配额。一个段界是否跨段连续由导演设计决定：真正一镜到底必须绑定真实无缝机制和前段媒体；标准影视转场的段界面按本段设计建立第一帧，可选来自某个前序单元（不必紧邻前段）的 `runtime_refs` 软参考或目标状态关键帧，帮助接近外观/动作相位，但不保证精确复现、不替代转场设计。持久身份/服装事实仍由参考权责承担。起点用什么方法建立是另一回事：需要重构或派生时照常选用，并记录下方的 boundary_tradeoff。首帧重构可用于后续任意段，只要相对前段的收益、接续风险和必要性有明确取舍。
+不设“仅第一段可处理”“每段必须重构”“最多生几张”等配额。一个段界是否跨段连续由导演设计决定：真正一镜到底必须绑定真实无缝机制和前段媒体；标准影视转场（含 `hard_cut`）按本段设计建立第一帧，可选来自某个前序单元（不必紧邻前段）的 `runtime_refs` 软参考或目标状态关键帧帮助接近外观，但不保证精确复现、不替代转场设计，也不是默认必填输入。持久身份/服装事实仍由参考权责承担。起点用什么方法建立（`method`）与段界是否连续继承是两件事；需要重构或派生时照常选用。
 
-新项目非首个生成起点选择 reuse_reference、inline_recomposition 或 derived_keyframe 时，必须在现有 entry_preparation 中记录：
+`boundary_tradeoff` 是**可选说明，不作为阻断门禁**。导演在复杂接缝想留下取舍备忘时，可在现有 `entry_preparation` 中写：
 
     "boundary_tradeoff": {
       "previous_job": "SEG01",
@@ -41,9 +41,13 @@
       "change": "切入右手局部近景；随后回到人物面部"
     }
 
-previous_job 为母稿中实际紧邻的前一生成单位 ID（短剧跨 Scene 也依全片顺序），不另建时间轴。intent 常见建议值（允许原创扩展）：preserve_motion（同一运动/镜头接续）、match_cut（匹配剪辑）、new_angle（新观察角度但继承世界/表演）、intentional_discontinuity（导演明确的状态/时空跳变）。preserve/change 说明保留什么、允许改变什么，可写“无改变”；选择理由仍用已有 reason 记录，比较继承是否足够、新首帧为何值得及如何降低接缝风险。inherit_state 可选填该对象；复杂接缝仍建议明确。
+若填写，previous_job 写母稿中实际紧邻的前一生成单位 ID（短剧跨 Scene 也依全片顺序），intent 常见建议值（允许原创扩展）：preserve_motion、match_cut、new_angle、intentional_discontinuity；preserve/change 用一句话说明保留与改变什么即可。未填写 `boundary_tradeoff`、`reason` 或非派生场景的 `target_state` 均不报阻断。
 
-脚本核对三类事实，都不判断画面。① 记录与紧邻 ID：当短剧 continuity_mode=same_shot_continuation 或舞蹈首 Shot 的 continued_from 已声明同镜头时，不允许与已声明同镜头直接冲突的 match_cut / intentional_discontinuity；短剧同场景换角度/反应镜头不允许声明 intentional_discontinuity。② 段界需求与绑定一致（新项目，manifest.entry_preparation_required=true）：舞蹈路线由本模块按同一套总则核对，短剧路线由 `drama_state` 的 `continuity_anchor` 按同一需求原则核对（`text_only` 不再豁免连续段界）。需求从设计本身解析，不把转场枚举当状态开关：`transition.type=hard_cut` 只是剪辑方式，仍可能需要承接同一动作/世界状态；continued_from、addguide、extend_from 是同一镜头延续，需要真实连续机制；其余边界决定（含硬切、换机位、换景别、机位重置、handoff）要求在作品世界中有真实状态输入——不必紧邻前段，可以是较早持有该状态的单元的 runtime_refs、非相邻关键帧、正式状态关键帧，或登记了 `state_key` 且实际进入本段输入的正式状态资产；只有导演显式 `continuity_reference: ["none"]` 才免除段界载体。设计阶段查声明与真实来源，构建后与 Runner 提交前查编译结果的实际绑定顺序；`first_frame`/`last_frame`/`pins` 字段本身不证明来源，首尾帧/pins 必须能追到声明来源，`runtime_refs` 必须有真实 source_job、required 与 authority，`video_ref` 必须指向源段。需求与 `entry_preparation.method`、`boundary_tradeoff` 无关：改方法、补理由都不会让它消失，只有改设计才会。声明 inherit_state 而设计是断开、或没有任何前序状态输入，同样报错。`continuity_reference` 写了 previous_early_frames，就必须有 source_job 为该源段的 runtime_refs，写了 workflow_guide_video 就必须接通指向该源段的 addguide；不一致时报 E_ENTRY_PREPARATION，并指出缺的是哪一项。级别、三原则与载体类型见仓库根 `references/generation-continuity-policy.md` §0。③ 原有连续性校验仍然有效。允许原创连续设计，语义由 AI 核对；导演可选重构或派生来还原同一运动，不禁止技术本身；真正是否保留姿态、动量、机位与剧情状态由 导演判断 对照母稿判断，不以字段存在或绑定成立证明画面无跳变。旧项目无强制标记继续兼容，不做第②类阻断；已启用首帧合同的项目如有后续非继承决策，需补充权衡。
+脚本只核对真实声明与真实绑定事实，不判断画面，也不替导演决定艺术取舍：
+
+1. **声明不自相矛盾（仅在已填写时核对）**：当 `continuity_mode=same_shot_continuation` 或首 Shot 的 `continued_from` 已显式声明同镜头延续时，不能同时用可选 `boundary_tradeoff.intent` 声明直接冲突的 `match_cut` / `intentional_discontinuity`；短剧同场景换角度/反应镜头若写 `boundary_tradeoff`，不与显式时空跳跃混写。
+2. **`hard_cut` 默认是独立剪辑点，不要求前序状态媒体输入**：`transition.type=hard_cut` 或普通换机位/换景别/新场/跳时默认由下一段自足建立第一帧，不需要前序 `runtime_refs`、前序尾帧或状态资产，也不要求专门写 `continuity_reference: ["none"]` 才能豁免。**只有导演显式声明连续继承**时才产生真实前序媒体输入要求——例如 `continued_from`、`continuity_mode=same_shot_continuation`、`addguide: true`、`extend_from`，或显式非 `none` 的连续继承引用（如 `continuity_reference` 指定 `previous_early_frames` / `workflow_guide_video` 等真实前序帧/视频载体）。此时声明 `previous_early_frames` 就须有对应 `source_job` 的真实 `runtime_refs`（`required` 且写明 `authority`），声明 `workflow_guide_video` / `addguide` / `extend_from` 就须真实接通指向源段的媒体输入。
+3. **`seam` 阻断只发生在真实声明的连续媒体输入缺失时**：设计或编译/提交检查发现已声明的连续机制/前序媒体输入缺失、源段对不上或实际请求未绑定时，才报 seam 阻断，并在报错中引导导演做「**硬切 vs 连续生成**」二选一：要么把该段界改为独立硬切/标准转场并去掉连续继承声明，要么补齐真实连续机制与真实媒体绑定。**绝不通过删 `start_state`、删 `target_state` 文字、换 `entry_preparation.method` 或手填哈希来消除报错**；也绝不因 `start_state` / `end_state` 文字本身缺失或不同而阻断。设计阶段查声明，构建后与 Runner 提交前查编译/请求中的真实绑定，画面是否真正连贯仍须生成后看片判断。旧项目无 `entry_preparation_required=true` 标记继续兼容。
 
 ## 1.2 与连续性政策的关系
 
@@ -77,13 +81,13 @@ previous_job 为母稿中实际紧邻的前一生成单位 ID（短剧跨 Scene 
 
     python tools/entry_preparation.py record --project P --route dance --job SEG01
 
-短剧用 --route drama 和实际 job_id。此命令只更新权威母稿中的 materialization；随后重派生受影响的计划、审核及 DICI 回执。正式图、原图、静态提示词、目标状态或已登记的跨段权衡任一改变，须复核并重新记录；不得用刷新哈希冒充图像修复。
+短剧用 --route drama 和实际 job_id。此命令只更新 `storyboard.json` / `drama-plan.json` 中该 `entry_preparation` 记录的 `materialization`（不改自然语言导演母稿 `task/director-manuscript.md`）；随后由 `task advance` 重派生受影响的计划与 DICI 决策（已开启独立审核时才涉及审核记录）。`derived_keyframe` 的正式图、原图、静态提示词、目标状态或可选 `boundary_tradeoff` 任一改变都会改变哈希指纹，须先复核派生图是否仍符合设计再重新记录；不得用刷新哈希冒充图像修复。
 
 通过现有 reference-map 按实际段级顺序登记：普通首帧派生图和作为该次派生来源的当前有效视觉参考必须进入同一 Job 的普通参考槽且各仅一次；不固定 Picture 1，按导演意图和真实映射编写正文。普通派生首帧只控制开场姿态/构图/机位/透视；当前有效视觉状态图控制其授权的身份、服装、环境、光照。已授权的新视觉状态资产须先准备，再以其为当前参考；不要让旧服装和新服装同时争权。同一角色不重复定义。以真实 Picture 标签编写完整 H3 提示词，禁止图间变形过渡。若用户原图槽编号是硬要求，先解决冲突，不默默换权威。若实际工作流不兼容，按 DICI 重新选择，不能静默降级或换引擎。
 
 ## 4. 技术与语义边界
 
-现有 h3av check design/prompts/build/preflight 检查决策覆盖、条件产物和实际哈希；build 解析后及 Runner 提交前核对真实引用顺序、硬首帧/钉帧冲突。缺正式图不能构建视频；不在纯设计/提示词阶段启动引擎。脚本不评分、不查创作关键词、不自动写创意。既有 DICI、参考解析、实际输出链、授权、导演判断、成片评审保持有效；本合同不声称实现自动图像生成、自动视觉确认或新原生引擎能力。
+现有 `task advance`（及单独诊断用 `h3av check` / `run --preflight-only`）只核对客观事实：启用首帧合同路线的 `method` 决策覆盖、`derived_keyframe` 的真实派生图/原图/静态提示词存在与实际哈希绑定（这是真实媒体输入要求，不是形式门禁）、以及导演显式声明的连续媒体输入是否真实接通；build 解析后及 Runner 提交前核对真实引用、硬首帧/钉帧冲突。纯设计/提示词阶段不强制生图、不启动引擎；`derived_keyframe` 进入构建时缺正式图不能绑定构建；普通非派生决策缺可选 `reason` / `target_state` / `boundary_tradeoff` 不阻断，默认 `hard_cut` 不索要前序状态媒体。脚本不评分、不查创作关键词、不自动写创意。既有 DICI、参考解析、实际输出链、授权、导演判断、按需独立审核与成片看片验收保持有效；本合同不声称实现自动图像生成、自动视觉确认或新原生引擎能力。
 
 实证案例：[高位迎镜递手·逼近回撤](source-library/hero-actions/high-angle-pov-reach-overshoot-settle.md)。
 

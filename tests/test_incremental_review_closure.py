@@ -37,6 +37,7 @@ def make_dance_project(root: Path, count: int = 29, *, motions: dict | None = No
     write_json(root / "project.manifest.json",
                {"mode": "dance", "delivery_scope": delivery_scope})
     write_json(root / "task/creative_context.json", {"route": "dance"})
+    (root / "task/director-manuscript.md").write_text("# 舞蹈导演母稿\n全片统一风格。\n", encoding="utf-8")
     write_json(root / "task/art-direction.json", {"style_brief": "global style A"})
     write_json(root / "task/dance-composition.json", {"segments": []})
     write_json(root / "task/creative_decisions.json", {})
@@ -75,6 +76,7 @@ class RouteWritingReviewTests(unittest.TestCase):
         self.root = Path(tmp.name)
         (self.root / "prompts").mkdir()
         write_json(self.root / "task/creative_context.json", {"delivery_scope": "prompts"})
+        (self.root / "task/director-manuscript.md").write_text("# 母稿\n测试母稿。\n", encoding="utf-8")
 
     def packet(self, route):
         import build_review_request
@@ -213,6 +215,7 @@ def make_drama_project(root: Path) -> None:
     write_json(root / "project.manifest.json",
                {"mode": "drama", "delivery_scope": "prompts"})
     write_json(root / "task/creative_context.json", {"route": "drama"})
+    (root / "task/director-manuscript.md").write_text("# 短剧导演母稿\n全片统一叙事与视觉。\n", encoding="utf-8")
     plan = {
         "schema_version": "drama-director-plan/v2",
         "plan_id": "drama-plan-a",
@@ -355,7 +358,8 @@ class IncrementalReviewClosureTests(unittest.TestCase):
 
     def gate(self, *, route="dance"):
         result = cd.Result()
-        cd._check_prompt_audit(self.root, result, route=route)
+        with patch.object(cd, "_independent_prompt_review_opted_in", return_value=True):
+            cd._check_prompt_audit(self.root, result, route=route)
         facts = {row["fact_id"]: row["value"] for row in result.facts}
         return result, {e["code"] for e in result.errors}, facts
 
@@ -560,6 +564,9 @@ class IncrementalReviewClosureTests(unittest.TestCase):
         make_dance_project(self.root)
         (self.root / "task/prompt-audit.md").write_text(
             "G1 结论：PASS\nG2 结论：PASS\nG3 结论：PASS\n## G2\nclaimed reviewed\n", encoding="utf-8")
+        default_result = cd.Result()
+        cd._check_prompt_audit(self.root, default_result, route="dance")
+        self.assertEqual(default_result.errors, [])
         result, codes, facts = self.gate()
         self.assertTrue(codes)
         self.assertNotEqual(facts.get("prompt_audit_independence"), "INDEPENDENT_REVIEW")
@@ -810,7 +817,7 @@ class IncrementalReviewClosureTests(unittest.TestCase):
         self.assertIn(doc["job"]["shot_direction"]["camera_cause"], packet["instruction"])
         self.assertEqual(set(doc["writing"]["guidance"]), {"共通", "舞蹈", "画面"})
         self.assertEqual([s["shot_id"] for s in doc["shots"]], ["SEG02-SH02"])
-        self.assertEqual(doc["job"]["neighbors"]["previous"]["id"], "SEG02-SH01")
+        self.assertEqual(doc["job"]["neighbors"]["previous"]["shot_id"], "SEG02-SH01")
         local = packet["design_slices"][names[1]]
         self.assertEqual(local, doc["job"]["design"])
         self.assertEqual(local["dance_composition_segment"]["motions"], [{"id": "M2b"}])

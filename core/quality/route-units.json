@@ -61,10 +61,11 @@
       ],
       "delivery": "prompts/seg*.md",
       "artifact_contract": {
-        "creative_context": {
-          "path": "task/creative_context.json",
+        "director_manuscript": {
+          "path": "task/director-manuscript.md",
           "type": "ai_authored",
           "owner": "main_window",
+          "body_required": true,
           "required_scopes": [
             "design_only",
             "prompts",
@@ -72,9 +73,19 @@
             "generate"
           ],
           "consumers": [
+            "review",
             "check_deliverables"
           ],
-          "completion_rule": "route/unit/skills/materials 登记完整，哈希可核"
+          "completion_rule": "存在且非空即可；Python 不解析章节、不评分、不要求表格格式"
+        },
+        "creative_context": {
+          "path": "task/creative_context.json",
+          "type": "ai_authored",
+          "owner": "main_window",
+          "consumers": [
+            "check_deliverables"
+          ],
+          "completion_rule": "可选：存在时作为参考资料消费，不要求 skills/materials 登记账本"
         },
         "reference_map": {
           "path": "task/reference-map.json",
@@ -94,25 +105,14 @@
           "path": "task/music-analysis.json",
           "type": "ai_authored",
           "owner": "main_window",
-          "required_when": "task_type in [full_music_mv, music_only]",
-          "not_applicable_when": "task_type == silent_choreography",
           "consumers": [
             "review"
-          ],
-          "depends_on": [
-            "creative_context"
           ]
         },
         "art_direction": {
           "path": "task/art-direction.json",
           "type": "ai_authored",
           "owner": "main_window",
-          "required_scopes": [
-            "design_only",
-            "prompts",
-            "build",
-            "generate"
-          ],
           "consumers": [
             "review"
           ],
@@ -122,12 +122,6 @@
           "path": "task/dance-composition.json",
           "type": "ai_authored",
           "owner": "main_window",
-          "required_scopes": [
-            "design_only",
-            "prompts",
-            "build",
-            "generate"
-          ],
           "consumers": [
             "segment_plan",
             "check_deliverables",
@@ -185,17 +179,14 @@
             "build"
           ],
           "depends_on": [
-            "dance_composition",
-            "storyboard",
-            "cuts_manifest"
+            "storyboard"
           ],
-          "note": "只能从 composition+storyboard+cuts_manifest 派生，不得第二套编舞"
+          "note": "由 storyboard（及可选 cuts_manifest / 已存在的 dance-composition 执行字段）派生，不要求编排艺术文件"
         },
         "cuts_manifest": {
           "path": "task/cuts_manifest.json",
           "type": "generated",
           "owner": "script",
-          "required_when": "task_type in [full_music_mv, music_only]",
           "consumers": [
             "segment_plan"
           ],
@@ -211,14 +202,13 @@
             "generate"
           ],
           "count_source": "segment_plan",
-          "completion_rule": "one_file_per_segment, exact_sequence, correct_h3_field_family",
+          "completion_rule": "one_file_per_segment_or_declared_prompt_path, h3_body_nonempty",
           "depends_on": [
             "segment_plan"
           ],
           "filename_pattern": "prompts/seg{nn}.md",
           "marker": "## H3 BODY",
-          "body_required": true,
-          "field_family": "ref2va"
+          "body_required": true
         },
         "project": {
           "path": "project.json",
@@ -290,10 +280,11 @@
         "conditional": {}
       },
       "artifact_contract": {
-        "creative_context": {
-          "path": "task/creative_context.json",
+        "director_manuscript": {
+          "path": "task/director-manuscript.md",
           "type": "ai_authored",
           "owner": "main_window",
+          "body_required": true,
           "required_scopes": [
             "design_only",
             "prompts",
@@ -301,9 +292,19 @@
             "generate"
           ],
           "consumers": [
+            "review",
             "check_deliverables"
           ],
-          "completion_rule": "route=drama unit=episode NN；skills/materials 登记完整，哈希可核"
+          "completion_rule": "存在且非空即可；Python 不解析章节、不评分、不要求表格格式"
+        },
+        "creative_context": {
+          "path": "task/creative_context.json",
+          "type": "ai_authored",
+          "owner": "main_window",
+          "consumers": [
+            "check_deliverables"
+          ],
+          "completion_rule": "可选：存在时作为参考资料消费，不要求 skills/materials 登记账本"
         },
         "drama_plan": {
           "path": "task/drama/drama-plan.json",
@@ -338,7 +339,6 @@
           "path": "task/common/capability-registry.json",
           "type": "ai_authored",
           "owner": "main_window",
-          "required_when": "声称 verified 能力",
           "consumers": [
             "runner"
           ]
@@ -408,14 +408,13 @@
             "generate"
           ],
           "count_source": "drama_plan.jobs",
-          "completion_rule": "one_file_per_job, exact_sequence job01..jobNN, correct_h3_field_family",
+          "completion_rule": "one_file_per_job_or_declared_prompt_path, h3_body_nonempty",
           "depends_on": [
             "job_contexts"
           ],
           "filename_pattern": "prompts/job{nn}.md",
           "marker": "## H3 BODY",
-          "body_required": true,
-          "field_family": "ref2va"
+          "body_required": true
         },
         "project": {
           "path": "project.json",
@@ -551,8 +550,17 @@
           "path": "task/shot-spec.json",
           "type": "ai_authored",
           "owner": "main_window",
-          "required_scopes": ["design_only", "prompts", "build", "generate"],
-          "consumers": ["transfer_plan", "prompts", "review"],
+          "required_scopes": [
+            "design_only",
+            "prompts",
+            "build",
+            "generate"
+          ],
+          "consumers": [
+            "transfer_plan",
+            "prompts",
+            "review"
+          ],
           "schema": "schemas/shot-spec-v1.schema.json"
         },
         "motion_sequence": {

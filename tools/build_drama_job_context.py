@@ -299,7 +299,8 @@ def prepare_contexts(plan_path, project_file=None, *, only_job=None):
     writing = ka.writing_brief("drama", "prompts", excluded=knowledge["states"]["excluded"])
     return dict(plan=plan, path=plan_path, root=root, jobs=jobs, engine=engine, contract=contract,
                 decision=decision, tracks=tracks, input_hashes=input_hashes,
-                lines={row["line_id"]: row for row in plan.get("dialogue_lines", [])},
+                lines={row["line_id"]: row for row in (plan.get("dialogue_lines") or [])
+                       if isinstance(row, dict) and row.get("line_id")},
                 approval=_approval(root, plan_path), assets=_asset_map(root, plan),
                 pictures=drama_binding.preview(root, plan), style=director_style(plan),
                 knowledge=knowledge, writing=writing, directions=ka.shot_context(root, "drama", res=knowledge),
@@ -326,7 +327,7 @@ def project_job(batch, job_id, *, note=lambda message: None, before=3, after=3):
     # One clock per Scene. The Job-local timeline is derived by slicing the Scene
     # timeline, never maintained as a second hand-written axis.
     start, end, window_source = _job_scene_window(scene, job)
-    dur = float(job.get("duration_seconds") or 0)
+    dur = float(job.get("duration_seconds") or max(0.0, round(end - start, 6)))
     timeline, timeline_source, timeline_conflicts = _job_timeline(scene, job, start, end)
     if timeline_source == "scene" and plan.get("schema_version") == "drama-director-plan/v2":
         for event in timeline["dialogue_events"]:
@@ -552,8 +553,8 @@ def project_job(batch, job_id, *, note=lambda message: None, before=3, after=3):
         "world_state_intervals": world_state,
         "shot_visibility": [
             {"shot_id": sh.get("shot_id"),
-             "job_local_range": [max(0, sh.get("scene_start", start) - start),
-                                 min(dur, sh.get("scene_end", end) - start)],
+             "job_local_range": [max(0, _num_or(sh.get("scene_start"), start) - start),
+                                 min(dur, _num_or(sh.get("scene_end"), end) - start)],
              "declared_frame_subjects": list(dict.fromkeys(cid for row in visibility
                  if row["shot_id"] == sh.get("shot_id") for cid in row["frame_subjects"])),
              "other_scene_actors": [cid for cid in involved
@@ -632,7 +633,7 @@ def project_job(batch, job_id, *, note=lambda message: None, before=3, after=3):
                 other = ordered[index]
                 # Neighbour identity only. Artistic shot design lives in the
                 # director manuscript and native prompt, never as a second copy here.
-                neighbours[side] = {"shot_id": other["shot_id"]}
+                neighbours[side] = {"shot_id": other.get("shot_id")}
         scope["adjacent_frames"] = neighbours
     if combat_events:
         context["combat_events"] = combat_events
@@ -658,7 +659,8 @@ def project_job(batch, job_id, *, note=lambda message: None, before=3, after=3):
                 continue
             ordered_jobs.append({
                 "job_id": jid,
-                "prompt_path": f"prompts/job{index:02d}.md",
+                "prompt_path": str(item.get("prompt_path") or item.get("prompt_file")
+                                      or f"prompts/job{index:02d}.md"),
                 "design_refs": [f"{plan_rel}#/scenes/{scene_idx}/jobs/{job_idx}"],
                 "shot_ids": _job_shot_ids(item),
             })
@@ -739,8 +741,8 @@ def job_visibility(shots, timeline, start, end):
     """Project authored composition events to Job-local intervals; no visual inference."""
     rows = []
     for shot in shots:
-        lo = max(0, round(shot.get("scene_start", start) - start, 3))
-        hi = min(round(end - start, 3), round(shot.get("scene_end", end) - start, 3))
+        lo = max(0, round(_num_or(shot.get("scene_start"), start) - start, 3))
+        hi = min(round(end - start, 3), round(_num_or(shot.get("scene_end"), end) - start, 3))
         if hi <= lo:
             continue
         events = [e for e in timeline.get("composition_events", [])
@@ -884,16 +886,20 @@ def _job_timeline(scene: dict, job: dict, start: float, end: float) -> tuple[dic
 
 def _job_shots(scene: dict, shot_ids: list[str]) -> list[dict]:
     """Shots in the director's playback order (shot_refs), not scene list order."""
-    by_id = {sh.get("shot_id"): sh for sh in scene.get("shots", [])}
+    by_id = {sh.get("shot_id"): sh for sh in (scene.get("shots") or []) if isinstance(sh, dict)}
     return [by_id[sid] for sid in shot_ids if sid in by_id]
+
+
+def _num_or(value, fallback: float) -> float:
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else fallback
 
 
 def _job_scene_window(scene: dict, job: dict) -> tuple[float, float, str]:
     """Return the job's [start, end) on the scene clock and where it came from.
 
-    Declared `scene_time_range` wins. Legacy plans without it are derived from the
-    sum of preceding job durations, but the context says so instead of pretending
-    the value was verified.
+    Declared `scene_time_range` wins, then the Job's own shots' scene_start/scene_end.
+    Legacy plans without either are derived from preceding job durations, and the
+    context labels the source instead of pretending the value was declared.
     """
     dur = float(job.get("duration_seconds") or 0)
     rng = job.get("scene_time_range")
@@ -901,11 +907,27 @@ def _job_scene_window(scene: dict, job: dict) -> tuple[float, float, str]:
             and all(isinstance(v, (int, float)) and v >= 0 for v in rng)
             and rng[0] < rng[1]):
         return float(rng[0]), float(rng[1]), "declared"
+    job_shots = _job_shots(scene, _job_shot_ids(job))
+    if not job_shots and len(scene.get("jobs") or []) == 1:
+        job_shots = [s for s in (scene.get("shots") or []) if isinstance(s, dict)]
+    starts = [float(s["scene_start"]) for s in job_shots
+              if isinstance(s.get("scene_start"), (int, float)) and not isinstance(s.get("scene_start"), bool)]
+    ends = [float(s["scene_end"]) for s in job_shots
+            if isinstance(s.get("scene_end"), (int, float)) and not isinstance(s.get("scene_end"), bool)]
+    if starts and ends and min(starts) < max(ends):
+        return min(starts), max(ends), "shot_time_range_derived"
     offset = 0.0
-    for other in scene.get("jobs", []):
-        if other is job:
-            break
-        offset += float(other.get("duration_seconds") or 0)
+    for other in scene.get("jobs") or []:
+        if other is job or not isinstance(other, dict):
+            if other is job:
+                break
+            continue
+        o_rng = other.get("scene_time_range")
+        if (isinstance(o_rng, list) and len(o_rng) == 2
+                and isinstance(o_rng[1], (int, float)) and not isinstance(o_rng[1], bool)):
+            offset = max(offset, float(o_rng[1]))
+        else:
+            offset += float(other.get("duration_seconds") or 0)
     return offset, offset + dur, "legacy_derived"
 
 

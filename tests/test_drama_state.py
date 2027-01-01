@@ -123,11 +123,18 @@ class TestDramaState(unittest.TestCase):
             scene.pop("starting_state", None)
         self.assertEqual(episode_jobs({"scenes": [a, b]}), {"EP01": ["J01"], "EP02": ["J02"]})
 
-    def test_multi_shot_job_is_rejected(self):
+    def test_multi_shot_job_is_not_forced_to_split_at_cut(self):
+        # A Job is a production container and may span an authored cut; Python must not
+        # force splitting at shot boundaries. Shot ids and cut positions stay intact.
         first, second, *_ = self.scene["jobs"]
         first["scene_time_range"][1] = second["scene_time_range"][1]
+        first["duration_seconds"] = first["scene_time_range"][1] - first["scene_time_range"][0]
         first["shot_refs"] += second["shot_refs"]
-        self.assertTrue(any("拆分 Job" in err["message"] for err in timeline_errors(self.plan)))
+        remaining = self.scene["jobs"][1:]
+        self.scene["jobs"] = [first] + [j for j in remaining if j is not second]
+        errs = [e for e in timeline_errors(self.plan) if "拆分 Job" in e["message"] or "shot_refs differ" in e["message"]]
+        self.assertEqual(errs, [])
+        self.assertEqual(first["shot_refs"], [sh["shot_id"] for sh in self.scene["shots"][:len(first["shot_refs"])]])
 
     def test_reject_reset_and_missing_anchor(self):
         job = self.scene["jobs"][1]

@@ -55,20 +55,21 @@ def ordinary_single_pass_frames(fps: int | None = None) -> int:
 
 
 def production_limit_for(strategy: str | None, fps: int | None = None, *,
-                         max_segment_seconds: float | None = None) -> float:
+                         max_segment_seconds: float | None = None,
+                         explicit: bool = False) -> float:
     """Duration bound for the production-selected render strategy.
 
-    Ordinary single_pass is bounded by the 15 s target duration; Tela's 651
-    frame engine boundary is a provider capability, not a creative target.
-    windowed_long_video and multi_shot are both multi-window production forms:
-    the former windows one uninterrupted shot, the latter renders storyboard
-    shots separately and stitches them, so the Job bound is the segment cap.
+    Ordinary default single_pass targets 15 s; an explicit director single_pass
+    (explicit=True) is bounded only by the engine sampling hard limit (651 frames).
+    windowed_long_video and multi_shot use the segment cap.
     """
     if str(strategy or "") in ("windowed_long_video", "multi_shot"):
         cap = max_segment_seconds
         if cap is None:
             cap = float(production_policy().get("max_segment_seconds") or 600)
         return float(cap)
+    if explicit:
+        return SINGLE_PASS_MAX_FRAMES / float(fps or production_fps())
     return ordinary_single_pass_seconds(fps)
 
 
@@ -154,10 +155,6 @@ def plan(*, seconds: float, fps: int | None = None, render_strategy: str = "",
                 f"single_pass 只支持 ≤{SINGLE_PASS_MAX_FRAMES} 帧"
                 f"（{seconds:g}s 实际 {total} 帧）；"
                 "超过请显式用 windowed_long_video，仍在同一个 Job 内滚动窗口")
-        if not extend and float(seconds) > ordinary_single_pass_seconds(fps) + 1e-6:
-            raise ValueError(
-                f"普通单窗 single_pass 上限 {ordinary_single_pass_seconds(fps):g}s；"
-                f"{seconds:g}s 请由导演显式选择 windowed_long_video，或拆分镜头")
         wf = next_grid(total)
         return {
             "schema": "tela-window-plan/v1",
@@ -277,13 +274,10 @@ def validate_plan(plan_doc: dict, *, prompt: str = "", sampler: str = "",
                         f"（total={total}, frames={frames}, overlap={ov}）")
         if "||" in str(prompt or "") and any(not x.strip() for x in str(prompt).split("||")):
             errs.append("窗口 prompt 存在空块：每个 || 分隔出的窗口都必须有正文")
-        parts = [" ".join(x.split()) for x in str(prompt or "").split("||")]
-        if any(a and a == b for a, b in zip(parts, parts[1:])):
-            errs.append("相邻窗口正文完全重复，请保留重叠动作并写出新增时段")
         blocks = prompt_block_count(prompt)
         if blocks != want:
             errs.append(f"窗口 prompt blocks={blocks} 与窗口数 {want} 不一致；"
-                        "必须一窗一块，禁止多写让末块重复或整段复制")
+                        "必须一窗一块")
     return errs
 
 
@@ -336,13 +330,18 @@ def _parse_timecoded_prompt(prompt: str, total_seconds: float) -> dict:
         section = text[section_start:section_end]
     else:
         section = text
-    marks = list(_TIME_MARK.finditer(section))
-    if not marks:
-        raise ValueError(
-            "完整 Shot 提示词没有时间码，无法按生成区间编译局部提示词；"
-            "请用标准 H3 时间码（At MM:SS.mmm / From MM:SS.mmm to MM:SS.mmm）写清动作阶段")
     if re.search(r"\[Shot\s+([2-9]|\d{2,})\b", section, re.I):
         raise ValueError("windowed_long_video 只编译单一不中断 Shot；多镜头 Job 应使用 single_pass/剪辑拆分")
+    marks = list(_TIME_MARK.finditer(section))
+    if not marks:
+        # Untimed single-shot prose (with or without a [Shot 1] label): carry the exact
+        # authored section verbatim in every technical window. Lossless, never rewritten.
+        unit_text = section.strip()
+        if not unit_text:
+            raise ValueError("完整 Shot 提示词正文为空，无法编译")
+        return {"preamble": prefix, "suffix": suffix,
+                "units": [{"start": 0.0, "end": float(total_seconds), "text": unit_text,
+                           "explicit_interval": False}]}
     local_preamble = section[:marks[0].start()].strip()
     first_prefix = ""
     # A label such as "Start state:" belongs to the first timecoded unit, not repeated globally.
@@ -377,12 +376,14 @@ def _parse_timecoded_prompt(prompt: str, total_seconds: float) -> dict:
 
 def compile_prompt_blocks(prompt: str, windows: list[dict], *, fps: int | None = None,
                           total_seconds: float | None = None) -> dict:
-    """Compile one full-shot timecoded prompt into one valid local prompt per interval.
+    """Losslessly extract one window prompt per technical interval from a full-shot prompt.
 
     ``windows`` items need ``start_frame`` / ``end_frame`` (end exclusive) and may
-    carry ``block``. The compiler selects every timecoded unit intersecting the
-    interval, keeps the shared global preamble/suffix in every block, and joins
-    blocks with Tela's ``||`` protocol. It never invents or rewrites action prose.
+    carry ``block``. The compiler selects authored units intersecting each interval,
+    keeps the shared global preamble/suffix, and joins blocks with Tela's ``||``
+    protocol. Overlapping or repeated blocks for slow beats are allowed: Python never
+    invents action prose, never demands extra beats and never rewrites authored text.
+    Prompts without explicit timecodes use the whole authored body for every window.
     """
     if not isinstance(windows, list) or not windows:
         raise ValueError("没有生成区间，无法编译局部提示词")
@@ -391,7 +392,7 @@ def compile_prompt_blocks(prompt: str, windows: list[dict], *, fps: int | None =
     total = float(total_seconds if total_seconds is not None else total_frames / float(fps))
     parsed = _parse_timecoded_prompt(prompt, total)
     preamble, suffix, units = parsed["preamble"], parsed["suffix"], parsed["units"]
-    blocks, rows, prev_ids = [], [], None
+    blocks, rows = [], []
     for index, win in enumerate(windows, 1):
         start_frame = int(win.get("start_frame") if win.get("start_frame") is not None else 0)
         end_frame = int(win.get("end_frame") if win.get("end_frame") is not None else 0)
@@ -406,26 +407,12 @@ def compile_prompt_blocks(prompt: str, windows: list[dict], *, fps: int | None =
                     or (unit["start"] >= win_start - 1e-9 and unit["start"] < win_end - 1e-9)):
                 selected.append(uid)
         if not selected:
-            raise ValueError(
-                f"第 {index} 个生成区间 {win_start:.3f}s–{win_end:.3f}s 没有可用的时间码正文段；"
-                "请在完整 Shot 提示词中为该时段写出动作阶段")
-        if prev_ids is not None:
-            prev_end_frame = int(windows[index - 2].get("end_frame") or 0)
-            prev_end = prev_end_frame / float(fps)
-            new_ids = [uid for uid in selected if uid not in prev_ids
-                       and units[uid]["start"] < win_end - 1e-9
-                       and units[uid]["end"] > prev_end - 1e-9]
-            if not new_ids:
-                raise ValueError(
-                    f"第 {index} 个窗口相对上一窗口没有新增时间码正文段（窗口 {win_start:.3f}s–{win_end:.3f}s）；"
-                    "完整 Shot 提示词必须为新增时段写清推进动作，不能整段复制")
+            selected = list(range(len(units)))
         body = "\n".join(
             part for part in [preamble] + [units[uid]["text"] for uid in selected] + [suffix]
             if part.strip()).strip()
         if "||" in body:
             raise ValueError("被编译的完整 Shot 提示词不能预先包含 ||；如已手工分块请直接作为预编译 prompt 使用")
-        if blocks and body == blocks[-1]:
-            raise ValueError(f"第 {index} 个窗口提示词与上一窗口完全相同；请为新增时段补充动作")
         blocks.append(body)
         rows.append({
             "block": index,
@@ -437,7 +424,6 @@ def compile_prompt_blocks(prompt: str, windows: list[dict], *, fps: int | None =
             "unit_starts_s": [round(units[uid]["start"], 5) for uid in selected],
             "chars": len(body),
         })
-        prev_ids = set(selected)
     return {
         "schema": PROMPT_COMPILATION_SCHEMA,
         "mode": "compiled_from_full_shot",
@@ -741,7 +727,7 @@ def advise(host, output, scene, req, transport, version, policy):
     if strategy == "windowed_long_video" and transport != "cli":
         return dict(result, action="requires_cli")
     if strategy not in ("single_pass", "windowed_long_video") or (
-            strategy == "single_pass" and total > ordinary_single_pass_frames(fps)):
+            strategy == "single_pass" and total > SINGLE_PASS_MAX_FRAMES):
         return dict(result, action="review_strategy")
     sampler = str(req.get("sampler") or "").lower()
     p = plan(seconds=sec, fps=fps, render_strategy=strategy, guided=guided,

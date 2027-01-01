@@ -205,12 +205,8 @@ def audit_segments(segments: list[tuple[str, str]], rep: Report) -> dict:
                      f"H3 正文出现动作库编号 {chr(39) + chr(44).join(chains) + chr(39)}；"
                      "Rev.1.14 建议编号不进正文，展开为可执行身体描述；仅提醒")
 
-        # Field contract: required H3 field family present. Whether the prose
-        # inside those fields is good is not decidable by a script.
-        if not FIELD_IM.search(text) and not (FIELD_SUBJ.search(text) and FIELD_DETAIL.search(text)):
-            rep.error("E_FIELD_CONTRACT", loc,
-                      "缺 integrated_multimodal_description（非 Ref2VA）或 "
-                      "subject_definitions + detailed_description（Ref2VA）字段族")
+        # Native prose without fixed section headers is valid H3 prompt writing;
+        # only tag/reference integrity is enforced elsewhere, not field-family names.
 
     return facts
 
@@ -225,7 +221,7 @@ def audit(root: Path, prompt_files: list[Path], merged: Path | None, rep: Report
     if merged and merged.is_file():
         segments = split_segments(merged.read_text(encoding="utf-8", errors="ignore"))
     if not segments:
-        rep.error("E_NO_SEGMENTS", str(root), "没有找到 segNN.md 或合并稿的 SEGNN 段")
+        rep.error("E_NO_SEGMENTS", str(root), "没有找到 segNN.md / jobNN.md 或合并稿的 SEGNN 段")
         return {"segments": 0}
     facts = audit_segments(segments, rep)
     if design_file is not None:
@@ -245,7 +241,8 @@ def main(argv: list[str] | None = None) -> int:
     root = Path(args.root).expanduser().resolve()
     pdir = Path(args.prompts_dir)
     pdir = pdir if pdir.is_absolute() else root / pdir
-    files = sorted(p for p in pdir.glob("seg*.md") if re.fullmatch(r"seg\d{2,3}\.md", p.name, re.I))
+    files = sorted(p for p in pdir.glob("*.md")
+                   if re.fullmatch(r"(?:seg|job)\d{2,3}(?:-j\d{2,3})?\.md", p.name, re.I))
     merged = Path(args.merged_file) if args.merged_file else None
     if merged and not merged.is_absolute():
         merged = root / merged

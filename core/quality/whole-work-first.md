@@ -46,7 +46,7 @@
 
 ### 整片十维、全局关系与设计顺序（先于任何 Job 拆分）
 
-在进入具体 Job 编排前，导演在现有母稿（`art-direction.json` / `drama-plan.json` 的 `director_intent` 与 Scene 字段 / `dance-composition.json`）里想清楚十个思考维度。**这是导演思考维度，不是十个必填段落或十份 JSON**；作品不需要的维度可以不写：
+在进入具体 Job 编排前，导演在唯一艺术权威 `task/director-manuscript.md` 里想清楚十个思考维度（结构化执行事实才写进 `drama-plan.json` / `storyboard.json` 对应字段；旧 `art-direction.json` / `dance-composition.json` 仅 legacy 兼容）。**这是导演思考维度，不是十个必填段落或十份 JSON**；作品不需要的维度可以不写：
 
 | 设计维度 | 核心问题 |
 |---|---|
@@ -247,8 +247,7 @@ creative_context_manifest:
     capabilities: []
 
   design:      # 按 route-units.json 要求的产物
-    art_direction: {path, sha256}
-    dance_composition: {path, sha256}
+    director_manuscript: {path, sha256}
     storyboard: {path, sha256}
 
   delivery:
@@ -276,13 +275,13 @@ creative_context_manifest:
 1. 注入（第二节 + 第三节）。
 2. 本单元证据分析：舞蹈=音乐与歌词；短剧=剧情与人物弧；迁移=N 份反推；Galgame=故事与分支。
 3. 本单元设计产物（每份都有 schema 与合同脚本，见 `route-units.json` 的 `plan_contracts`）：
-   - 舞蹈 `task/art-direction.json`（导演构思：整支 MV 的视觉命题、镜头语法与剪辑语法）+ `task/dance-composition.json`（身体动作）+ `task/storyboard.json`（Shot Timeline）；
+   - 舞蹈 `task/director-manuscript.md`（唯一艺术权威：整支 MV 的视觉命题、身体动作与镜头/剪辑语法整合写作）+ `task/storyboard.json`（`storyboard/v2` 最小执行合同：镜头时间轴与执行事实；旧 `art-direction.json` / `dance-composition.json` 仅 legacy 兼容）；
    - **舞蹈的动作与镜头是共同设计的**：编排与分镜在同一次推演里互相修改，不是「先编完舞再配摄像机」。**Shot Timeline 独立于执行素材时间轴**：镜头是导演单位，默认一个独立镜头对应一份独立生成的素材任务（Segment 可作为单个运动素材容器，成片镜头时长通过 `edit` 选区决定）；只有连续长镜头或导演主动选择原生多镜头时，一个生成 Job 才对应多个镜头，一个镜头也可以跨过多个 Job（`continued_from` / `continues_as`）。编译提示词时只做映射，不重新设计镜头。
    - 短剧 `task/drama/drama-plan.json`（drama-director-plan/v2）；
    - 迁移 `master/motion-sequence.json` + `master/transfer-plan.json`；
    - Galgame `task/galgame/story-master.json`（galgame-story-master/v1，分支图内嵌在 `route_graph`，不另立第二份分支表）。
 4. 设计自检（建议）：跑 `dance-quality-system/check_composition.py` 或对应 schema 校验，把报告当事实清单；AI 判断后继续，**不需要 PASS 才写母稿**。
-5. 母稿：在设计基础上一次性写完，属于同一支作品、同一套构思，不另起炉灶。舞蹈路线的母稿与分段提示词由 AI 做**整合写作**（把动作、音乐、人物、环境、摄影融合成连贯表达），不是把 `dance-composition.json` 的条目原文机械拼接；短剧路线的母稿直接读取 `drama-plan.json` 编译，不等待 approved。
+5. 母稿：在设计基础上一次性写完，属于同一支作品、同一套构思，不另起炉灶。舞蹈路线的母稿与分段提示词由 AI 做**整合写作**（把动作、音乐、人物、环境、摄影融合成连贯表达），不是把执行 JSON 条目原文机械拼接；短剧路线的母稿同样由导演一次写成，`drama-plan.json` 只承载执行事实，编译不重写母稿、不等待 approved。
 6. 先确定观众看到的连续表演或切镜，再拆分执行。各执行路线（舞蹈、短剧、动作迁移/翻拍）默认让**独立摄影镜头对应独立生成的素材**，再用精确剪辑形成 Final Timeline；短剧默认一个 Job 只覆盖一个 Shot，舞蹈与迁移路线同样以独立镜头素材生成作为默认倾向。原生多镜头能力按路线核实真实接线后，仅在导演判断其有明确优势时主动采用；连续长镜头可跨窗口或多个 Job。按动作相位、焦点和声音区分续镜与重置，交付时长按实际选用帧和成片时钟核算（使用 `h3av edit` 时以 `edit-plan.json` 选用的 `in_frame`/`out_frame` 与成片帧数为准）。
 7. 按 [审核协议](review-protocol.md) 复核。提示词格式、独立性和艺术结论分别核对，所需审核缺失或未验证就停在当前阶段。
 8. 执行；执行失败单独记录，不许拿 `BUILD OK` 反证内容质量。

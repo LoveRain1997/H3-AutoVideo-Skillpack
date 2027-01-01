@@ -44,8 +44,12 @@ class DanceDramaCompiledStateTests(unittest.TestCase):
             c["motions"][0]["expansion"]["state"].update(in_id=entry, out_id=exit_)
             s = copy.deepcopy(sb_base)
             s["id"] = f"SEG0{i}"
-            s["shots"] = [dict(s["shots"][0], id=f"SEG0{i}-SH01", motion_refs=[f"M0{i}"],
-                               start_state=entry, end_state=exit_)]
+            s["seconds"] = c["seconds"]
+            s["shots"] = [dict(s["shots"][0], id=f"SEG0{i}-SH01", start=0.0,
+                               end=float(c["seconds"]), motion_refs=[f"M0{i}"])]
+            # Execution contract declares the new-angle seam; textual art state no longer drives it.
+            s["jobs"] = [{"id": f"SEG0{i}-J01", "shots": [f"SEG0{i}-SH01"],
+                          **({"continuity_mode": "same_scene_new_angle"} if i == 2 else {})}]
             comp["segments"].append(c)
             sb["segments"].append(s)
         write_json(root / "task/dance-composition.json", comp)
@@ -92,8 +96,50 @@ class DanceDramaCompiledStateTests(unittest.TestCase):
         for legacy in ("handoff_in", "handoff_out", "choreography_summary", "camera_summary"):
             self.assertNotIn(legacy, dance_plan["segments"][0])
         # Both routes still classify the new-angle seam as needing a real state carrier.
-        self.assertEqual(dance_reqs["seg02"][3]["level"], "state")
+        dance_seg02 = next(v for k, v in dance_reqs.items() if k.startswith("seg02"))
+        self.assertEqual(dance_seg02[3]["level"], "state")
         self.assertEqual(drama_reqs["s02"][3]["level"], "state")
+
+    def test_v2_manuscript_first_compilation_preserves_time_range_strategy_and_prompt_prose(self):
+        import dance_jobs
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "task").mkdir(parents=True)
+            (root / "prompts").mkdir()
+            sb = {
+                "schema": "storyboard/v2", "singing": "none",
+                "segments": [{
+                    "id": "SEG01", "seconds": 18.0,
+                    "shots": [
+                        {"id": "SEG01-SH01", "start": 0.0, "end": 3.5},
+                        {"id": "SEG01-SH02", "start": 3.5, "end": 18.0,
+                         "generation_strategy": {"mode": "ref2va"}},
+                    ],
+                }],
+            }
+            sb_bytes = json.dumps(sb, ensure_ascii=False).encode("utf-8")
+            (root / "task/storyboard.json").write_bytes(sb_bytes)
+            (root / "task/director-manuscript.md").write_text(
+                "月光长镜头下她从阴影走向街道，不需要任何表格或章节格式。", encoding="utf-8")
+            prose = "The dancer moves from shadow into moonlight in one unbroken breath."
+            p_bytes = f"## H3 BODY\n{prose}\n".encode("utf-8")
+            (root / "prompts/seg01.md").write_bytes(p_bytes)
+            self.assertFalse((root / "task/dance-composition.json").exists())
+            result = ac.compile_target(root, "dance")
+            self.assertEqual(result["status"], "COMPILED", result.get("issues"))
+            self.assertEqual((root / "task/storyboard.json").read_bytes(), sb_bytes)
+            self.assertEqual((root / "prompts/seg01.md").read_bytes(), p_bytes)
+            plan = json.loads((root / "task/segment-plan.json").read_text(encoding="utf-8"))
+            seg0 = plan["segments"][0]
+            self.assertEqual(seg0["seconds"], 18.0)
+            self.assertEqual(seg0["shots"], 2)
+            self.assertEqual(seg0.get("generation_strategy"), {"mode": "ref2va"})
+
+        single_sb = {"schema": "storyboard/v2", "singing": "none", "segments": [
+            {"id": "SEG01", "seconds": 18.0, "shots": [{"id": "SEG01-SH01", "start": 0.0, "end": 18.0}]}]}
+        jobs = dance_jobs.jobs_for_storyboard(single_sb)
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual((jobs[0]["start"], jobs[0]["end"]), (0.0, 18.0))
 
 
 class EngineSlotCapacityTests(unittest.TestCase):

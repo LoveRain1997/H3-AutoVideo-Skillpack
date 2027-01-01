@@ -77,7 +77,7 @@ class Production(unittest.TestCase):
         (self.root/cd.REQUEST).write_text(json.dumps(doc), encoding="utf8")
         decisions = self.root/cd.DECISIONS
         decisions.write_bytes(b'{"discovery_sha256":"old"}')
-        self.cli("capability","sync","--project",self.root,ok=False)
+        self.cli("capability","sync","--project",self.root,ok=True)
         self.assertTrue((self.root/cd.DISCOVERY).exists())
         self.assertTrue((self.root/cd.RESOLUTION).exists())
         self.assertEqual(decisions.read_bytes(),b'{"discovery_sha256":"old"}')

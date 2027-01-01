@@ -25,6 +25,10 @@
           "why": "舞蹈导演全片构思"
         },
         {
+          "path": "core/quality/director-manuscript.md",
+          "why": "task/director-manuscript.md 是唯一艺术设计权威；写词前读整片母稿、本镜设计、邻镜完整提示词与真实参考资产"
+        },
+        {
           "path": "references/entry-preparation.md",
           "why": "生成起点首帧决策、时间轴重构及正式派生图的执行合同"
         },
@@ -97,6 +101,10 @@
           "why": "短剧导演规划"
         },
         {
+          "path": "core/quality/director-manuscript.md",
+          "why": "task/director-manuscript.md 是唯一艺术设计权威；写词前读整片母稿、本镜设计、邻镜完整提示词与真实参考资产"
+        },
+        {
           "path": "references/entry-preparation.md",
           "why": "生成起点首帧决策、时间轴重构及正式派生图的执行合同"
         },
@@ -155,6 +163,10 @@
         {
           "path": "skills/video-reverse/SKILL.md",
           "why": "源视频反推与联合分析"
+        },
+        {
+          "path": "core/quality/director-manuscript.md",
+          "why": "task/director-manuscript.md 是唯一艺术设计权威；写词前读整片母稿、本镜设计、邻镜完整提示词与真实参考资产"
         },
         {
           "path": "skills/h3-camera-director/SKILL.md",
@@ -252,7 +264,23 @@
       "skills/workflow-adapter/SKILL.md",
       "skills/story-developer/SKILL.md",
       "skills/creative-orchestrator/SKILL.md",
-      "USER_INPUT_GUIDE.md"
+      "USER_INPUT_GUIDE.md",
+      "LORA_DECISION.md",
+      "skills/h3-multimodal-prompt/SKILL.md",
+      "skills/h3-camera-director/SKILL.md",
+      "skills/dance-choreography/SKILL.md",
+      "skills/reference-mapper/SKILL.md",
+      "skills/music-analysis/SKILL.md",
+      "skills/intent-router/SKILL.md",
+      "skills/storyboard-lineart/SKILL.md",
+      "skills/python-script-generator/SKILL.md",
+      "skills/python-script-generator/references/build-config.md",
+      "FIXED_PIPELINE.md",
+      "core/quality/reference-authority.md",
+      "references/entry-preparation.md",
+      "core/quality/director-sovereignty.md",
+      "references/generation-continuity-policy.md",
+      "core/quality/whole-work-first.md"
     ],
     "detail_sources": {
       "skills/asset-art-director/SKILL.md": [
@@ -584,11 +612,6 @@
         "capability"
       ],
       "references/model-selection-policy.md": [
-        "capability"
-      ],
-      "LORA_DECISION.md": [
-        "design",
-        "prompts",
         "capability"
       ],
       "skills/python-script-generator/references/tela-engine.md": [
@@ -2292,6 +2315,8 @@
           }
         ],
         "retrieval": {
+          "backend": "exact",
+          "parent_max_chars": 6000,
           "rrf_k": 60,
           "mmr_lambda": 0.7
         }

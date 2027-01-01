@@ -112,10 +112,10 @@ def scoped(doc, plan):
                 jobs.append(jid)
         if jobs:
             inferred[i] = jobs
-    # Per-Job scene view roles declared at Shot level (Shot.scene_views); a Job
-    # only receives the scene reference views its own Shots ask for (default master).
+    # Per-Job scene view roles explicitly declared at Shot/Job level (scene_views);
+    # never inject a default master view when the director did not declare it.
     scene_views = {}
-    for scene in plan.get("scenes", []):
+    for scene in plan.get("scenes", []) or []:
         shots = scene.get("shots") or []
         by_id = {str(s.get("shot_id")): s for s in shots
                  if isinstance(s, dict) and s.get("shot_id")}
@@ -124,15 +124,19 @@ def scoped(doc, plan):
             jid = job.get("job_id")
             if not jid:
                 continue
-            refs = [str(s) for s in job.get("shot_refs", []) if isinstance(s, str)]
+            refs = [str(s) for s in (job.get("shot_refs") or []) if isinstance(s, str)]
             covered = [by_id[r] for r in refs if r in by_id]
             if not covered and len(jobs) == 1:
                 covered = [s for s in shots if isinstance(s, dict)]
             tokens = set()
+            declared_job = job.get("scene_views") or []
+            if isinstance(declared_job, list):
+                tokens.update(str(v) for v in declared_job if isinstance(v, str) and v)
             for shot in covered:
-                declared = shot.get("scene_views") or ["master"]
-                tokens.update(str(v) for v in declared if isinstance(v, str) and v)
-            scene_views[jid] = sorted(tokens or ["master"])
+                declared = shot.get("scene_views") or []
+                if isinstance(declared, list):
+                    tokens.update(str(v) for v in declared if isinstance(v, str) and v)
+            scene_views[jid] = sorted(tokens)
     return dict(doc, assets=assets, _drama_visible=visibility(plan), _drama_scope=scopes,
                 _drama_reference_jobs=inferred, _drama_scene_views=scene_views)
 
@@ -159,7 +163,7 @@ def preview(root, plan):
         if cfg.exists()
         else None
     )
-    scenes = [{"id": j["job_id"]} for s in plan["scenes"] for j in s["jobs"]]
+    scenes = [{"id": j["job_id"]} for s in plan.get("scenes") or [] for j in (s.get("jobs") or [])]
     resolved, errors = build.resolve_reference_plan(
         scoped(doc, plan), scenes, engine or "comfyui", {}, root, preview=True
     )
@@ -636,14 +640,49 @@ def compile_prompt_body(body, *, scene, job, rows=None, lines_map=None, profiles
     return body
 
 
+def job_prompt_rel(job, fallback_index):
+    """Resolve a job's source prompt path (explicit prompt_path/prompt_file or jobNN default)."""
+    rel = ((job or {}).get("prompt_path") or (job or {}).get("prompt_file")
+           or f"prompts/job{int(fallback_index):02d}.md")
+    rel = str(rel).strip().replace("\\", "/")
+    p = Path(rel)
+    if not rel or p.is_absolute() or ".." in p.parts or re.match(r"^[A-Za-z]:", rel):
+        raise ValueError(f"非法 prompt_file 相对路径：{rel!r}")
+    return rel
+
+
+def _replace_h3_body(text, compiled_body):
+    marker = re.search(r"(?m)^## H3 BODY[ \t]*$", text)
+    if not marker or len(re.findall(r"(?m)^## H3 BODY[ \t]*$", text)) != 1:
+        return text
+    return text[:marker.end()].rstrip("\n") + "\n" + compiled_body.strip("\n") + "\n"
+
+
+def compile_job_prompt_text(text, *, scene, job, rows=None, lines_map=None, profiles=None):
+    """Pure full-markdown compilation. Locates ## H3 BODY, compiles only execution fields."""
+    marker = re.search(r"(?m)^## H3 BODY[ \t]*$", text)
+    if not marker or len(re.findall(r"(?m)^## H3 BODY[ \t]*$", text)) != 1:
+        return text
+    body = text[marker.end():].strip("\n")
+    compiled_body = compile_prompt_body(body, scene=scene, job=job, rows=rows,
+                                        lines_map=lines_map, profiles=profiles)
+    return _replace_h3_body(text, compiled_body)
+
+
+COMPILED_PROMPTS_DIR = "task/generation/compiled-prompts"
+
+
 def compile_project_prompts(root):
-    """Compile existing prompts/jobNN.md files in place from the drama plan."""
+    """Write derived compiled prompt copies under task/generation/compiled-prompts/.
+
+    Source prompts/*.md authored by the AI are never modified in place.
+    """
     root = Path(root).resolve()
     plan_path = root / PLAN
     if not plan_path.is_file():
         return {"jobs": 0, "changed": []}
     plan = read_plan(root)
-    if plan.get("schema_version") != "drama-director-plan/v2":
+    if not plan.get("scenes"):
         return {"jobs": 0, "changed": []}
     from drama_timeline import dialogue_binding_errors
     conflicts = dialogue_binding_errors(plan)
@@ -656,47 +695,66 @@ def compile_project_prompts(root):
 
 
 def prompt_changes(root, plan, pictures):
-    """Stage deterministic changes only. A later error cannot leave a half-written batch."""
-    slots, issues = pictures
+    """Stage derived compiled prompt copies (never source prompts/*.md).
+
+    Pure and deterministic: validates dialogue bindings on the compiled result and
+    stages all derived copies for atomic commit. Later error leaves no half batch.
+    """
+    slots, issues = pictures if pictures is not None else ({}, [])
+    slots = slots or {}
+    root = Path(root).resolve()
     outputs = {}
-    lines_map = {line["line_id"]: line for line in plan.get("dialogue_lines", [])
+    lines_map = {line["line_id"]: line for line in plan.get("dialogue_lines") or []
                  if isinstance(line, dict) and line.get("line_id")}
-    profiles = {profile["voice_id"]: profile for profile in plan.get("voice_profiles", [])
+    profiles = {profile["voice_id"]: profile for profile in plan.get("voice_profiles") or []
                 if isinstance(profile, dict) and profile.get("voice_id")}
+    all_jobs = [(s, j) for s in plan.get("scenes") or [] if isinstance(s, dict)
+                for j in (s.get("jobs") or []) if isinstance(j, dict)]
     changed, total = [], 0
-    for scene in plan.get("scenes", []):
-        for job in scene.get("jobs", []):
-            total += 1
-            jid = job.get("job_id")
-            path = root / f"prompts/job{total:02d}.md"
-            if not jid or not path.is_file():
-                continue
-            if issues:
-                raise ValueError("参考绑定未完成：" + "; ".join(map(str, issues)))
-            if not path.resolve().is_relative_to(root) or path.is_symlink():
-                raise ValueError(f"{jid}: 非工程提示词文件 {path}")
-            text = path.read_text(encoding="utf-8-sig")
-            marker = re.search(r"(?m)^## H3 BODY[ \t]*$", text)
-            if not marker or len(re.findall(r"(?m)^## H3 BODY[ \t]*$", text)) != 1:
-                continue
-            body = text[marker.end():].strip("\n")
-            compiled = compile_prompt_body(body, scene=scene, job=job,
-                                           rows=slots.get(jid) or [],
-                                           lines_map=lines_map, profiles=profiles)
-            errors = dialogue_errors(scene, job, lines_map, compiled, slots.get(jid) or [])
-            if errors:
-                raise ValueError(f"{jid} ({path.name}): " + "; ".join(errors))
-            if compiled != body:
-                content = text[:marker.end()].rstrip("\n") + "\n" + compiled.strip("\n") + "\n"
-                outputs[path.relative_to(root).as_posix()] = content.encode("utf-8")
-                changed.append(jid)
+    for scene, job in all_jobs:
+        total += 1
+        jid = job.get("job_id")
+        rel = job_prompt_rel(job, total)
+        path = (root / rel).resolve()
+        if not path.is_relative_to(root) or path.is_symlink():
+            raise ValueError(f"{jid}: 非工程提示词文件 {path}")
+        if not path.is_file():
+            if job.get("prompt_path") or job.get("prompt_file"):
+                raise ValueError(f"{jid}: 声明的提示词文件不存在 {rel}")
+            continue
+        if not jid:
+            continue
+        if issues and str(job.get("h3_mode") or "") == "Ref2VA":
+            raise ValueError("参考绑定未完成：" + "; ".join(map(str, issues)))
+        text = path.read_text(encoding="utf-8-sig")
+        marker = re.search(r"(?m)^## H3 BODY[ \t]*$", text)
+        if not marker or len(re.findall(r"(?m)^## H3 BODY[ \t]*$", text)) != 1:
+            continue
+        body = text[marker.end():].strip("\n")
+        rows = slots.get(jid) or []
+        compiled = compile_prompt_body(body, scene=scene, job=job,
+                                       rows=rows, lines_map=lines_map, profiles=profiles)
+        errors = dialogue_errors(scene, job, lines_map, compiled, rows)
+        if errors:
+            raise ValueError(f"{jid} ({Path(rel).name}): " + "; ".join(errors))
+        content = _replace_h3_body(text, compiled)
+        data = content.encode("utf-8")
+        name = Path(rel).name
+        out_rel = f"{COMPILED_PROMPTS_DIR}/{name}"
+        if out_rel in outputs:
+            out_rel = f"{COMPILED_PROMPTS_DIR}/{total:02d}-{name}"
+        outputs[out_rel] = data
+        derived = root / out_rel
+        if not derived.is_file() or derived.read_bytes() != data:
+            changed.append(jid)
     return outputs, {"jobs": total, "changed": changed}
 
 
 def prompt_errors(root, plan, bodies):
     slots, errors = preview(root, plan)
-    lines = {line["line_id"]: line for line in plan.get("dialogue_lines", [])}
-    jobs = [(s, j) for s in plan["scenes"] for j in s["jobs"]]
+    lines = {line["line_id"]: line for line in plan.get("dialogue_lines") or []
+             if isinstance(line, dict) and line.get("line_id")}
+    jobs = [(s, j) for s in plan.get("scenes") or [] for j in s.get("jobs") or []]
     for (scene, job), body in zip(jobs, bodies):
         jid = job["job_id"]
         issues = dialogue_errors(scene, job, lines, body, slots.get(jid) or [])

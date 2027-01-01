@@ -1,6 +1,8 @@
 # H3 运行与配置手册
 
-按操作定位章节。入口和阅读版本以根 `SKILL.md` 为准。
+> **定位：CLI 维护与排障手册。** 创作 AI 日常只使用 `python scripts/h3av.py task advance P --json`（并按需使用 `inspect --project P`、`knowledge context`、`knowledge search`），由 `task advance` 自动完成能力发现与刷新、决策核对、派生合同同步、哈希绑定与工程编译。创作 AI **无需**手工依次执行底层 `capability discover`、`capability resolve`、`decisions-check`、`sync`，也无需手工刷新哈希或同步派生合同。本文中的底层子命令只供维护、单独诊断或排障使用；入口和阅读版本以根 `SKILL.md` 为准。
+
+按操作定位章节。
 
 ## 用户环境门（跨 Agent，普通 Skill 独立可用）
 
@@ -12,9 +14,9 @@ python scripts/h3av.py status || python scripts/h3av.py init
 
 `init` 是一次性、幂等的：只在用户目录（`~/.h3-autovideo` 或 `H3AV_HOME`）登记安装状态、生效 Skill 来源、个人知识权限；**init 本身不扫描磁盘、不导入项目、不下载模型、不改官方仓库**。已初始化时 `status` 返回 0，不再重复向导；没有 Hook 的宿主在下次 Skill 被调用时检查版本，不会后台访问 GitHub。安装与下载的确认门见根 `SKILL.md` 和 `AGENT_ROUTE_GUIDE.md` 触发条件。
 
-**环境检查完成 ≠ 创作任务已明确。** 环境门通过后必须紧跟 `skills/intent-router/references/routing-and-interaction.md` §意图引导——主动帮用户明确要做什么，而不是只汇报"环境就绪，请给任务"。仅当用户已在首次消息里给出足够意图信号时，才直接进入路由判定；信号不足就引导，不抛固定问卷（只问本次真正缺的关键项）。完整流程固定为：
+**环境检查完成 ≠ 创作任务已明确。** 环境门通过后紧跟 `skills/intent-router/references/routing-and-interaction.md` §意图引导——主动帮用户明确要做什么，而不是只汇报"环境就绪，请给任务"。当用户已在首次消息里给出足够意图信号时，直接进入路由判定与创作；信号不足就引导，不抛固定问卷（只问本次真正缺的关键项）。参考环节（非机械固定阶段，已明确的信息直接继承、不重复询问）：
 
-`环境门检查 → 根 Skill 加载 → 用户意图引导 → 需求分析 → 必要信息补齐 → 工作流路由 → 素材确认 → 执行`
+`环境门检查 → 根 Skill 加载 → 用户意图引导 → 需求分析 → 必要信息补齐（仅高价值歧义） → 工作流路由 → 素材确认 → 执行`
 
 环境报告（INITIALIZED / 版本 / 路径 / Skill 状态）是**附带的检查结果**，不是交互终点，也不单独占用一轮回复。
 
@@ -26,10 +28,15 @@ python scripts/h3av.py status || python scripts/h3av.py init
 
 0.21.0 起移除桌面工程台（tkinter）。本包只保留两个人类入口：
 
-1. **一键启动**：双击工程根/工程内的 `一键启动.bat`，调 `templates/start_gen.ps1` 的交互菜单（建工程、跑工程、看状态、Tela 权重确认等）；
-2. **CLI**：`python scripts/h3av.py ...` 或 `python launcher/entry.py ...`。CLI 是唯一执行入口，一键启动只把菜单选择转成 CLI 命令。
+1. **一键启动**：`一键启动.bat` 是 `templates/start_gen.ps1` 的薄包装器（原样转发 `%*`），而 `start_gen.ps1` 是共享 Runner / 公共 CLI 的稳定包装器，不是第二套生产逻辑。四种模式明确分离：
+   - **仅启动服务** `--serve-only`（别名 `--service-only` / `--no-generate`）：启动已锁定引擎服务（ComfyUI 或 server 通道的 `tela serve`）并驻留，写 `server.pid` 后退出，**不提交任何生成任务**（Tela `transport=cli` 无常驻服务，打印说明并退出 0）；
+   - **提交 / 继续生成**：默认或 `--submit` / `--resume`（断点续跑：已完成有效段自动跳过，未完成/失败段继续，自动注入 `--retry-failed`）；加 `--regenerate` 强制重跑所选段（传真实 Runner 旗标 `--force-rerun`，可配合 `--segments`）；
+   - **停止受管进程** `--stop`：按 `run.pid` / `server.pid` 终止进程树并清理 pid 文件，不启动服务、不提交生成；
+   - **仅预览配置** `--preview`：只读预览工程方案，不起服务、不生成。
+   端口回退与本次窗口参数只对当次启动与 Runner 生效，不改写 `execution-policy.json` / `project.json`。
+2. **CLI**：`python scripts/h3av.py ...` 或 `python launcher/entry.py ...`。CLI 是执行入口，一键启动不复制 Runner 生产逻辑。
 
-工程不放进 Skillpack 本体：新建时选保存位置（默认 `$H3AV_PROJECTS_HOME` 或 `~/H3Projects`）+ 工程名称 + 类型（舞蹈/短剧）+ 引擎（确认 ComfyUI / Tela）。所有入口都只调 `project create`：`project add` 只登记、`project restore` 原样还原，三者都不重新路由已有 `engine`。创建时写入 `engine_lock`，此后 **项目级锁定，不得中途切换**；要换引擎只能新建项目、重做能力分析与导演设计。同一入口也支持无人值守调用（AI 直接用，不弹窗）：
+工程不放进 Skillpack 本体：新建时用保存位置（默认 `$H3AV_PROJECTS_HOME` 或 `~/H3Projects`）+ 工程名称 + 类型（舞蹈/短剧）确定工程；引擎由 AI 依据官方能力事实与创作需求选定（用户显式指定/锁定优先；仅当能力取舍涉及硬件、成本或大体积下载授权时才与用户确认），不把「ComfyUI 还是 Tela」作为常规问题抛给用户。所有入口都只调 `project create`：`project add` 只登记、`project restore` 原样还原，三者都不重新路由已有 `engine`。创建时写入 `engine_lock`，此后 **项目级锁定，不得中途切换**；要换引擎只能新建项目、重做能力分析与导演设计。同一入口也支持无人值守调用（AI 直接用，不弹窗）：
 
 ```bash
 python launcher/entry.py project create D:/H3Projects/demo --template dance --scope generate --engine comfyui
@@ -38,7 +45,7 @@ python launcher/entry.py project run D:/H3Projects/demo            # 构建 + �
 python launcher/entry.py project run D:/H3Projects/demo --dry-run --build-only
 ```
 
-仅创作时 `--scope design_only/prompts` 不探测引擎；`--engine auto` 可暂不选择。执行工程使用 `--scope build/generate`，按用户明确选择或授权的能力路由锁定引擎。未选引擎的新创作工程经用户确认，可用 `project engine confirm P --engine comfyui` 或 `--engine tela` 首次锁定；已有明确选择只允许确认原引擎，refresh 不得重新选择。执行使用 engine-lock/v2；旧锁不能自动迁移或在 Runner 临时放行。实际能力和锁以当前 CLI 输出为准，静态配置或锁确认不等于生成授权。旧工程升级详见 USAGE.md。
+仅创作时 `--scope design_only/prompts` 不探测引擎；`--engine auto` 可暂不选择。执行工程使用 `--scope build/generate`，按用户明确选择或 AI 依据能力事实完成的能力路由锁定引擎。确需显式指定首次锁定时，可用 `project engine confirm P --engine comfyui` 或 `--engine tela`；已有明确选择只允许确认原引擎，refresh 不得重新选择。执行使用 engine-lock/v2；旧锁不能自动迁移或在 Runner 临时放行。实际能力和锁以当前 CLI 输出为准，静态配置或锁确认不等于生成授权。旧工程升级详见 USAGE.md。
 
 `tools/build_launcher_exe.py` 可用 PyInstaller 打成 **纯 CLI** exe 启动壳（不内嵌 CLI/Runner，仍从仓库读）。冻结后 **EXE 不是 Python 解释器**：它解析仓库根与真实 Python（`H3AV_PYTHON` > 当前控制 Python / PATH（工程 .venv 只用于生成层）），再委派 `python scripts/h3av.py …`；因此运行机需要 Python 3.9+。`__runtime` 打印它找到的根与解释器；打包后必须真实跑 `__runtime`、`--version`、`project list --json` 三项自检，再谈“能双击”。不能把 `sys.executable` 当 python 去启动 `h3av.py` / 共享 `templates/build.py` / `runner/run_all.py`。
 
@@ -121,7 +128,7 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 | 开工前的结构参数、用户输入预检、工作流条件门 | `USER_INPUT_GUIDE.md`（§0.3 故事、§0.5 工作流、§0.6 引擎文案） | 各节 |
 | 私人库首次使用、相关创作知识或可复用经验 | `PRIVATE_LAYER.md` | 自动补建空库；读取按授权；有价值时主动建议保存，明确同意才写入；永不进本仓库 |
 | 只做设计不出片（编舞 / 镜头 / 反推 / 提示词） | 根 `SKILL.md` → 命中路线核心及适用原文 | 各路线小节 |
-| 真正出片（要跑生成任务） | 根 `SKILL.md` 与 `task advance`（`task next` 只读查询）；按需查 `FIXED_PIPELINE.md` P4–P7 | 实际阶段合同及执行授权 |
+| 真正出片（要跑生成任务） | 根 `SKILL.md` 与 `task advance`（`task next` 只读查询）；创作职责链见 [FIXED_PIPELINE.md](FIXED_PIPELINE.md#执行顺序) | 实际阶段合同及执行授权 |
 | 人类入口与运行参数（一键启动菜单、`run_all.py` 旗标、段间休息、官方超分） | 本文件「人类入口：一键启动 + CLI」节 + `USAGE.md` | CLI 是唯一执行入口 |
 | 交付物合同、目录结构、文件命名 | `core/quality/route-units.json` + `core/quality/deliverables.md` + `PROJECT_SCAFFOLD.md` | 机器产物合同 / 阅读说明 / 工程结构 |
 | 知识引用与溯源（读取策略、三层证据、trace 字段、降级） | `references/agent-knowledge-use-protocol.md` + 根 `SKILL.md` 的阶段阅读 | 协议 / 铁律 |
@@ -129,7 +136,7 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 | 遇错（命令没跑起来 ≠ 脚本报错） | `TROUBLESHOOTING.md` | 现象 / 根因 / 对策 |
 | 段间连续性（先判断继承什么，再选技术） | `references/generation-continuity-policy.md` | 非硬切场景即使换机位也要判断身体状态；普通参考 / `runtime_refs` 显式截帧 / 多关键帧 / AddGuide / 窗口化不能互相冒充 |
 | 模型路线与 AI 选模（Job 级） | `references/model-selection-policy.md` + `references/model-profiles/catalog.json` | Engine Lock ≠ Model Lock；按 Job 选 Profile、Adapter、采样；脚本只验证可行性 |
-| 导演要功能能力 / 换实现不改导演文件 | `core/abstraction/README.md` + `references/capability-abstraction/director-interface.md` | DICI：导演只写 `capability-requests.json`；`h3av capability resolve` 选已登记实现；硬要求未满足即 `hard_blocked`，不静默降级 |
+| 导演要功能能力 / 换实现不改导演文件 | `core/abstraction/README.md` + `references/capability-abstraction/director-interface.md` | DICI：导演只写 `capability-requests.json`；日常由 `task advance` 自动驱动已登记实现解析（`h3av capability resolve` 仅作单独诊断）；硬要求未满足即 `hard_blocked`，不静默降级 |
 | 参考增强 / 段级参考继承 / 一镜到底 | `skills/reference-mapper/references/authority-and-asset-states.md` §1.2 + `skills/python-script-generator/references/build-config.md` | `reference_assist` 开关 + `reference-map.json` 的 `per_segment`（默认继承上一段，唯一继承权威；`runtime_refs` 显式截帧）+ `shot_execution.mode`（工程默认 + Job 级覆盖）+ `assets[].crop`（导演指定区域，脚本不猜） |
 | 引擎到底能不能做到某种连续性 / 参数落在哪里 | `references/engine-capability-contract.md` | 五个连续性能力标识 + 四层参数账本；能力事实只从真实工作流算 |
 | 参数有哪些 / 装了哪些模型 / 怎么改工程配置 | `references/parameter-catalog.md` | 动态参数描述 + 模型清单 + `h3av.py` 的 project / config / models / params 命令 |
@@ -202,7 +209,7 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 
 ## 用户确认门（强制）
 
-素材与路径确认、创作成果确认、执行配置授权、当前 API 告知与停止收尾以 [USER_INPUT_GUIDE.md §8](USER_INPUT_GUIDE.md#8-生成前确认门单一权威) 为单一权威，本节不重复规则。运维入口见「人类入口：一键启动 + CLI」与 `FIXED_PIPELINE.md` P7。
+素材与路径确认、创作成果确认、执行配置授权、当前 API 告知与停止收尾以 [USER_INPUT_GUIDE.md §8](USER_INPUT_GUIDE.md#8-生成前确认门单一权威) 为单一权威，本节不重复规则。运维入口见「人类入口：一键启动 + CLI」（含 `--stop`）与 [FIXED_PIPELINE.md](FIXED_PIPELINE.md#执行顺序)。
 
 ### 执行环境单一权威
 

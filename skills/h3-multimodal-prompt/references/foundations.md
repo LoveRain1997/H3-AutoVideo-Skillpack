@@ -32,7 +32,7 @@ For dance: write each segment as one complete H3 prompt from the integrated chor
 
 两条路线的写作方式不同：
 
-- **Dance 路线——导演整合写作。** 每段 prompt 由 AI 从整合编舞（`dance-composition.json`）、`storyboard.json`、音乐时间轴与参考图出发写成一段完整连贯的 H3 prompt：本段在全片中的作用与情绪、动作的实际执行过程与姿态传递、重拍与歌词事件、人物/服装/场景与参考图权责、镜头构图与物理机位、运镜触发、剪辑与段间衔接，以及当前 H3 模式要求的字段与多模态标签。动作库机制、音乐、人物、环境与摄影在正文里融合成流畅的舞蹈表达；为动作清晰、H3 可执行性和段间衔接做合理的表达与局部适配是允许的。不是把 chain description 原样拼进 prompt，也不要求正文出现动作库编号。整支舞的构思与母稿一致；不为单段跑通而重置人物、机位或光线。
+- **Dance 路线——导演整合写作。** 每段 prompt 由 AI 从导演母稿（`task/director-manuscript.md`，整支舞的整合编舞与镜头设计）、`storyboard.json`（最小执行时间轴）、音乐时间轴与参考图出发写成一段完整连贯的 H3 prompt：本段在全片中的作用与情绪、动作的实际执行过程与姿态传递、重拍与歌词事件、人物/服装/场景与参考图权责、镜头构图与物理机位、运镜触发、剪辑与段间衔接，以及当前 H3 模式要求的字段与多模态标签。动作库机制、音乐、人物、环境与摄影在正文里融合成流畅的舞蹈表达；为动作清晰、H3 可执行性和段间衔接做合理的表达与局部适配是允许的。不是把 chain description 原样拼进 prompt，也不要求正文出现动作库编号。整支舞的构思与母稿一致；不为单段跑通而重置人物、机位或光线。
 - **Drama 路线——读计划编译。** `mode=drama` 的提示词依据 `task/drama/drama-plan.json` 编译（§9），不在编译时新增动作、换机位、改光向、添道具；计划不需要 approved 才能读取。
 
 ## Design model — six layers, one document

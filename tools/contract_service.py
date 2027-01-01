@@ -458,6 +458,10 @@ def _drama_skeleton(schema, root, facts):
             doc[name] = rel
     scene = doc["scenes"][0]
     scene["scene_id"] = "SC01"
+    if not scene.get("shots"):
+        scene["shots"] = [{}]
+    if not scene.get("jobs"):
+        scene["jobs"] = [{}]
     scene["shots"][0].update(shot_id="SC01-SH01", scene_start=0)
     scene["jobs"][0].update(job_id="JOB-01", scene_time_range=[0, None], shot_refs=["SC01-SH01"])
     for name in ("cameraDesign", "cameraEvent", "actorEvent", "dialogueEvent", "soundEvent"):
@@ -751,8 +755,8 @@ def validate_prompt_draft(route: str, target: Path, *, mode: str | None = None,
            "duration": duration, "issues": issues, "notes": notes, "full_gate": False,
            "note": "草稿纯正文格式审计（复用官方字段族/六段/[Shot]时间码规则），不查工程资产绑定、不签发正式提示词 PASS、不写任何文件。"}
     if inferred:
-        out["formal_mode_note"] = ("本次 mode 由草稿字段推断，只用于结构审计；正式 Job 仍须在导演计划/构建配置中显式声明 h3_mode，"
-                                   "不能用草稿推断结果代替。")
+        out["formal_mode_note"] = ("本次 mode 由草稿字段推断，只用于结构审计；正式 Job 可由导演显式声明 h3_mode，"
+                                   "未声明时按真实绑定输入与所选 Provider 模式确定，不以草稿推断结果硬改设计。")
     return out
 
 

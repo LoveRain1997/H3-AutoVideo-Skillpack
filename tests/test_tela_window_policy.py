@@ -42,8 +42,17 @@ class TelaWindowPolicyTests(unittest.TestCase):
         self.assertEqual(tw.plan(seconds=9, fps=24, render_strategy="single_pass")["expected_windows"], 1)
         self.assertGreaterEqual(tw.plan(seconds=12, fps=24, render_strategy="windowed_long_video")["expected_windows"], 2)
         self.assertGreaterEqual(tw.plan(seconds=18, fps=24, render_strategy="windowed_long_video")["expected_windows"], 2)
+        # Explicit director single_pass is bounded by the 651-frame engine sampling limit,
+        # not by the 15s ordinary production target.
+        p18 = tw.plan(seconds=18, fps=24, render_strategy="single_pass")
+        self.assertEqual(p18["render_strategy"], "single_pass")
+        self.assertGreater(tw.frames_from_seconds(18, 24), tw.ordinary_single_pass_frames(24))
+        self.assertLessEqual(p18["total_frames"], tw.SINGLE_PASS_MAX_FRAMES)
+        self.assertEqual(tw.production_limit_for("single_pass", 24, explicit=True),
+                         tw.SINGLE_PASS_MAX_FRAMES / 24)
         with self.assertRaises(ValueError):
-            tw.plan(seconds=18, fps=24, render_strategy="single_pass")
+            tw.plan(seconds=(tw.SINGLE_PASS_MAX_FRAMES + 34) / 24.0, fps=24,
+                    render_strategy="single_pass")
         with self.assertRaises(ValueError):
             tw.plan(seconds=18, fps=24)
 

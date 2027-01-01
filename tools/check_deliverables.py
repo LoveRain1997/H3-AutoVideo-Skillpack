@@ -551,8 +551,11 @@ def schema_check(path: Path, schema_rel: str | None) -> tuple[str, list[dict]]:
         schema = dict(_schema_doc(schema_bytes))
         schema.pop("$id", None)
         data = path.read_bytes()
+        instance = json.loads(data)
+        if schema_rel == "dance-quality-system/schemas/storyboard.schema.json" \
+                and isinstance(instance, dict) and instance.get("schema") == "storyboard/v1":
+            return schema_check(path, "dance-quality-system/schemas/storyboard.v1.schema.json")
         cached = b'"$ref"' not in schema_bytes and b'"$dynamicRef"' not in schema_bytes and len(data) < 1024 * 1024
-        instance = json.loads(data) if not cached or schema_rel == "schemas/drama-plan-v2.schema.json" else None
         if cached:
             failures = _pure_schema_errors(schema_bytes, data)
         else:
@@ -835,6 +838,13 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
             pat = Path(base).name
             files = sorted(parent.glob(pat)) if parent.is_dir() else []
             exists = bool(files)
+            if aid == "prompts" and route == "dance":
+                custom_prompts = _dance_custom_prompt_files(root)
+                if custom_prompts:
+                    missing_custom = [rel for rel in custom_prompts if not (root / rel).is_file()]
+                    exists = not missing_custom
+                    if missing_custom:
+                        spec = f"显式声明的提示词文件缺失: {', '.join(missing_custom[:4])}"
         else:
             p = root / spec
             exists = p.is_file() or p.is_dir()
@@ -862,6 +872,15 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
                 continue
             res.add(aid, "VALID", f"schema ok: {schema}" if st == "VALID" else "json ok (no schema)")
         else:
+            if entry.get("body_required") and (root / spec).is_file():
+                try:
+                    non_empty = bool((root / spec).read_text(encoding="utf-8-sig", errors="replace").strip())
+                except OSError:
+                    non_empty = False
+                if not non_empty:
+                    res.add(aid, "BLOCKED", f"{spec} 为空：创作母稿必须非空（内容与形式完全由导演决定）",
+                            "E_ARTIFACT_EMPTY", error=True)
+                    continue
             res.add(aid, "PRESENT", spec)
 
     # Action previsualization is a shared contract across routes: validate the real
@@ -883,14 +902,50 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
         files = sorted(pdir.glob(pat)) if pdir.is_dir() else []
         src = prompts_entry.get("count_source", "")
         expected = None
+        custom_files = None
         if src == "drama_plan.jobs" and plan_doc is not None:
             expected = sum(len(sc.get("jobs", [])) for sc in plan_doc.get("scenes", []))
-        elif src in ("transfer_plan.segments", "story_master.asset_plan"):
+            bound = []
+            has_custom = False
+            idx = 0
+            for sc_row in plan_doc.get("scenes") or []:
+                for job in (sc_row.get("jobs") or []):
+                    if not isinstance(job, dict):
+                        continue
+                    idx += 1
+                    default_rel = f"prompts/job{idx:02d}.md"
+                    rel = job.get("prompt_path") or job.get("prompt_file") or default_rel
+                    if job.get("prompt_path") or job.get("prompt_file"):
+                        has_custom = True
+                    bound.append(str(rel))
+            if has_custom:
+                custom_files = bound
+        elif route == "dance" and (root / "task/storyboard.json").is_file():
+            try:
+                import dance_jobs
+                sb_doc = load_json(root / "task/storyboard.json")
+                d_jobs = dance_jobs.jobs_for_storyboard(sb_doc)
+                has_custom = any(
+                    j.get("prompt_file") not in (f"prompts/seg{int(j.get('segment_index') or 1):02d}.md",
+                                                 f"prompts/seg{int(j.get('segment_index') or 1):02d}-j{int(j.get('job_index') or 1):02d}.md")
+                    for j in d_jobs)
+                if has_custom:
+                    custom_files = [str(j["prompt_file"]) for j in d_jobs]
+            except Exception:
+                pass
+        if custom_files is None and src in ("transfer_plan.segments", "story_master.asset_plan"):
             pc = prompt_contract.load_route_contract(route, contract=contract)
             expected = prompt_contract._expected_count(root, pc, None)
-        elif src and not src.startswith("drama_plan"):
+        elif custom_files is None and src and not src.startswith("drama_plan"):
             expected = count_source_len(root, src)
-        if expected is not None:
+        if custom_files is not None:
+            ok_custom = bool(custom_files) and all((root / rel).is_file() for rel in custom_files)
+            res.fact("prompts", len([rel for rel in custom_files if (root / rel).is_file()]))
+            if ok_custom:
+                res.add("prompts", "VALID", f"{len(custom_files)} declared prompt file(s) present")
+            else:
+                res.add("prompts", "BLOCKED", "声明的 prompt_file/prompt_path 文件缺失", "E_COUNT_MISMATCH", error=True)
+        elif expected is not None:
             res.fact("prompts", len(files))
             if len(files) != expected:
                 res.add("prompts", "BLOCKED",
@@ -926,8 +981,12 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
             e.get("artifact_id") == "drama_plan" and e.get("code") == "E_SCHEMA_INVALID"
             for e in res.errors):
         import audio_decision
-        blockers = audio_decision.design_contract_issues(root, plan_doc)
-        if blockers:
+        has_declared_audio = bool(plan_doc.get("dialogue_lines") or plan_doc.get("audio_production_plan")
+                                  or plan_doc.get("audio_strategy"))
+        blockers = audio_decision.design_contract_issues(root, plan_doc) if has_declared_audio else []
+        if not has_declared_audio:
+            res.add("audio_design", "NOT_APPLICABLE", "未声明台词账本/音轨制作方案；发声与声音设计由导演母稿与原生提示词决定")
+        elif blockers:
             for blocker in blockers:
                 res.add("audio_design", "BLOCKED", blocker,
                         str(blocker).split(":", 1)[0], error=True)
@@ -1137,16 +1196,47 @@ def _check_galgame_renpy_static(root: Path, res: Result, scope: str) -> None:
         res.add("galgame_renpy_static", "WARN", warn, "GALGAME_RENPY_STATIC_WARNING")
 
 
-def _check_prompt_audit(root: Path, res: Result, *, route: str, context_result=None) -> None:
-    """Validate independent prompt-review coverage from structured evidence.
+def _independent_prompt_review_opted_in(root: Path) -> bool:
+    """Independent prompt review is opt-in only (user explicitly requested)."""
+    for rel in ("project.manifest.json", "task/build-config.json"):
+        p = Path(root) / rel
+        if not p.is_file():
+            continue
+        try:
+            doc = load_json(p)
+        except (OSError, ValueError):
+            continue
+        if isinstance(doc, dict) and doc.get("independent_prompt_review") is True:
+            return True
+    return False
 
-    No Markdown audit report is a gate artifact.  The main director's self-check
-    happens in the session; independent review results live in the immutable
-    records under task/reviews/prompt-review-calls/ and are evaluated against
-    the current review targets and dependency fingerprints.  Missing or
-    non-PASS coverage is reported honestly; it is never turned into PASS.
+
+def _reference_issues(plan: dict) -> list[str]:
+    """Only surface reference-direction issues when reference material is declared."""
+    if not isinstance(plan, dict):
+        return []
+    declared = bool(plan.get("fusion")
+                    or plan.get("mode") in ("reference_assisted", "fusion")
+                    or plan.get("by_job") or plan.get("clips"))
+    return list(plan.get("issues") or []) if declared else []
+
+
+def _check_prompt_audit(root: Path, res: Result, *, route: str, context_result=None) -> None:
+    """Validate independent prompt-review coverage when explicitly opted in.
+
+    Independent review is opt-in (project.manifest.json independent_prompt_review=true);
+    by default the director's own creation loop is responsible and this gate is N/A.
+    All underlying evidence/signature verification helpers remain importable for
+    user-requested on-demand independent review.
     """
     if route not in rc.INDEPENDENT_VIDEO_ROUTES:
+        res.add("prompt_audit", "NOT_APPLICABLE",
+                "route policy does not require an independent prompt-review gate")
+        return
+    if not _independent_prompt_review_opted_in(root):
+        res.add("prompt_audit", "NOT_APPLICABLE",
+                "未启用独立审核（由导演创作闭环自检负责，独立评审仅在用户要求时执行）")
+        return
         res.add("prompt_audit", "NOT_APPLICABLE",
                 "route policy does not require an independent prompt-review gate")
         return
@@ -1227,15 +1317,26 @@ def check_compiled_inputs(root: Path, route: str, res: Result) -> None:
             raise ValueError("project.json 的 Job 编号缺失或重复")
         expected = None
         files = [f"prompts/{prefix}{i:02d}.md" for i in range(1, len(scenes) + 1)]
+        drama_pairs = {}
+        drama_compile_body = None
         if route == "motion_transfer" and (root / "master/transfer-plan.json").is_file():
             plan = load_json(root / "master/transfer-plan.json")
             bindings = list(rc.transfer_prompt_bindings(plan))
             expected = [job["id"] for job, _ in bindings]
             files = [name for _, name in bindings]
         elif route == "drama" and (root / "task/drama/drama-plan.json").is_file():
+            import drama_binding
             plan = load_json(root / "task/drama/drama-plan.json")
             expected = [job.get("job_id") or job.get("id")
-                        for scene in plan["scenes"] for job in scene.get("jobs", [])]
+                        for scene in plan.get("scenes") or [] for job in scene.get("jobs", [])]
+            files = []
+            for index, (scene_row, job) in enumerate(
+                    ((s, j) for s in (plan.get("scenes") or []) for j in (s.get("jobs") or [])), 1):
+                rel = drama_binding.job_prompt_rel(job, index)
+                files.append(rel)
+                jid = job.get("job_id") or job.get("id")
+                drama_pairs[str(jid)] = (scene_row, job)
+            drama_compile_body = drama_binding.compile_prompt_body
         elif route == "dance" and (root / "task/storyboard.json").is_file():
             import dance_jobs
             jobs = dance_jobs.jobs_for_storyboard(load_json(root / "task/storyboard.json"))
@@ -1243,11 +1344,21 @@ def check_compiled_inputs(root: Path, route: str, res: Result) -> None:
             files = [j["prompt_file"] for j in jobs]
         if expected is not None and expected != ids:
             raise ValueError(f"实际 Job 顺序与 {route} 母稿不一致，重新构建")
-        paths = rc.target_paths(root, route)
-        if len(set(files)) != len(scenes) or set(files) != set(paths):
+        root_resolved = root.resolve()
+        resolved_files = {}
+        for rel in files:
+            rp = (root / rel).resolve()
+            if not rp.is_relative_to(root_resolved) or not rp.is_file():
+                raise ValueError(f"提示词文件不存在或越界：{rel}")
+            resolved_files[rel] = rp
+        if len(set(files)) != len(scenes):
             raise ValueError("实际 Job 与母稿绑定的提示词文件集合不一致，重新构建")
         for rel, sc in zip(files, scenes):
-            body = parse_prompt(paths[rel].read_text(encoding="utf-8-sig")).body
+            body = parse_prompt(resolved_files[rel].read_text(encoding="utf-8-sig")).body
+            if drama_compile_body is not None:
+                pair = drama_pairs.get(str(sc.get("id")))
+                if pair is not None:
+                    body = drama_compile_body(body, scene=pair[0], job=pair[1], rows=None)
             if not body or not prompt_matches_compiled(body, sc, fps=fps):
                 res.add("prompt_audit", "STALE", f"{rel} 与已编译 {sc.get('id')} 正文不同，重新构建",
                         "E_COMPILED_PROMPT_DRIFT", error=True)
@@ -1257,9 +1368,10 @@ def check_compiled_inputs(root: Path, route: str, res: Result) -> None:
         import dance_singing
         import dance_reference_analysis as dra
         plan = dra.direction(root)
-        for reason in plan["issues"]:
+        ref_issues = _reference_issues(plan)
+        for reason in ref_issues:
             res.add("art_direction", "BLOCKED", reason, "E_REFERENCE_DIRECTION", error=True)
-        if not plan["issues"] and isinstance(project_doc, dict):
+        if not ref_issues and isinstance(project_doc, dict):
             for reason in dra.input_errors(root, project_doc, plan):
                 res.add("art_direction", "BLOCKED", reason, "E_REFERENCE_VIDEO_INPUT", error=True)
         try:
@@ -1286,11 +1398,52 @@ def review_execution_errors(root: Path, route: str) -> list[dict]:
     return [{"code": "E_PROMPT_AUDIT_ROUTE", "reason": "unknown review route " + str(route)}]
 
 
+def _dance_custom_prompt_files(root: Path) -> list[str]:
+    """非默认命名的显式 dance 提示词路径；全部默认命名时返回空列表。"""
+    sb_path = root / "task/storyboard.json"
+    if not sb_path.is_file():
+        return []
+    try:
+        import dance_jobs
+        jobs = dance_jobs.jobs_for_storyboard(load_json(sb_path))
+    except Exception:
+        return []
+    custom = []
+    for job in jobs:
+        rel = str(job.get("prompt_file") or "").strip()
+        sidx = int(job.get("segment_index") or 1)
+        jidx = int(job.get("job_index") or 1)
+        defaults = {f"prompts/seg{sidx:02d}.md", f"prompts/seg{sidx:02d}-j{jidx:02d}.md"}
+        if rel and rel not in defaults:
+            custom.append(rel)
+    return custom
+
+
 def _check_prompt_naming(root: Path, res: Result) -> None:
-    strays = sorted((root / "prompts").glob("seg*.md")) if (root / "prompts").is_dir() else []
+    declared: set[str] = set()
+    try:
+        plan_path = root / "task/drama/drama-plan.json"
+        if plan_path.is_file():
+            plan = load_json(plan_path)
+            for scene in plan.get("scenes") or []:
+                for job in (scene.get("jobs") or []) if isinstance(scene, dict) else []:
+                    pf = (job.get("prompt_path") or job.get("prompt_file")) if isinstance(job, dict) else None
+                    if pf:
+                        rel = Path(str(pf)).as_posix().lstrip("./")
+                        declared.add(rel)
+                        declared.add(f"prompts/{Path(rel).name}")
+    except (OSError, ValueError, TypeError):
+        pass
+    strays = []
+    for p in (sorted((root / "prompts").glob("seg*.md")) if (root / "prompts").is_dir() else []):
+        rel = p.relative_to(root).as_posix()
+        if rel in declared or f"prompts/{p.name}" in declared:
+            continue
+        strays.append(p)
     if strays:
         res.add("prompts", "BLOCKED",
-                f"drama delivery must use jobNN.md; found {len(strays)} seg*.md",
+                f"drama default prompt naming is jobNN.md (explicit prompt_file/prompt_path allowed); "
+                f"found undeclared seg*.md: {[p.name for p in strays][:6]}",
                 "E_PROMPT_NAMING", error=True)
 
 
@@ -1418,7 +1571,7 @@ def evaluate(root, *, route=None, stage="auto", task_type=None, scope=None, no_w
             for artifact, code, reason in dance_singing.design_inputs(root, context, ctx.get("task_type")):
                 res.add(artifact, "BLOCKED", reason, code, error=True)
         plan = dra.direction(root, context=context)
-        for reason in plan["issues"]:
+        for reason in _reference_issues(plan):
             res.add("art_direction", "BLOCKED", reason, "E_REFERENCE_DIRECTION", error=True)
     if route == "motion_transfer":
         import source_timeline as st

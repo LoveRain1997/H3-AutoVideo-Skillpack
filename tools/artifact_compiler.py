@@ -52,11 +52,26 @@ def _schema_state(root: Path, rel: str, schema_rel: str | None) -> tuple[str, li
     return cd.schema_check(Path(root) / rel, schema_rel)
 
 
+def _storyboard_schema(root: Path) -> str:
+    """Legacy storyboard/v1 files keep their own schema; storyboard/v2 is the minimal contract."""
+    try:
+        doc = json.loads((root / "task/storyboard.json").read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        doc = None
+    if isinstance(doc, dict) and doc.get("schema") == "storyboard/v1":
+        return "dance-quality-system/schemas/storyboard.v1.schema.json"
+    return "dance-quality-system/schemas/storyboard.schema.json"
+
+
 def _validate_dance(root: Path) -> tuple[str, list[dict], list[Path]]:
     issues: list[dict] = []
-    inputs = [root / "task/storyboard.json", root / "task/dance-composition.json"]
-    for path, schema in ((inputs[0], "dance-quality-system/schemas/storyboard.schema.json"),
-                         (inputs[1], "dance-quality-system/schemas/dance-composition.schema.json")):
+    sb_file = root / "task/storyboard.json"
+    comp_file = root / "task/dance-composition.json"
+    inputs = [sb_file, comp_file]
+    schema_pairs = [(sb_file, _storyboard_schema(root))]
+    if comp_file.is_file():
+        schema_pairs.append((comp_file, "dance-quality-system/schemas/dance-composition.schema.json"))
+    for path, schema in schema_pairs:
         if not path.is_file():
             issues.append({"code": "E_ARTIFACT_MISSING", "path": path.relative_to(root).as_posix(),
                            "reason": "missing authoritative source",
@@ -76,17 +91,30 @@ def _validate_dance(root: Path) -> tuple[str, list[dict], list[Path]]:
                                "location": {"json_path": err["path"]},
                                "reason": err["message"],
                                "repair_class": "requires_author", "validator": "schema_check"})
+    # storyboard/v1 requires the legacy composition companion; storyboard/v2 stands alone.
+    legacy_v1 = False
+    try:
+        sb = json.loads(sb_file.read_bytes().decode("utf-8-sig")) if sb_file.is_file() else {}
+        legacy_v1 = isinstance(sb, dict) and sb.get("schema") == "storyboard/v1"
+    except (OSError, ValueError):
+        sb = {}
+    if legacy_v1 and not comp_file.is_file() and not issues:
+        issues.append({"code": "E_ARTIFACT_MISSING", "path": "task/dance-composition.json",
+                       "reason": "storyboard/v1 requires task/dance-composition.json",
+                       "repair_class": "requires_author", "validator": "artifact_compiler"})
     if issues:
         return "BLOCKED", issues, inputs
-    try:
-        sb = json.loads((inputs[0]).read_bytes().decode("utf-8"))
-        comp = json.loads((inputs[1]).read_bytes().decode("utf-8"))
-    except (OSError, ValueError) as exc:
-        return "BLOCKED", [{"code": "E_ARTIFACT_UNREADABLE", "path": "task/storyboard.json",
-                            "reason": str(exc), "repair_class": "requires_author",
-                            "validator": "artifact_compiler"}], inputs
+    comp = None
+    if comp_file.is_file():
+        try:
+            comp = json.loads(comp_file.read_bytes().decode("utf-8-sig"))
+        except (OSError, ValueError) as exc:
+            return "BLOCKED", [{"code": "E_ARTIFACT_UNREADABLE", "path": "task/dance-composition.json",
+                                "reason": str(exc), "repair_class": "requires_author",
+                                "validator": "artifact_compiler"}], inputs
     import timeunits
-    for kind, doc in (("storyboard", sb), ("dance-composition", comp)):
+    docs = [("storyboard", sb)] + ([("dance-composition", comp)] if isinstance(comp, dict) else [])
+    for kind, doc in docs:
         seen: set[str] = set()
         for seg in doc.get("segments") or []:
             if not isinstance(seg, dict):
@@ -102,6 +130,10 @@ def _validate_dance(root: Path) -> tuple[str, list[dict], list[Path]]:
         if not isinstance(seg, dict):
             continue
         seconds = seg.get("seconds")
+        if not isinstance(seconds, (int, float)):
+            ends = [s.get("end") for s in seg.get("shots") or []
+                    if isinstance(s, dict) and isinstance(s.get("end"), (int, float))]
+            seconds = max(ends) if ends else None
         limit_ms = timeunits.seconds_to_ms(seconds) + 10 if isinstance(seconds, (int, float)) else None
         for shot in seg.get("shots") or []:
             if not isinstance(shot, dict):
@@ -191,7 +223,9 @@ def _validate_drama(root: Path) -> tuple[str, list[dict], list[Path]]:
         return "BLOCKED", issues, [path]
     plan = json.loads(path.read_text(encoding="utf-8-sig"))
     import audio_decision
-    blockers = audio_decision.design_contract_issues(root, plan)
+    has_declared_audio = bool(plan.get("dialogue_lines") or plan.get("audio_production_plan")
+                              or plan.get("audio_strategy"))
+    blockers = audio_decision.design_contract_issues(root, plan) if has_declared_audio else []
     if blockers:
         problems = [{"code": str(b).split(":", 1)[0],
                      "path": "task/drama/drama-plan.json",
@@ -312,7 +346,7 @@ def _compute_drama(root: Path, *, plan_path=None, project_file=None,
             issues.append({"code": "E_JOB_CONTEXT_FAILED", "path": rel,
                            "reason": f"{jid}: {exc}", "repair_class": "requires_author",
                            "validator": "build_drama_job_context"})
-    if include_prompts and not issues and batch["plan"].get("schema_version") == "drama-director-plan/v2":
+    if include_prompts and not issues:
         import drama_binding
         try:
             changes, summary = drama_binding.prompt_changes(root, batch["plan"], batch["pictures"])
@@ -404,7 +438,17 @@ def compile_target(root: Path, route: str, target: str | None = None, *, write: 
     def snapshot():
         paths = inputs
         if include_prompts and route == "drama":
-            paths = [*inputs, *(root / "prompts").glob("job*.md")]
+            extra = list((root / "prompts").glob("job*.md"))
+            try:
+                plan_doc = json.loads((root / "task/drama/drama-plan.json").read_text(encoding="utf-8-sig"))
+                for scene in plan_doc.get("scenes") or []:
+                    for job in (scene.get("jobs") or []) if isinstance(scene, dict) else []:
+                        rel = (job.get("prompt_path") or job.get("prompt_file")) if isinstance(job, dict) else None
+                        if rel and not Path(str(rel)).is_absolute():
+                            extra.append(root / str(rel))
+            except (OSError, ValueError, AttributeError):
+                pass
+            paths = [*inputs, *extra]
         return _snapshot(paths)
 
     before = snapshot()
@@ -445,7 +489,7 @@ def compile_target(root: Path, route: str, target: str | None = None, *, write: 
     return {**base, "status": "COMPILED" if changed else "UNCHANGED",
             "outputs": outputs, "issues": [], "written": True,
             "generated_from": fact, "input_hashes": after,
-            "note": ("已按设计编译 Job 上下文与提示词工程字段。" if include_prompts and route == "drama"
+            "note": ("已按设计编译 Job 上下文与派生提示词执行副本（源 prompts/ 文件不被修改）。" if include_prompts and route == "drama"
                      else "只编译派生工程字段；创作母稿未被修改。重复执行同输入结果一致。")}
 
 # Author inputs are addressed only by contract id. Never accept paths or executable edits.

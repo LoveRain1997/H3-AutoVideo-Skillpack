@@ -471,8 +471,8 @@ def _job_music(sections, job):
 def direction(root, *, context=None, jobs=None):
     """Join authored choices to source observations. No file writes or inferred intent."""
     root = Path(root)
-    issues, local, clips = [], {}, {}
-    out = {"issues": issues, "by_job": local, "clips": clips}
+    issues, local, clips, advisory = [], {}, {}, []
+    out = {"issues": issues, "advisory": advisory, "by_job": local, "clips": clips}
     try:
         ctx = context if context is not None else _read(root, "creative_context.json")
         intent = _read(root, "art-direction.json").get("director_intent") or {}
@@ -485,11 +485,11 @@ def direction(root, *, context=None, jobs=None):
         if not fusion and not path.is_file() and not (mode == "reference_assisted" and choices):
             return out
         if not fusion and mode not in ("reference_assisted", "original"):
-            issues.append("已有参考分析，先明确 creative_mode 与按来源取舍")
+            advisory.append("已有参考分析；取舍以导演母稿与真实引用绑定为准，可在 art-direction 或母稿注明模式")
         if mode == "original" and not fusion and not choices:
             return out
-        if fusion and mode != "fusion":
-            issues.append("用户要求按目标音乐融合创作，先在 art-direction.director_intent 选择 creative_mode=fusion")
+        if fusion and mode not in ("fusion", None):
+            advisory.append("声明了融合来源需求；当前 art-direction creative_mode 非 fusion（以实际绑定与母稿为准）")
         if jobs is None:
             import dance_jobs
             jobs = dance_jobs.jobs_for_root(root)
@@ -508,7 +508,7 @@ def direction(root, *, context=None, jobs=None):
             out["music"]["sections"] = [s["id"] for s in sections]
             if (music.get("analysis_status") not in ("complete", "partial") or not sections
                     or music.get("audio_source_id") not in {r["source_id"] for r in sources if r.get("kind") == "audio"}):
-                issues.append("先确认目标音频 source_id 并填写 music-analysis.full_analysis.section_readings，不从参考视频猜配乐")
+                advisory.append("目标音频 section 映射未填写完整；未显式绑定音频来源时不从参考视频猜配乐")
         refs = _rows(load_reference_container(path)["references"])
         inputs = {r["reference_id"]: r for r in choices}
         evidence = {r["reference_id"]: r for r in refs}
@@ -521,15 +521,15 @@ def direction(root, *, context=None, jobs=None):
         for rid in out["references"]:
             choice, ref = inputs.get(rid), evidence.get(rid)
             if not choice:
-                issues.append(f"{rid}: 在 director_intent.reference_inputs 说明采用、改编或舍弃的依据")
+                advisory.append(f"{rid}: 参考分析已存在，未在 reference_inputs 重复登记取舍说明")
                 continue
-            if fusion and rid not in videos:
-                issues.append(f"{rid}: reference_id 必须关联 creative_context.sources 中的视频")
-            if mode == "original" and choice.get("adaptation_status") != "rejected":
-                issues.append(f"{rid}: 已采纳视频参考，应明确 reference_assisted 或 fusion")
+            if fusion and videos and rid not in videos and rid in {r.get("reference_id") for r in refs if r.get("source_id") not in videos}:
+                advisory.append(f"{rid}: reference_id 关联来源未列入 creative_context.sources 视频")
+            if mode == "original" and choice.get("adaptation_status") not in ("rejected", None):
+                advisory.append(f"{rid}: art-direction mode 为 original 但 reference_inputs 标记了非舍弃项")
             if choice.get("adaptation_status") == "rejected":
-                if not _text(choice.get("rejected_reason")) or choice.get("clips") or choice.get("applicable_targets"):
-                    issues.append(f"{rid}: 舍弃须有 rejected_reason 且不能绑定目标或视频切片")
+                if choice.get("clips") or choice.get("applicable_targets"):
+                    issues.append(f"{rid}: 标记为舍弃的参考不能同时绑定目标镜头或视频切片")
                 continue
             if not ref:
                 issues.append(f"{rid}: 缺 task/reference-analysis.json 的视频证据，先抽取再审看")
@@ -542,16 +542,16 @@ def direction(root, *, context=None, jobs=None):
             events = _observations(ref, issues)
             if events and ref.get("analysis_status") == "director_reviewed":
                 brief[rid] = events[0]["observation"][:120]
-            if not _text(choice.get("adopted_reason")) or not choice.get("authority_scope"):
-                issues.append(f"{rid}: 缺 authority_scope 或 adopted_reason，说明借什么、如何转化及舍弃什么")
+            if not choice.get("authority_scope"):
+                advisory.append(f"{rid}: 未声明 authority_scope 限定引用维度（默认仅作视觉参考，需明确权责时补充）")
             targets = set(choice.get("applicable_targets") or [])
             matched = [j for j in jobs if targets.intersection([j["id"], *j["shot_ids"]])]
             known = {k for j in matched for k in [j["id"], *j["shot_ids"]]}
-            if not targets or targets - known:
-                issues.append(f"{rid}: applicable_targets 要落到实际 Job 或 Shot，未匹配 {sorted(targets - known)}")
+            if targets - known:
+                issues.append(f"{rid}: applicable_targets 含不存在的 Job 或 Shot ID：{sorted(targets - known)}")
             for event in events:
-                if not set(event.get("applicable_targets") or []) <= targets:
-                    issues.append(f"{rid}: 事件的 applicable_targets 超出已采纳范围")
+                if targets and not set(event.get("applicable_targets") or []) <= targets:
+                    issues.append(f"{rid}: 事件的 applicable_targets 超出声明的目标范围")
             for j in matched:
                 selected = [k for k in (j["id"], *j["shot_ids"]) if k in targets]
                 observations = [e for e in events if not e.get("applicable_targets")
@@ -559,8 +559,8 @@ def direction(root, *, context=None, jobs=None):
                 if not observations:
                     issues.append(f"{rid}: {j['id']} 缺对应源事件")
                 phrases = _job_music(sections, j)
-                if fusion and not phrases:
-                    issues.append(f"{rid}: music-analysis 的 manifest_ranges 未覆盖 {j['id']}")
+                if fusion and not phrases and (choice.get("clips") or choice.get("fusion_direct")):
+                    issues.append(f"{rid}: 声明直传参考切片的 music-analysis 区间未覆盖 {j['id']}")
                 local.setdefault(j["id"], []).append({
                     "reference_id": rid, "observations": observations, "scope": choice.get("authority_scope"),
                     "application": choice.get("adopted_reason"), "exclude": choice.get("rejected_reason"),

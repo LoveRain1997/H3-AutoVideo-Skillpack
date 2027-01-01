@@ -13,8 +13,8 @@
 
 **Camera work is not a list of movement verbs (PUSH / TRACK / ARC). It is the design of what the audience actually sees.** The director first decides what the viewer should see and feel at this moment and why now; framing, physical viewpoint, perspective, focal character, focus, foreground and camera movement are how that intent is realised. The choreography is designed in the same pass (`dance-choreography` §第二阶段): the movement can change so that the camera can read it, and the camera plan can change because of how the movement actually travels.
 
-- 前置：导演构思（`task/art-direction.json`）已在场；机位视角一律以动作库 **I 章 25 类视角的物理定义**为准，E 章是纪律与映射，不是视角本体。
-- 产物是 `storyboard.json` 的 **Shot Timeline**：镜头是导演单位，与 `dance-composition.json` 共用同一条时间轴；每个动作点的北京时间 = 机位响应的同一时间；每次运动必须有触发动作与落幅。
+- 前置：导演构思（`task/director-manuscript.md`）已在场；机位视角一律以动作库 **I 章 25 类视角的物理定义**为准，E 章是纪律与映射，不是视角本体。
+- 产物写入 `task/director-manuscript.md` 的镜头设计与提示词；`task/storyboard.json`（`storyboard/v2`）只保留 **Shot Timeline** 最小执行字段（镜头是导演单位，与导演设计的动作共用同一条时间轴）；每个动作点的北京时间 = 机位响应的同一时间；每次运动必须有触发动作与落幅。
 - **Segment 是生成窗口，Shot 是导演镜头，两者没有一一对应关系。** 一个生成段可以是一个连续长镜头，也可以是「全身 → 手部特写 → 回到人物」，还可以是局部动作遮挡后切到面部揭示；一个镜头也可以跨过生成边界（后一段首镜头用 `continued_from` 指回前一段末镜头，两边机位设计是同一套）。是否切镜、何时切镜由导演决定；镜头数量、运动次数、景别种类都不是质量指标。
 - 场景要素（天体、天气、地面、光向）默认随参考图风格与歌词/歌词分析；用户要求放开创作时按用户意图执行，只须在 `source` 里注明依据类型。文件名、项目标题、上一轮摘要不算依据，但也不构成创作限制。
 - 写完 `storyboard.json` 才允许编译提示词；缺这份产物，阶段门禁（`python scripts/h3av.py check`）按产物合同直接报 `E_ARTIFACT_MISSING`。
@@ -25,7 +25,7 @@ Each **shot** is designed once, in three judgments, then compiled verbatim into 
 |---|---|---|
 | Viewing purpose | What new information or feeling must this shot deliver, and why must it exist now? | `visual_goal` + `necessity` (one sentence; "makes it more cinematic" is not a reason) |
 | Visual realisation | What framing, physical viewpoint, perspective, focal character, focus, foreground and movement let the viewer see it? | `size` / `subject` / `composition` / `camera` block / `focus` / `foreground` |
-| Time and editing | When does it begin, when does it reach its visual accent, how does it leave, and how does it relate to the next shot? | `start` / `end` / `cut_reason_in` / `cut_reason_out` / `handoff_point` |
+| Time and editing | When does it begin, when does it reach its visual accent, how does it leave, and how does it relate to the next shot? | `start` / `end` / `transition_kind`（执行字段）；入出态与剪辑设计写在导演母稿与提示词 |
 
 Not every shot needs every change. One continuous take, a locked camera and an unmoving focus are all mature directing choices when they are the reason for the shot.
 
@@ -66,7 +66,7 @@ Every shot is designed through these dimensions; each answers a directing questi
 - **景别由“此刻必须读到的身体部位”决定**：当脚步、落地、蹲起、跳跃、旋转或地面位移是当前主信息时，通常先设计能看到头顶到脚底和地面接触线的全身/全景镜头；只有腰胯以上表演成为主信息，或导演有意只拍局部时，才用中近景。构图锚点用正向内容写清（地面接触线、脚底到画面下沿的余量、手在胸前结束），不靠否定句保底。
 - **切镜是否需要可见变化由导演决定**：若希望观众读成新镜头，可让后一镜在景别、摄影角度、主体关系、前景或新空间信息上发生明确变化；若要有意同景别重复、匹配切、情绪压迫或保持同一观看关系，也可以成立，或设计为一个连续镜头。切镜后是否保留动作方向、支撑脚、屏幕左右归属，按导演意图写清；不默认用重设姿势提示切镜。
 
-**Three transition systems are not the same thing.** A choreographic transition is how one movement develops into the next phrase (`dance-composition.json`). A shot / editorial transition is how the camera changes what is observed — framing, focus, visual information (this file). A physical segment boundary between independently generated videos is either a real seamless one-take mechanism (wired same-Job windowing / Tela extend_from / ComfyUI AddGuide) or a standard film transition (hard cut with size/angle contrast, local detail close-up opening, eyeline match, match cut on action, foreground occlusion, whip pan, downbeat cut, sound bridge); the next Job establishes its own first frame and is not asked to keep exact body state, support foot, momentum or direction from text or a soft reference. A cut that re-reveals the performer from her right hand, up the arm, to her shoulder and profile is an editorial design; it is not the same claim as "her hand is at the sternum in both segments".
+**Three transition systems are not the same thing.** A choreographic transition is how one movement develops into the next phrase (design written in `task/director-manuscript.md`; optional `dance-composition.json` only for motion-library ID mapping). A shot / editorial transition is how the camera changes what is observed — framing, focus, visual information (this file). A physical segment boundary between independently generated videos is either a real seamless one-take mechanism (wired same-Job windowing / Tela extend_from / ComfyUI AddGuide) or a standard film transition (hard cut with size/angle contrast, local detail close-up opening, eyeline match, match cut on action, foreground occlusion, whip pan, downbeat cut, sound bridge); the next Job establishes its own first frame and is not asked to keep exact body state, support foot, momentum or direction from text or a soft reference. A cut that re-reveals the performer from her right hand, up the arm, to her shoulder and profile is an editorial design; it is not the same claim as "her hand is at the sternum in both segments".
 
 **E-chapter timing is causal, not simultaneous.** Real 1:1 synchronisation means the body and the camera share one time axis with an explicit cause: the camera may prepare early, respond in sync, follow late, or deliberately lock. For an accent at 6.0 s: reframe from 5.0 s, finish the pre-position by 5.7 s, let the movement peak at 6.0 s, then recover together. That is still one synchronised timeline — not a push-in added after the movement ends.
 

@@ -69,10 +69,10 @@ def sentences(text: str) -> int:
 
 
 def audit_shot_syntax(body: str, job: dict, dur: float, aud: "Audit", loc: str) -> None:
-    """[Shot 1] untimed; later shots At MM:SS.mmm, strictly increasing, inside the Job.
+    """When [Shot N] tags are used: [Shot 1] untimed, later shots At MM:SS.mmm strictly increasing inside the Job.
 
-    Legacy multi-shot input remains readable. The count must match
-    shot_refs when the plan declares them. [Shot N] 只在镜头正文段计数：
+    Plain prose without [Shot N] tags is valid native prompt input; the number of
+    tags is not forced to equal shot_refs. [Shot N] 只在镜头正文段计数：
     subject_definitions / retention_analysis 按官方指南引用 [Shot N]（storyboard
     映射、appears-in 清单）不是镜头声明。
     """
@@ -85,15 +85,12 @@ def audit_shot_syntax(body: str, job: dict, dur: float, aud: "Audit", loc: str) 
     scan = shot_field_text(body)
     hits = list(SHOT.finditer(scan))
     nums = [int(m.group(1)) for m in hits]
-    refs = job.get("shot_refs") or ([job["shot_id"]] if job.get("shot_id") else [])
+    # 作者主动使用 [Shot N] 标签时才按官方标签语法检查；纯散文单镜头正文或
+    # 切点数与 Job shot_refs 不同均由导演在原生提示词与母稿决定，不机械强制。
     if not nums:
-        aud.error("E_SHOT_SYNTAX", loc, "正文没有 [Shot 1]")
         return
     if nums != list(range(1, len(nums) + 1)):
         aud.error("E_SHOT_SEQUENCE", loc, f"镜头编号不连续：{nums[:6]}")
-    if refs and len(nums) != len(refs):
-        aud.error("E_SHOT_COUNT", loc,
-                  f"{len(nums)} 个 [Shot] 与 {len(refs)} 个 shot_refs 不一致")
     times: list[float] = []
     for i, m in enumerate(hits):
         line = m.group(2)
@@ -131,20 +128,8 @@ def audit_ref2va_craft(body: str, expected: dict, aud: "Audit", loc: str) -> Non
         d_blocks = D_BLOCK.findall(body)
         if spoken and not d_blocks:
             aud.error("E_DIALOGUE_NOT_IN_D", loc,
-                      "有台词但正文没有 <d>[语言]...</d> 标签；按 guide §5.4/§6 把每句台词"
-                      "写成 <d>[Chinese] ...</d>，不要用裸引号")
-        elif spoken:
-            missing = [lid for lid, line in spoken.items()
-                       if not any(norm_speech(db) == norm_speech(line["text"])
-                                  for _, db in d_blocks)]
-            if missing:
-                aud.error("E_DIALOGUE_NOT_IN_D", loc,
-                          f"{', '.join(missing[:4])} 的台词不在任何 <d> 标签内；"
-                          "对白只能写在 <d>[语言]...</d> 里（guide §6）")
-        if spoken and not re.search(r"\(S\d+\)", body):
-            aud.error("E_SPEAKER_ID_MISSING", loc,
-                      "有台词但正文没有 (S1)/(S2) 说话人 ID；按 guide §5.4 给每个发声源"
-                      "分配稳定 (Sx) 并在台词句写成 <Subject N> (Sx) ... <d>...</d>")
+                      "有已登记台词但正文没有 <d>[语言]...</d> 标签；按 H3 官方对白标签语法"
+                      "写成 <d>[Chinese] ...</d>，不要用裸引号代替对白标记")
 
 
 def audit_sound(body: str, scene: dict, aud: "Audit", loc: str) -> None:
@@ -226,8 +211,7 @@ def audit_voice_registry(plan: dict, aud: "Audit") -> dict[str, dict]:
         vid = line.get("voice_profile_id")
         cid = line.get("character_id")
         if not vid:
-            aud.error("E_VOICE_BINDING_MISSING", f"dialogue_lines.{lid}",
-                      "实际发声行没有 voice_profile_id；不允许静默绑定")
+            # 未绑定专用音色档案的发声行默认由原生提示词/模型声音生成，不做静默阻断。
             continue
         prof = by_id.get(vid)
         if prof is None:
@@ -262,20 +246,11 @@ def audit_voice_prompt(body: str, expected: dict, by_id: dict[str, dict],
                        aud: "Audit", loc: str, *, native=False) -> None:
     """Prompt-side deterministic checks. Whether it sounds like the same person
     remains an audio/independent review question."""
-    checked = set()
     for lid, line in expected.items():
         prof = by_id.get(line.get("voice_profile_id"))
         if not prof:
             continue
-        desc = prof.get("voice_description")
-        if native and isinstance(desc, str) and desc.strip() and desc not in checked:
-            checked.add(desc)
-            # The same phrase may be integrated into a sentence before a delivery cue.
-            wording = " ".join(desc.split()).rstrip(".。").casefold()
-            if wording and not re.search(r"(?<!\w)" + re.escape(wording) + r"(?!\w)",
-                                         " ".join(body.split()).casefold()):
-                aud.error("E_VOICE_DESCRIPTION_MISMATCH", loc,
-                          f"{lid} 需逐字保留 {line.get('voice_profile_id')} 的 voice_description：{desc}")
+        # voice_description 是否逐字复现属于写作措辞选择；音色一致性由成片试听审核判断。
         if prof.get("reference_audio_id") and "<Audio" not in body:
             aud.note("N_VOICE_AUDIO_REFERENCE_ABSENT", loc,
                      f"{lid} 声明了 reference_audio_id，但正文没有 <Audio N>；"
@@ -433,22 +408,12 @@ def main(argv: list[str] | None = None) -> int:
             continue
 
 
-        # Ref2VA 六段结构（§2）与参考关系（§4）：模式决定字段族，不能混用
+        # h3_mode 是可选执行声明；字段族小节标题属于官方推荐写法，不强制每份提示词使用。
+        # 真实参考标签范围与槽位绑定由 picture_errors / check_compiled 校验。
         mode = str(job.get("h3_mode") or "").strip()
-        if not mode:
-            aud.error("E_MODE_MISSING", loc,
-                      "job 未声明 h3_mode；字段族无从判定，拒绝降级放行")
-        elif mode not in ("T2VA", "I2VA", "FL2VA", "L2VA", "Ref2VA"):
+        if mode and mode not in ("T2VA", "I2VA", "FL2VA", "L2VA", "Ref2VA"):
             aud.error("E_MODE_UNKNOWN", loc, f"未知 h3_mode {mode!r}")
-        elif mode != "Ref2VA":
-            if "subject_definitions" in body or "retention_analysis" in body:
-                aud.error("E_MODE_FIELD_MIX", loc,
-                          f"{mode} 不得使用 Ref2VA 六段字段（subject_definitions / retention_analysis）")
-            if "integrated_multimodal_description" not in body:
-                aud.error("E_MODE_FIELD_MIX", loc,
-                          f"{mode} 提示词缺少 integrated_multimodal_description 字段族")
-        else:
-            audit_ref_sections(body, aud, loc)
+        if mode == "Ref2VA":
             block = ""
             if "retention_analysis:" in body:
                 block = body.split("retention_analysis:", 1)[-1].split("detailed_description:", 1)[0]
@@ -503,10 +468,7 @@ def main(argv: list[str] | None = None) -> int:
             if not any(norm_speech(q) == norm_speech(l["text"]) for l in expected.values()):
                 aud.note("N_LINE_INVENTED", loc, f"quoted speech not in plan: {q!r}")
 
-        # 5 sound fields and deterministic budgets
-        for sec in ("overall_soundscape:", "non_diegetic_music:"):
-            if sec not in body:
-                aud.error("E_SOUND_FIELD_MISSING", loc, f"missing {sec} block")
+        # 5 sound fields（声音可直接写在自然段中；若作者主动写了对应小节标题则查空标题）
         audit_sound(body, sc, aud, loc)
 
         # 6 voice tags: count distinct sounding characters, not line count

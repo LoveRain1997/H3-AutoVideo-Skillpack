@@ -1025,9 +1025,26 @@ def load_scene_sources(cfg: dict, root: Path) -> list[dict]:
             for jb in scene.get("jobs") or []:
                 # drama-director-plan/v1 and v2 use job_id/duration_seconds; legacy
                 # v1-v3 plans used id/seconds - both shapes are read here.
+                sec_val = jb.get("duration_seconds") if jb.get("duration_seconds") is not None else jb.get("seconds")
+                if sec_val is None:
+                    span = jb.get("scene_time_range")
+                    if isinstance(span, (list, tuple)) and len(span) == 2 \
+                            and all(isinstance(v, (int, float)) for v in span) and span[1] > span[0]:
+                        sec_val = float(span[1]) - float(span[0])
+                refs0 = [str(r) for r in (jb.get("shot_refs") or [])]
+                if sec_val is None and refs0:
+                    chosen = [shots[r] for r in refs0 if r in shots]
+                    durs = [(float(s["scene_end"]) - float(s["scene_start"])) for s in chosen
+                            if isinstance(s.get("scene_start"), (int, float))
+                            and isinstance(s.get("scene_end"), (int, float)) and s["scene_end"] > s["scene_start"]]
+                    if durs:
+                        sec_val = sum(durs)
                 item = {"id": jb.get("job_id") or jb.get("id"),
-                        "seconds": jb.get("duration_seconds", jb.get("seconds")),
+                        "seconds": sec_val,
                         "shots": len(jb.get("shot_refs") or []) or int(jb.get("shots", 1) or 1)}
+                pf = jb.get("prompt_path") or jb.get("prompt_file")
+                if pf:
+                    item["prompt_file"] = str(pf)
                 item["continuity_mode"] = jb.get("continuity_mode")
                 refs = jb.get("shot_refs") or []
                 if item["shots"] == 1 and len(refs) <= 1:
@@ -1083,12 +1100,26 @@ def assemble_scenes(cfg: dict, root: Path, *, source_items=None) -> list[dict]:
     if not items:
         raise BuildError("scenes 为空：没有可生成的段")
     mode = cfg.get("mode")
-    prompt_file = sc.get("prompt_file") or "prompts/seg{nn}.md"
+    prompt_file = sc.get("prompt_file") or ("prompts/job{nn}.md" if mode == "drama" else "prompts/seg{nn}.md")
     try:
         prompt_contract = load_repo_module(find_skillpack_root(cfg),
                                            "h3_rules/prompt_contract")
     except BuildError:
         prompt_contract = None
+    drama_prompt_pairs = {}
+    drama_compile_body = None
+    if mode == "drama":
+        try:
+            import drama_binding
+            drama_compile_body = drama_binding.compile_prompt_body
+            plan_doc = read_json(root / "task/drama/drama-plan.json", "drama-plan")
+            for sc_row in plan_doc.get("scenes") or []:
+                for jb_row in (sc_row.get("jobs") or []):
+                    if isinstance(jb_row, dict) and jb_row.get("job_id"):
+                        drama_prompt_pairs[str(jb_row["job_id"])] = (sc_row, jb_row)
+        except Exception:
+            drama_prompt_pairs = {}
+            drama_compile_body = None
     errs: list[str] = []
     scenes = []
     shot_numbers = {}
@@ -1136,10 +1167,14 @@ def assemble_scenes(cfg: dict, root: Path, *, source_items=None) -> list[dict]:
             # 两种来源都在装配末尾用共享模块做同一份图校验。
             scene["visual_dependencies"] = it["visual_dependencies"]
         try:
-            item_prompt = str(it.get("prompt_file") or prompt_file)
+            item_prompt = str(it.get("prompt_path") or it.get("prompt_file") or prompt_file)
             scene["prompt"] = read_prompt(
                 root / resolve(item_prompt, variables, label, errs), sid, prompt_contract)
-        except BuildError as e:
+            pair = drama_prompt_pairs.get(sid)
+            if mode == "drama" and pair is not None and drama_compile_body is not None:
+                # Pure in-memory timecode compilation; source prompts/*.md is never written.
+                scene["prompt"] = drama_compile_body(scene["prompt"], scene=pair[0], job=pair[1], rows=None)
+        except (BuildError, ValueError) as e:
             errs.append(str(e))
             scene["prompt"] = ""
 
@@ -1500,9 +1535,9 @@ def apply_window_plans(cfg: dict, project: dict, notes: list[str]) -> None:
         except ValueError as exc:
             errs.append(f"段 {sid}: 窗口规划失败——{exc}")
             continue
-        if strategy == "single_pass" and planned["total_frames"] > tw.ordinary_single_pass_frames(fps) and not extend_scene:
-            errs.append(f"段 {sid}: {sec:g}s / {planned['total_frames']} 帧超过 Tela 常规单窗上限 "
-                        f"{tw.ordinary_single_pass_frames(fps)} 帧（{tw.ordinary_single_pass_seconds(fps):g}s）；"
+        if strategy == "single_pass" and planned["total_frames"] > tw.SINGLE_PASS_MAX_FRAMES and not extend_scene:
+            errs.append(f"段 {sid}: {sec:g}s / {planned['total_frames']} 帧超过 Tela 引擎单次采样硬边界 "
+                        f"{tw.SINGLE_PASS_MAX_FRAMES} 帧（{tw.SINGLE_PASS_MAX_FRAMES / float(fps):g}s）；"
                         "请由导演显式选择 windowed_long_video 连续窗口生成或拆分镜头")
         sc["render_strategy"] = planned["render_strategy"]
         sc["window_plan"] = planned
@@ -2793,13 +2828,13 @@ def resolve_reference_plan(doc: dict | None, scenes: list, engine_name: str,
             values = scope if isinstance(scope, list) else [scope]
             return any(v in drama_scope.get(sid, ()) for v in values)
 
-        # 场景视角过滤：Shot.scene_views 声明的视角（默认 master）决定本 Job 拿哪张
-        # 场景环境参考；声明了其他视角（如 reverse）的 Job 不会再带入 master 图。
-        job_views = scene_views.get(sid) if isinstance(scene_views, dict) else None
-        allowed_views = set(job_views) if job_views else None
+        # 场景视角过滤：Shot/Job.scene_views 显式声明的视角决定本 Job 拿哪张场景参考；
+        # 未声明时不默认注入 master 环境图（非 drama 未走 scoped 时保持原行为）。
+        has_view_scope = isinstance(scene_views, dict) and sid in scene_views
+        allowed_views = set(scene_views.get(sid) or []) if has_view_scope else set()
         def view_ok(entry):
             role = entry.get("view_role")
-            if not allowed_views or not role:
+            if not role or not has_view_scope:
                 return True
             token = f"supplement:{entry.get('view_id') or ''}" if role == "supplement" else str(role)
             return token in allowed_views

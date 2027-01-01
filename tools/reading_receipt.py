@@ -394,16 +394,29 @@ def reading_plan(root, route, stage, scope=None, *, include_writing=True):
     kres = ka.resolve(route, root=root, contract=contract_doc)
     ents = policy.get("knowledge_entries", {})
     platforms = policy.get("platforms", {})
-    stages = {key: set(policy.get("stages", {}).get(key, [])) for key in STAGES}
+    director = route_director(route)
+    director_card = f"skills/{director}/SKILL.md"
+    core_by_stage = {
+        "intake": {director_card},
+        "design": {director_card, "core/quality/director-manuscript.md"},
+        "prompts": {director_card, "core/quality/director-manuscript.md",
+                    "core/quality/prompt-self-audit.md"},
+        "capability": {director_card},
+        "build": {director_card},
+        "preflight": {director_card},
+    }
+    stages = {key: set(policy.get("stages", {}).get(key, [])) | core_by_stage[key] for key in STAGES}
     on_demand = set(policy.get("on_demand", []))
-    assigned = set().union(*stages.values(), platforms.values(), on_demand)
-    stages["design"] = {item["path"] for item in files if item["path"] not in assigned}
-    stages["design"].update(("core/quality/whole-work-first.md", "skills/reference-mapper/SKILL.md",
-                             "LORA_DECISION.md",
-                             "references/generation-continuity-policy.md"))
-    stages["preflight"].update(platforms.values())
-    stages["build"].update(platforms.values())
-    stages["capability"].update(platforms.values())
+    lookup_only = policy.get("lookup_only", {})
+    for rel, only_stages in lookup_only.items():
+        for s in only_stages:
+            if s in stages:
+                stages[s].add(rel)
+    # Platform technical manuals are troubleshooting references (on_demand), never current reading.
+    for rel in platforms.values():
+        on_demand.add(rel)
+        for s in ("capability", "build", "preflight"):
+            stages[s].add(rel)
     detail_parents = {}
     focus = {}
     for parent in policy.get("detail_sources", {}):
@@ -452,13 +465,20 @@ def reading_plan(root, route, stage, scope=None, *, include_writing=True):
             by_path[rel] = "阶段参考"
     for rel in policy.get("on_demand", []):
         by_path.setdefault(rel, "按需专业知识：按当前创作问题检索或阅读，不作为阶段必读")
-    director = route_director(route)
+    by_path.setdefault("core/quality/director-manuscript.md", "核心协议：整片与镜头创作母稿（唯一艺术权威）")
+    core_why = {
+        director_card: f"路线导演协议（{director}）：创作判断入口，技术细节按需查阅",
+        "core/quality/director-manuscript.md": "核心协议：整片与镜头创作母稿（唯一艺术权威）",
+        "core/quality/prompt-self-audit.md": "核心协议：提示词创作自检要点",
+    }
     plan = {"route": route, "director": director, "stage": stage, "delivery_scope": scope, "platform": platform,
             "declared_scope": scope_info["scope"], "scope_reasons": scope_info["reasons"],
             "current": [], "deferred": [], "on_demand": [], "excluded": []}
     for rel, why in by_path.items():
         applicable = [key for key in STAGES if rel in stages[key]]
-        record = {"path": rel, "why": why, "stages": applicable}
+        record = {"path": rel,
+                  "why": core_why[rel] if rel in core_by_stage[stage] else why,
+                  "stages": applicable}
         if rel in detail_parents:
             record["detail_for"] = detail_parents[rel]
             record["why"] = "专业原文：按实际任务读取适用条款"
@@ -468,13 +488,15 @@ def reading_plan(root, route, stage, scope=None, *, include_writing=True):
             bucket = "deferred"
         elif scope in ("design_only", "prompts") and set(applicable) <= {"capability", "build", "preflight"}:
             bucket = "deferred"
+        elif rel in core_by_stage[stage] and stage in applicable:
+            bucket = "current"
         elif rel in detail_parents:
             bucket = "on_demand" if stage in applicable else "deferred"
-        elif stage in applicable and stage in policy.get("lookup_only", {}).get(rel, []):
+        elif stage in applicable and stage in lookup_only.get(rel, []):
             bucket = "on_demand"
             record["bind_source"] = True
             if rel.endswith("/SKILL.md"):
-                record["why"] += f"。由 {director} 按需查阅，写回同一母稿"
+                record["why"] = f"按需专业方法：{rel}（由 {director} 在对应创作问题出现时查阅，写回同一母稿）"
             if rel == "IMAGE_GEN.md" and route == "drama" and scope == "generate":
                 focus[rel] = "存在显式正式视觉资产声明时进入本地通用资产生成并自动登记绑定，用户不查看也不阻断推进"
         elif rel in excluded_paths:
@@ -491,10 +513,10 @@ def reading_plan(root, route, stage, scope=None, *, include_writing=True):
             else:
                 record["knowledge_state"] = "required"
                 record["why"] = "当前路线 L1 导演知识：按导演问题检索，不默认全文注入"
-        elif rel in policy.get("on_demand", []):
-            bucket = "on_demand"
+        elif rel in on_demand:
+            bucket = "on_demand" if (not applicable or stage in applicable) else "deferred"
         else:
-            bucket = "current" if stage in applicable else "deferred"
+            bucket = "deferred" if (applicable and stage not in applicable) else "on_demand"
         plan[bucket].append(record)
     plan["focus_sources"] = [{"path": row["path"], "why": focus[row["path"]]}
                              for row in plan["on_demand"] if row["path"] in focus]

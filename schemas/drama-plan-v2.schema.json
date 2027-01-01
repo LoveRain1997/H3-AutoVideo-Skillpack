@@ -2,22 +2,12 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://github.com/LoveRain1997/H3-AutoVideo-Skillpack/schemas/drama-plan-v2.schema.json",
   "title": "Drama director plan (drama-director-plan/v2)",
-  "description": "AI-native drama director plan, v2. Adds one authoritative Scene clock (scene_timeline: actor/performance/dialogue/reaction/camera/composition/sound, Scene-local seconds) from which every Job-local timeline is derived by code, plus a director-level sound contract: voice_profiles (one voice per character), dialogue vocal modes and delivery (on-screen / off-screen / voiceover / device / singing / group), scene audio_direction (ambience, diegetic music, audience score, acoustic space, mix hierarchy) and audio handoff between Jobs. Each Job covers one Shot; long shots may span Jobs. Job duration follows the duration_seconds schema. Within that range the execution layer selects ordinary short single_pass, unified long-shot windowed/Extend/AddGuide or multi-Job stitching per locked engine (ComfyUI single window 15 s; Tela ordinary single_pass within 124 frames, windowed_long_video with one Job up to the 600 s policy ceiling, or Extend; no single-window long video). v1 remains migration-only.",
+  "description": "最小执行合同：记录 Scene、Job 与镜头 ID/时长/显式绑定等执行事实，艺术设计与创作取舍写进 task/director-manuscript.md 与原生提示词。Shot 是艺术单位，Job 是生产容器；默认独立切镜优先独立生成，显式多镜头 Job 仅在导演明确选择时支持，Python 不自动拆镜或合镜。生成策略与引擎硬上限分离：15s 为普通 single_pass 策略目标，Tela 单次采样硬上限为 651 帧（约 27.125s）；参考视频输入长度等技术边界单独维护。",
   "type": "object",
   "additionalProperties": false,
   "required": [
     "schema_version",
-    "plan_id",
-    "project_id",
-    "plan_version",
-    "status",
-    "contract_ref",
-    "canon_ref",
-    "reference_registry_ref",
-    "asset_registry_ref",
-    "scenes",
-    "dialogue_lines",
-    "voice_profiles"
+    "scenes"
   ],
   "properties": {
     "schema_version": {
@@ -502,7 +492,6 @@
       "additionalProperties": false,
       "required": [
         "scene_id",
-        "shots",
         "jobs"
       ],
       "properties": {
@@ -1106,7 +1095,7 @@
             "type": "string",
             "pattern": "^(master|reverse|supplement:[A-Za-z0-9_-]+)$"
           },
-          "description": "本镜使用的场景视角职责（对应同场景场景资产的 view_role）：master 主视角，reverse 反打/对向视角，supplement:<view_id> 补充视角。省略 = 默认 master。CLI 按本场全部镜头的 scene_views 推导需要哪些视角资产，并按 Job 实际声明注入对应场景参考。"
+          "description": "本镜使用的场景视角职责（对应同场景场景资产的 view_role）：master 主视角，reverse 反打/对向视角，supplement:<view_id> 补充视角。未声明（省略或空）= 本镜不使用场景环境参考，不派生任何场景环境需求；仅当至少一个 Shot 显式声明时才按声明视角推导需求，并按 Job 实际声明注入对应场景参考。"
         },
         "knowledge_refs": {
           "type": "array",
@@ -1402,9 +1391,6 @@
     "cameraDesign": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "mode"
-      ],
       "properties": {
         "mode": {
           "enum": [
@@ -1458,12 +1444,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "job_id",
-        "shot_refs",
-        "duration_seconds",
-        "h3_mode",
-        "scene_time_range",
-        "continuity_mode"
+        "job_id"
       ],
       "properties": {
         "job_id": {
@@ -1484,7 +1465,17 @@
           },
           "minItems": 2,
           "maxItems": 2,
-          "description": "Required. [start, end) on the Scene clock; adjacent Jobs must not overlap or leave an undeclared gap. Job-local event times are derived from scene_timeline by subtracting start."
+          "description": "[start, end) on the Scene clock; optional when derivable from shot_refs/duration_seconds."
+        },
+        "prompt_file": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional explicit prompt path relative to project root (default prompts/jobNN.md)."
+        },
+        "prompt_path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Alias for prompt_file."
         },
         "beat_refs": {
           "type": "array",
@@ -1495,15 +1486,16 @@
           "description": "本 Job 承载的 Beat 编号；显式给出时 Context 不再按时间猜 Beat。"
         },
         "duration_seconds": {
-          "type": "integer",
-          "minimum": 4,
+          "type": "number",
+          "exclusiveMinimum": 0,
           "maximum": 600,
-          "description": "Job 时长（整秒）。CF 当前打包工作流单 Job 上限 15 s；Tela single_pass 上限 651 帧（约 27.1 s），更长走 windowed_long_video。最终由 build 按锁定引擎校验。"
+          "description": "Job 时长（秒，可小数）。缺省时可由 scene_time_range 或引用镜头推导。最终由 build 按锁定引擎校验。"
         },
         "h3_mode": {
           "type": "string",
           "minLength": 1,
           "enum": [
+            "T2VA",
             "Ref2VA",
             "I2VA",
             "L2VA",
@@ -1515,14 +1507,6 @@
           "type": "object",
           "additionalProperties": false,
           "description": "Optional in v2. Prefer scene_timeline: the compiler slices it to this Job's window and shifts it to Job-local seconds. A hand-written timeline is accepted for migrated plans and cross-checked against scene_timeline (E_TIMELINE_SPLIT when they disagree).",
-          "required": [
-            "actor_events",
-            "performance_events",
-            "dialogue_events",
-            "reaction_events",
-            "camera_events",
-            "composition_events"
-          ],
           "properties": {
             "actor_events": {
               "type": "array",
@@ -1651,9 +1635,7 @@
           "additionalProperties": false,
           "required": [
             "method",
-            "source_fit",
-            "reason",
-            "target_state"
+            "source_fit"
           ],
           "properties": {
             "method": {
@@ -1694,8 +1676,7 @@
               "required": [
                 "original_file",
                 "prompt_file",
-                "image_file",
-                "image_recipe"
+                "image_file"
               ],
               "properties": {
                 "original_file": {
@@ -1752,10 +1733,7 @@
               "type": "object",
               "additionalProperties": false,
               "required": [
-                "previous_job",
-                "intent",
-                "preserve",
-                "change"
+                "previous_job"
               ],
               "properties": {
                 "previous_job": {

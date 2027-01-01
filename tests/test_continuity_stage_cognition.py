@@ -233,5 +233,44 @@ class ContinuityStageCognitionTests(unittest.TestCase):
             self.assertEqual(pk.returncode, 0, f"{kf_id}: {pk.stderr}")
 
 
+    def test_explicit_tela_single_pass_uses_651_hard_cap_not_15s_default_and_is_advisory_only(self):
+        import copy
+        for seconds in (18.0, 20.0, 26.0):
+            scenes = [{"id": "A", "seconds": seconds, "shot_id": "SH1", "shots": 1,
+                       "render_strategy": "single_pass"}]
+            snapshot = copy.deepcopy(scenes)
+            out = gs.compile_generation_intents(scenes, engine="tela", transport="cli", fps=24)
+            job = out["jobs"]["A"]
+            self.assertEqual(scenes, snapshot, "候选编译不得改写输入 project/plan 场景")
+            self.assertTrue(job["candidates"]["single_pass"]["available"], job["candidates"]["single_pass"])
+            self.assertEqual(job["selection"], "declared_available", job)
+            self.assertEqual(job["recommended"], "single_pass")
+            self.assertIsNone(job["blocking_reason"])
+
+        # continuity_contract 里的显式 generation_preference 同样属于显式声明。
+        out_pref = gs.compile_generation_intents(
+            [{"id": "A", "seconds": 20.0, "shot_id": "SH1", "shots": 1,
+              "continuity_contract": {"generation_preference": "single_pass"}}],
+            engine="tela", transport="cli", fps=24)
+        self.assertEqual(out_pref["jobs"]["A"]["selection"], "declared_available")
+        self.assertEqual(out_pref["jobs"]["A"]["recommended"], "single_pass")
+
+        # 未指定策略：ordinary 15s/362 帧普通生产默认目标仍用于默认推荐，不默认单窗 20s。
+        out_unspecified = gs.compile_generation_intents(
+            [{"id": "A", "seconds": 20.0, "shot_id": "SH1", "shots": 1}],
+            engine="tela", transport="cli", fps=24)
+        self.assertNotEqual(out_unspecified["jobs"]["A"]["recommended"], "single_pass")
+
+        # 超过引擎单次采样硬上限 SINGLE_PASS_MAX_FRAMES(651)：候选标记不可用（advisory），不强制拆窗动作。
+        out_over_hard = gs.compile_generation_intents(
+            [{"id": "A", "seconds": 28.0, "shot_id": "SH1", "shots": 1,
+              "render_strategy": "single_pass"}], engine="tela", transport="cli", fps=24)
+        over_job = out_over_hard["jobs"]["A"]
+        self.assertGreater(tw.frames_from_seconds(28.0, 24), tw.SINGLE_PASS_MAX_FRAMES)
+        self.assertFalse(over_job["candidates"]["single_pass"]["available"])
+        self.assertEqual(over_job["selection"], "declared_unsupported")
+        self.assertIn("651", over_job["blocking_reason"])
+
+
 if __name__ == "__main__":
     unittest.main()

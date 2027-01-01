@@ -145,6 +145,8 @@ def schema_issues(kind: str, data) -> list[dict]:
     if jsonschema is None:
         return [error("SCHEMA-UNAVAILABLE", kind, "jsonschema 未安装：G5 contract 不能跳过；请先安装 jsonschema")]
     schema_path = SCHEMA_FILES[kind]
+    if kind == "storyboard" and isinstance(data, dict) and data.get("schema") == "storyboard/v1":
+        schema_path = HERE / "schemas" / "storyboard.v1.schema.json"
     try:
         schema = json.loads(schema_path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as ex:
@@ -828,12 +830,87 @@ def check_composition(comp, reg: Registry, lines: list[str], issues: list[dict],
 
 # ---------------------------------------------------------------- storyboard
 
+def _check_storyboard_v2(sb: dict, issues: list[dict], ctx: Checked) -> None:
+    """storyboard/v2 minimal execution checks, independent of dance-composition.json.
+
+    Shot is the director's unit. Only structural ids, shot time bounds inside the
+    segment and real generation Job partition coverage are checked. motion_refs,
+    choreography correspondence and artistic prose fields are never required.
+    """
+    seen_seg: set[str] = set()
+    seen_shots: set[str] = set()
+    segments = as_list(sb.get("segments"))
+    if not segments:
+        issues.append(error("SB-EMPTY", "storyboard", "storyboard/v2 segments 不能为空"))
+        return
+    for raw in segments:
+        part = as_dict(raw)
+        sid = str(part.get("id") or "")
+        where_seg = f"storyboard/{sid or '?'}"
+        if sid in seen_seg:
+            issues.append(error("SB-SEGMENT-DUP", where_seg, f"分镜段 id {sid!r} 重复"))
+            continue
+        seen_seg.add(sid)
+        seconds = number(part.get("seconds"))
+        shots_raw = as_list(part.get("shots"))
+        if seconds is None or seconds <= 0:
+            ends = [number(as_dict(s).get("end")) for s in shots_raw]
+            ends = [e for e in ends if e is not None]
+            if ends:
+                seconds = max(ends)
+            else:
+                issues.append(error("SB-SECONDS", where_seg, "段 seconds 必须为正数（缺省时由镜头 end 推导）"))
+                continue
+        if not shots_raw:
+            issues.append(error("SB-EMPTY", where_seg, "shots 不能为空"))
+            continue
+        shots = sorted(shots_raw, key=lambda s: number(as_dict(s).get("start")) or 0.0)
+        kept: list[dict] = []
+        prev_end = 0.0
+        for raw_shot in shots:
+            shot = as_dict(raw_shot)
+            shid = shot.get("id")
+            where = f"{sid}/{shid}"
+            if not isinstance(shid, str) or not shid.strip():
+                issues.append(error("SB-SHOT-ID", where_seg, "shot.id 必须是非空字符串"))
+            elif shid in seen_shots:
+                issues.append(error("SB-SHOT-DUP", where, f"shot id {shid!r} 重复"))
+            else:
+                seen_shots.add(shid)
+            start, end = number(shot.get("start")), number(shot.get("end"))
+            if start is None or end is None or start < 0 or end <= start:
+                issues.append(error("SB-SHOT-RANGE", where, "start / end 必须是秒数且 0 <= start < end"))
+                continue
+            if start < prev_end - 0.001:
+                issues.append(error("SB-COVERAGE", where,
+                                    f"镜头起点 {start:.3f}s 与前一镜终点 {prev_end:.3f}s 重叠"))
+            prev_end = max(prev_end, end)
+            if end > seconds + 0.01:
+                issues.append(error("SB-SHOT-BEYOND", where, f"镜头 end {end:.3f}s 超出段长 {seconds:.3f}s"))
+            kept.append({"id": shid, "seg": sid, "start": start, "end": end, "shot": shot,
+                         "size": None, "view": None, "movement": None,
+                         "transition": shot.get("transition_kind") if isinstance(shot.get("transition_kind"), str) else None,
+                         "refs": []})
+        ctx.storyboarded.add(sid)
+        ctx.segments.setdefault(sid, {"id": sid, "seconds": seconds, "motions": [], "holds": []})
+        ctx.shots[sid] = kept
+    try:
+        dance_jobs.jobs_for_storyboard(sb)
+    except dance_jobs.DanceJobsError as ex:
+        issues.append(error("SB-JOB-PARTITION", "storyboard", f"生成 Job 分区/时间覆盖不成立：{ex}"))
+
+
 def check_storyboard(sb, reg: Registry, issues: list[dict], ctx: Checked) -> None:
     if not isinstance(sb, dict):
         issues.append(error("SB-SCHEMA", "$", "分镜必须是 JSON 对象"))
         return
-    if sb.get("schema") != "storyboard/v1":
-        issues.append(error("SB-SCHEMA", "$", "schema 必须是 storyboard/v1"))
+    schema = sb.get("schema")
+    if schema not in ("storyboard/v1", "storyboard/v2"):
+        issues.append(error("SB-SCHEMA", "$", "schema 必须是 storyboard/v2（最小执行合同）或 legacy storyboard/v1"))
+    legacy = schema == "storyboard/v1"
+    if not legacy:
+        _check_storyboard_v2(sb, issues, ctx)
+        return
     first_of_work = True
     previous: dict | None = None
     for raw in as_list(sb.get("segments")):
@@ -872,88 +949,95 @@ def check_storyboard(sb, reg: Registry, issues: list[dict], ctx: Checked) -> Non
             cursor = end
 
             # ---- ids: shot / camera / transition must all be catalog numbers
-            camera = as_dict(shot.get("camera"))
-            transition = shot.get("transition_in")
-            if transition is not None and reg.get(transition, "transition-catalog.md") is None:
-                known = reg.get(transition)
-                if known:
-                    # 编号归错目录只是参考词表问题，物理衔接与用意交评审。
-                    issues.append(note("SB-TRANSITION-KIND", where, f"{transition} 属于 {known['catalog']}；编号只是参考，衔接是否成立交评审"))
-                else:
-                    # 转场编号只是参考词表；转场是摄影语言，物理衔接与用意交评审。
-                    issues.append(note("SB-TRANSITION-UNKNOWN", where, f"转场编号 {transition!r} 不在 transition-catalog；编号只是参考，衔接是否成立交评审"))
-            if first_of_work:
-                if transition is not None and transition != "TR-FADE-IN-FRAME":
-                    # 首镜转场形式是艺术选择，编号只是参考。
-                    issues.append(note("SB-FIRST-TRANSITION", where, "首镜入点转场未用 TR-FADE-IN-FRAME；编号只是参考，开场处理交评审"))
-            elif transition is None:
-                # 转场是摄影语言：缺编号不阻断合同，衔接安排交评审。
-                issues.append(note("SB-TRANSITION-MISSING", where, "本镜未填入点转场编号；编号只是参考，转场安排是否成立交评审"))
-            first_of_work = False
-            if transition is not None and not filled(shot.get("transition_note")):
-                issues.append(note("SB-TRANSITION-NOTE", where, "有入点转场建议写 transition_note（与上一镜怎样衔接）；写作纪律，事实记录"))
-            shot_id = shot.get("shot_id")
-            if shot_id is None:
-                if "SHOT" not in ctx.gaps:
-                    issues.append(note("SB-SHOT-UNKNOWN", where, "shot_id 未填；编号只是参考，构图是否成立交评审"))
-            elif reg.get(shot_id, "shot-catalog.md") is None:
-                issues.append(note("SB-SHOT-UNKNOWN", where, f"构图编号 {shot_id!r} 不在 shot-catalog；编号只是参考，物理构图自洽与用意交评审"))
-            view = camera.get("viewpoint")
-            view_entry = reg.get(view, "camera-catalog.md")
-            view_match = VIEWPOINT.fullmatch(view) if isinstance(view, str) else None
-            # I.x 编号只是速记参考；自然语言物理描述（手写机位）完全合法，不出声。
-            # 只有"看起来像 I.x 但编号不在库"才作一条事实记录，交评审。
-            looks_like_code = isinstance(view, str) and view.startswith("I.")
-            if looks_like_code and (view_entry is None or not view_match
-                                    or not (1 <= int(view_match.group(1)) <= 21
-                                            or int(view_match.group(1)) in (24, 25))):
-                issues.append(note("SB-VIEWPOINT", where,
-                                   f"机位 {view!r} 看起来是 I 章编号但不在库；编号只是参考，物理描述自洽与用意交评审，手写机位合法"))
-            movement = camera.get("movement")
-            trig_t = camera.get("trigger_time")
-            trig_ref = camera.get("trigger_ref")
-            trajectory = [as_dict(t) for t in as_list(camera.get("trajectory"))]
-            if not trajectory and movement is not None:
-                if reg.get(movement, "camera-catalog.md") is None:
-                    issues.append(note("SB-CAMERA-UNKNOWN", where, f"运镜编号 {movement!r} 不在 camera-catalog；编号只是参考，路径物理自洽与是否服务本段动作交评审"))
-                # Moving cameras state WHEN and WHAT triggered them. Presence and window are
-                # trajectory facts reported as INFO; only a dangling motion reference is a
-                # deterministic contradiction. No physical numbers (m / mm / degrees) are parsed.
-                if trig_t is None or not isinstance(trig_t, (int, float)):
-                    issues.append(note("CAM-TRIGGER-TIME", where,
-                                       "移动镜头未写 trigger_time（段内绝对秒数）；事实记录，与动作共用时间线的写法交评审核对"))
-                elif not float(shot.get("start", 0)) <= float(trig_t) <= float(shot.get("end", 0)):
-                    issues.append(note("CAM-TRIGGER-RANGE", where,
-                                       f"trigger_time={trig_t} 不在本镜头 [{shot.get('start')}, {shot.get('end')}] 内；事实记录，交评审核对"))
-                if not filled(trig_ref, 1):
-                    issues.append(note("CAM-TRIGGER-REF", where,
-                                       "移动镜头未写 trigger_ref；事实记录，触发点指向哪个动作/静止交评审核对"))
-                elif trig_ref not in beat_ids:
-                    issues.append(error("CAM-TRIGGER-UNKNOWN", where,
-                                        f"trigger_ref {trig_ref!r} 不在本段动作/静止编号中"))
-            elif not trajectory:
-                # Fixed camera: a declared null movement plus a trigger is a
-                # self-contradiction, not a style issue. The prose path is left to
-                # the prompt review: words like "orbit" cannot be judged by a list.
-                if trig_t is not None or (isinstance(trig_ref, str) and trig_ref.strip()):
-                    issues.append(error("CAM-FIXED-TRIGGER", where,
-                                        "固定机位不应声明运镜触发：movement=null 与 trigger_time/trigger_ref 互斥；如需触发请写明 movement 编号"))
-            for lock in as_list(camera.get("locks")):
-                if reg.get(lock, "camera-catalog.md") is None:
-                    issues.append(error("CAMERA-LOCK-UNKNOWN", where, f"防简化锁编号 {lock!r} 不在 camera-catalog"))
-            if not filled(shot.get("size")):
-                issues.append(error("SB-SIZE", where, "size 缺少景别描述"))
+            view = None
+            view_entry = None
+            view_match = None
+            movement = None
+            transition = None
+            if legacy:
+                camera = as_dict(shot.get("camera"))
+                transition = shot.get("transition_in")
+                if transition is not None and reg.get(transition, "transition-catalog.md") is None:
+                    known = reg.get(transition)
+                    if known:
+                        # 编号归错目录只是参考词表问题，物理衔接与用意交评审。
+                        issues.append(note("SB-TRANSITION-KIND", where, f"{transition} 属于 {known['catalog']}；编号只是参考，衔接是否成立交评审"))
+                    else:
+                        # 转场编号只是参考词表；转场是摄影语言，物理衔接与用意交评审。
+                        issues.append(note("SB-TRANSITION-UNKNOWN", where, f"转场编号 {transition!r} 不在 transition-catalog；编号只是参考，衔接是否成立交评审"))
+                if first_of_work:
+                    if transition is not None and transition != "TR-FADE-IN-FRAME":
+                        # 首镜转场形式是艺术选择，编号只是参考。
+                        issues.append(note("SB-FIRST-TRANSITION", where, "首镜入点转场未用 TR-FADE-IN-FRAME；编号只是参考，开场处理交评审"))
+                elif transition is None:
+                    # 转场是摄影语言：缺编号不阻断合同，衔接安排交评审。
+                    issues.append(note("SB-TRANSITION-MISSING", where, "本镜未填入点转场编号；编号只是参考，转场安排是否成立交评审"))
+                first_of_work = False
+                if transition is not None and not filled(shot.get("transition_note")):
+                    issues.append(note("SB-TRANSITION-NOTE", where, "有入点转场建议写 transition_note（与上一镜怎样衔接）；写作纪律，事实记录"))
+                shot_id = shot.get("shot_id")
+                if shot_id is None:
+                    if "SHOT" not in ctx.gaps:
+                        issues.append(note("SB-SHOT-UNKNOWN", where, "shot_id 未填；编号只是参考，构图是否成立交评审"))
+                elif reg.get(shot_id, "shot-catalog.md") is None:
+                    issues.append(note("SB-SHOT-UNKNOWN", where, f"构图编号 {shot_id!r} 不在 shot-catalog；编号只是参考，物理构图自洽与用意交评审"))
+                view = camera.get("viewpoint")
+                view_entry = reg.get(view, "camera-catalog.md")
+                view_match = VIEWPOINT.fullmatch(view) if isinstance(view, str) else None
+                # I.x 编号只是速记参考；自然语言物理描述（手写机位）完全合法，不出声。
+                # 只有"看起来像 I.x 但编号不在库"才作一条事实记录，交评审。
+                looks_like_code = isinstance(view, str) and view.startswith("I.")
+                if looks_like_code and (view_entry is None or not view_match
+                                        or not (1 <= int(view_match.group(1)) <= 21
+                                                or int(view_match.group(1)) in (24, 25))):
+                    issues.append(note("SB-VIEWPOINT", where,
+                                       f"机位 {view!r} 看起来是 I 章编号但不在库；编号只是参考，物理描述自洽与用意交评审，手写机位合法"))
+                movement = camera.get("movement")
+                trig_t = camera.get("trigger_time")
+                trig_ref = camera.get("trigger_ref")
+                trajectory = [as_dict(t) for t in as_list(camera.get("trajectory"))]
+                if not trajectory and movement is not None:
+                    if reg.get(movement, "camera-catalog.md") is None:
+                        issues.append(note("SB-CAMERA-UNKNOWN", where, f"运镜编号 {movement!r} 不在 camera-catalog；编号只是参考，路径物理自洽与是否服务本段动作交评审"))
+                    # Moving cameras state WHEN and WHAT triggered them. Presence and window are
+                    # trajectory facts reported as INFO; only a dangling motion reference is a
+                    # deterministic contradiction. No physical numbers (m / mm / degrees) are parsed.
+                    if trig_t is None or not isinstance(trig_t, (int, float)):
+                        issues.append(note("CAM-TRIGGER-TIME", where,
+                                           "移动镜头未写 trigger_time（段内绝对秒数）；事实记录，与动作共用时间线的写法交评审核对"))
+                    elif not float(shot.get("start", 0)) <= float(trig_t) <= float(shot.get("end", 0)):
+                        issues.append(note("CAM-TRIGGER-RANGE", where,
+                                           f"trigger_time={trig_t} 不在本镜头 [{shot.get('start')}, {shot.get('end')}] 内；事实记录，交评审核对"))
+                    if not filled(trig_ref, 1):
+                        issues.append(note("CAM-TRIGGER-REF", where,
+                                           "移动镜头未写 trigger_ref；事实记录，触发点指向哪个动作/静止交评审核对"))
+                    elif trig_ref not in beat_ids:
+                        issues.append(error("CAM-TRIGGER-UNKNOWN", where,
+                                            f"trigger_ref {trig_ref!r} 不在本段动作/静止编号中"))
+                elif not trajectory:
+                    # Fixed camera: a declared null movement plus a trigger is a
+                    # self-contradiction, not a style issue. The prose path is left to
+                    # the prompt review: words like "orbit" cannot be judged by a list.
+                    if trig_t is not None or (isinstance(trig_ref, str) and trig_ref.strip()):
+                        issues.append(error("CAM-FIXED-TRIGGER", where,
+                                            "固定机位不应声明运镜触发：movement=null 与 trigger_time/trigger_ref 互斥；如需触发请写明 movement 编号"))
+                for lock in as_list(camera.get("locks")):
+                    if reg.get(lock, "camera-catalog.md") is None:
+                        issues.append(error("CAMERA-LOCK-UNKNOWN", where, f"防简化锁编号 {lock!r} 不在 camera-catalog"))
+                if not filled(shot.get("size")):
+                    issues.append(error("SB-SIZE", where, "size 缺少景别描述"))
 
             # ---- 描述性写作提示只作 NOTE 事实记录，不替代导演按作品复杂度设计；
             # 工程阻断留给结构事实（id/时间轴/size/motion_refs/camera 合同与镜头数对账）。
-            for key, label in (("motion_detail", "动作链执行细节"),
-                               ("visible_action_focus", "镜内可见动作焦点"), ("subject", "画面主体"),
-                               ("visual_goal", "视觉目标"), ("start_state", "起幅人物状态"),
-                               ("end_state", "结束人物状态"), ("handoff_point", "下一镜交接点")):
-                if not filled(shot.get(key)):
-                    issues.append(note("SB-FIELD", where, f"未写 {key}（{label}）；是否影响表达交导演/评审核对"))
-            if not filled(shot.get("music_event")) and not isinstance(shot.get("music_interval"), dict):
-                issues.append(note("SB-FIELD", where, "未写 music_event / music_interval；音乐时间关系由母稿或时间轴承接时忽略"))
+            if legacy:
+                for key, label in (("motion_detail", "动作链执行细节"),
+                                   ("visible_action_focus", "镜内可见动作焦点"), ("subject", "画面主体"),
+                                   ("visual_goal", "视觉目标"), ("start_state", "起幅人物状态"),
+                                   ("end_state", "结束人物状态"), ("handoff_point", "下一镜交接点")):
+                    if not filled(shot.get(key)):
+                        issues.append(note("SB-FIELD", where, f"未写 {key}（{label}）；是否影响表达交导演/评审核对"))
+                if not filled(shot.get("music_event")) and not isinstance(shot.get("music_interval"), dict):
+                    issues.append(note("SB-FIELD", where, "未写 music_event / music_interval；音乐时间关系由母稿或时间轴承接时忽略"))
             refs = [r for r in as_list(shot.get("motion_refs")) if isinstance(r, str)]
             non_dance = seg.get("kind", "dance") != "dance" or shot.get("shot_type") in ("insert", "establishing")
             if not refs and not non_dance:
@@ -961,41 +1045,42 @@ def check_storyboard(sb, reg: Registry, issues: list[dict], ctx: Checked) -> Non
             for ref in refs:
                 if ref not in motion_ids:
                     issues.append(error("SB-MOTION-UNKNOWN", where, f"引用了 {sid} 里不存在的动作 {ref!r}"))
-            if not trajectory:
-                # 非 trajectory 摄影写法：只核对是否有机位表达（position/viewpoint），其余字段按需补充；
-                # 固定机位无需虚构 path/end_position。这里全部只作 NOTE 事实记录。
-                if not filled(camera.get("position")) and not filled(camera.get("viewpoint")):
-                    issues.append(note("CAMERA-FIELD", f"{where}/camera", "未写 position 或 viewpoint 机位描述，交评审核对"))
-                for key, label in (("geometry", "距离 / 光轴 / 空间关系"),
-                                   ("path", "运镜物理路径"), ("end_position", "画面终点")):
-                    if movement is not None and key == "path" and not filled(camera.get(key)):
-                        issues.append(note("CAMERA-FIELD", f"{where}/camera.path", "运动镜头未另写 path；若 movement 已写清路径则忽略"))
-            else:
-                # 轨迹写法：每段行为的字段、触发引用与时刻都是事实记录（NOTE），交评审判断，
-                # 不阻断合同；不解析任何 m / mm / 度数。
-                for t_index, item in enumerate(trajectory):
-                    t_where = f"{where}/camera.trajectory[{t_index}]"
-                    if not filled(item.get("behavior"), 1) or not filled(item.get("end_framing"), 1):
-                        issues.append(note("CAM-TRAJ-FIELD", t_where, "轨迹段缺 behavior / end_framing；事实记录，交评审核对"))
-                    t_ref = item.get("trigger_ref")
-                    if isinstance(t_ref, str) and t_ref and t_ref not in beat_ids:
-                        issues.append(error("CAM-TRAJ-REF", t_where, f"显式 trigger_ref {t_ref!r} 不在本段动作 / 静止编号中"))
-                    at = item.get("at")
-                    if isinstance(at, (int, float)) and not start - 1e-6 <= at <= end + 1e-6:
-                        issues.append(note("CAM-TRAJ-WINDOW", t_where,
-                                           f"at={at:g} 不在本镜 [{start:g}, {end:g}] 内；事实记录，交评审核对"))
-            if movement is not None and not trajectory:
-                trigger = number(camera.get("trigger_time"))
-                ref = camera.get("trigger_ref")
-                source = next((m for m in seg["motions"] if m["id"] == ref), None) or next((h for h in seg["holds"] if h["id"] == ref), None)
-                trig_facts = []
-                if trigger is None or not start - 1e-6 <= trigger <= end + 1e-6:
-                    trig_facts.append("trigger_time 未写或不在镜头时间内")
-                elif source is not None and min(abs(trigger - source["start"]), abs(trigger - source["end"])) > 0.05:
-                    trig_facts.append(f"起脚 {trigger:g}s 与 trigger_ref（{ref}）的起点/止点未对齐")
-                if trig_facts:
-                    issues.append(note("CAMERA-TRIGGER", f"{where}/camera",
-                                        "；".join(trig_facts) + "；事实记录，动作与运镜是否共用时间码、触发是否踩在动作上交评审核对"))
+            if legacy:
+                if not trajectory:
+                    # 非 trajectory 摄影写法：只核对是否有机位表达（position/viewpoint），其余字段按需补充；
+                    # 固定机位无需虚构 path/end_position。这里全部只作 NOTE 事实记录。
+                    if not filled(camera.get("position")) and not filled(camera.get("viewpoint")):
+                        issues.append(note("CAMERA-FIELD", f"{where}/camera", "未写 position 或 viewpoint 机位描述，交评审核对"))
+                    for key, label in (("geometry", "距离 / 光轴 / 空间关系"),
+                                       ("path", "运镜物理路径"), ("end_position", "画面终点")):
+                        if movement is not None and key == "path" and not filled(camera.get(key)):
+                            issues.append(note("CAMERA-FIELD", f"{where}/camera.path", "运动镜头未另写 path；若 movement 已写清路径则忽略"))
+                else:
+                    # 轨迹写法：每段行为的字段、触发引用与时刻都是事实记录（NOTE），交评审判断，
+                    # 不阻断合同；不解析任何 m / mm / 度数。
+                    for t_index, item in enumerate(trajectory):
+                        t_where = f"{where}/camera.trajectory[{t_index}]"
+                        if not filled(item.get("behavior"), 1) or not filled(item.get("end_framing"), 1):
+                            issues.append(note("CAM-TRAJ-FIELD", t_where, "轨迹段缺 behavior / end_framing；事实记录，交评审核对"))
+                        t_ref = item.get("trigger_ref")
+                        if isinstance(t_ref, str) and t_ref and t_ref not in beat_ids:
+                            issues.append(error("CAM-TRAJ-REF", t_where, f"显式 trigger_ref {t_ref!r} 不在本段动作 / 静止编号中"))
+                        at = item.get("at")
+                        if isinstance(at, (int, float)) and not start - 1e-6 <= at <= end + 1e-6:
+                            issues.append(note("CAM-TRAJ-WINDOW", t_where,
+                                               f"at={at:g} 不在本镜 [{start:g}, {end:g}] 内；事实记录，交评审核对"))
+                if movement is not None and not trajectory:
+                    trigger = number(camera.get("trigger_time"))
+                    ref = camera.get("trigger_ref")
+                    source = next((m for m in seg["motions"] if m["id"] == ref), None) or next((h for h in seg["holds"] if h["id"] == ref), None)
+                    trig_facts = []
+                    if trigger is None or not start - 1e-6 <= trigger <= end + 1e-6:
+                        trig_facts.append("trigger_time 未写或不在镜头时间内")
+                    elif source is not None and min(abs(trigger - source["start"]), abs(trigger - source["end"])) > 0.05:
+                        trig_facts.append(f"起脚 {trigger:g}s 与 trigger_ref（{ref}）的起点/止点未对齐")
+                    if trig_facts:
+                        issues.append(note("CAMERA-TRIGGER", f"{where}/camera",
+                                            "；".join(trig_facts) + "；事实记录，动作与运镜是否共用时间码、触发是否踩在动作上交评审核对"))
             record = {"id": shid, "seg": sid, "start": start, "end": end, "shot": shot, "size": shot.get("size"),
                       "view": view if view_entry and view_match else None, "movement": movement,
                       "transition": transition if isinstance(transition, str) else None,
@@ -1005,7 +1090,7 @@ def check_storyboard(sb, reg: Registry, issues: list[dict], ctx: Checked) -> Non
             # ---- viewpoint fact for review: top-down is an artistic choice, not a
             # contract violation. Recorded as INFO; whether the framing fits this
             # segment is the reviewer's call.
-            if view in TOP_DOWN and not shot.get("concept_shot"):
+            if legacy and view in TOP_DOWN and not shot.get("concept_shot"):
                 issues.append(note("TOP-DOWN", where, f"视角 {view} 为俯拍类视角；是否适配合本段动作交评审判断（概念镜头可标 concept_shot: true）"))
             # ---- the cut into this shot
             if previous is not None:
@@ -1055,7 +1140,12 @@ def run_contract(comp, sb, reg: Registry, lines: list[str], issues: list[dict],
                  limits: engine_limits.EngineLimits | None = None,
                  default_strategy: str | None = None) -> Checked:
     """Contract-level checks only: structure, ids, references, time, continuity ids."""
-    ctx = check_composition(comp, reg, lines, issues, limits, default_strategy)
+    sb_is_v2 = isinstance(sb, dict) and sb.get("schema") != "storyboard/v1"
+    if comp is None and sb_is_v2:
+        ctx = Checked()
+        ctx.status = "final"
+    else:
+        ctx = check_composition(comp, reg, lines, issues, limits, default_strategy)
     if sb is None:
         if ctx.status == "final":
             issues.append(error("SB-MISSING", "storyboard", "定稿必须附分镜：定稿产物的分镜覆盖没有被检查过"))
@@ -1235,11 +1325,19 @@ def cmd_contract(paths: dict[str, Path | None], as_json: bool, reg: Registry, li
         issues.extend(schema_issues(kind, load_document(path)))
     facts: list[dict] = []
     comp_path = paths.get("composition")
-    if comp_path is not None and comp_path.exists() and not any(i["level"] == "ERROR" for i in issues):
-        comp = load_document(comp_path)
-        sb = load_document(paths.get("storyboard"))
-        ctx = run_contract(comp, sb, reg, lines, issues, limits, default_strategy)
-        facts = facts_of(ctx)
+    sb_path = paths.get("storyboard")
+    sb_doc = load_document(sb_path) if sb_path is not None and sb_path.exists() else None
+    sb_is_v2 = isinstance(sb_doc, dict) and sb_doc.get("schema") != "storyboard/v1"
+    if not any(i["level"] == "ERROR" for i in issues):
+        if comp_path is not None and comp_path.exists():
+            comp = load_document(comp_path)
+            ctx = run_contract(comp, sb_doc, reg, lines, issues, limits, default_strategy)
+            facts = facts_of(ctx)
+        elif sb_is_v2:
+            ctx = run_contract(None, sb_doc, reg, lines, issues, limits, default_strategy)
+            facts = facts_of(ctx)
+        else:
+            not_run.append("composition 文件不存在或未提供（仅 storyboard/v2 可脱离 dance-composition 校验）")
     state = contract_state(issues, not_run)
     for reason in not_run:
         issues.append(note("CONTRACT-NOT-RUN", "preflight", reason))
@@ -1266,6 +1364,10 @@ def cmd_check(paths: dict[str, Path | None], as_json: bool, reg: Registry, lines
 
     comp = load_document(paths.get("composition"))
     sb = load_document(paths.get("storyboard"))
+    sb_is_v2 = isinstance(sb, dict) and sb.get("schema") != "storyboard/v1"
+    if comp is None and not sb_is_v2:
+        comp_path = paths.get("composition")
+        not_run.append(f"composition 文件不存在或未提供：{comp_path}" if comp_path else "composition 未提供")
     issues: list[dict] = []
     ctx = run_check(comp, sb, reg, lines, issues, limits, default_strategy)
     for reason in not_run:
@@ -1318,40 +1420,46 @@ def main(argv: list[str]) -> int:
         return cmd_catalogs(lines, as_json)
     if command == "find":
         return cmd_find(positional(), option("--catalog"), int(option("--limit") or 20), lines)
-    if command == "contract":
-        files = positional()
-        if not files:
-            print("usage: contract <composition.json> [--storyboard PATH] [--engine comfyui|tela] "
-                  "[--render-strategy single_pass|windowed_long_video] [--gate-status PATH] [--json]")
+    def doc_paths() -> dict[str, Path | None]:
+        comp_path = None
+        sb_path = Path(option("--storyboard")) if option("--storyboard") else None
+        for raw_file in positional():
+            p = Path(raw_file)
+            is_sb = False
+            if p.is_file():
+                try:
+                    doc = json.loads(p.read_text(encoding="utf-8-sig"))
+                    is_sb = isinstance(doc, dict) and str(doc.get("schema") or "").startswith("storyboard/")
+                except (OSError, ValueError):
+                    is_sb = False
+            if is_sb and sb_path is None:
+                sb_path = p
+            elif comp_path is None:
+                comp_path = p
+        return {"composition": comp_path, "storyboard": sb_path}
+
+    if command in ("contract", "check"):
+        paths = doc_paths()
+        usage = (f"usage: {command} [composition.json] [--storyboard storyboard.json] [--engine comfyui|tela] "
+                 "[--render-strategy single_pass|windowed_long_video] [--gate-status PATH] [--json]")
+        if paths["composition"] is None and paths["storyboard"] is None:
+            print(usage)
             return 2
         if failed:
             for problem in failed:
                 print(f"ERROR [{problem['code']}] {problem['where']}: {problem['message']}")
-            print("目录未通过溯源校验：合同无法解析引用，状态为 CONTRACT_NOT_RUN")
-            return emit("CONTRACT_NOT_RUN",
-                        [{"check_id": "catalogs", "status": "FAIL", "detail": f"{len(failed)} provenance error(s)"}],
-                        [], failed, as_json, gate_status, Path(files[0]))
-        paths = {"composition": Path(files[0]),
-                 "storyboard": Path(option("--storyboard")) if option("--storyboard") else None}
-        engine = engine_arg or engine_limits.infer_engine(paths["composition"])
-        return cmd_contract(paths, as_json, Registry(entries), lines, gate_status,
-                            engine_limits.limits_for(engine), strategy_arg)
-    if command == "check":
-        files = positional()
-        if not files:
-            print("usage: check <composition.json> [--storyboard PATH] [--engine comfyui|tela] "
-                  "[--render-strategy single_pass|windowed_long_video] [--gate-status PATH] [--json]")
-            return 2
-        if failed:
-            for problem in failed:
-                print(f"ERROR [{problem['code']}] {problem['where']}: {problem['message']}")
+            target = paths["composition"] or paths["storyboard"]
+            if command == "contract":
+                print("目录未通过溯源校验：合同无法解析引用，状态为 CONTRACT_NOT_RUN")
+                return emit("CONTRACT_NOT_RUN",
+                            [{"check_id": "catalogs", "status": "FAIL", "detail": f"{len(failed)} provenance error(s)"}],
+                            [], failed, as_json, gate_status, target)
             print("目录未通过溯源校验：先运行 build_catalogs.py 与 check_composition.py catalogs")
             return 2
-        paths = {"composition": Path(files[0]),
-                 "storyboard": Path(option("--storyboard")) if option("--storyboard") else None}
-        engine = engine_arg or engine_limits.infer_engine(paths["composition"])
-        return cmd_check(paths, as_json, Registry(entries), lines, gate_status,
-                         engine_limits.limits_for(engine), strategy_arg)
+        engine = engine_arg or engine_limits.infer_engine(paths["composition"] or paths["storyboard"])
+        fn = cmd_contract if command == "contract" else cmd_check
+        return fn(paths, as_json, Registry(entries), lines, gate_status,
+                  engine_limits.limits_for(engine), strategy_arg)
     print(f"unknown command {command!r}\n{__doc__}")
     return 2
 

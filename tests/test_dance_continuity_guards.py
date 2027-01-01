@@ -19,7 +19,7 @@ import dance_jobs  # noqa: E402
 
 
 class PhraseBoundaryTests(unittest.TestCase):
-    def test_job_boundary_cannot_split_phrase_without_continuity_declaration(self):
+    def test_job_boundary_phrase_label_is_advisory_not_blocked(self):
         board = {"segments": [{
             "id": "SEG01", "seconds": 4,
             "shots": [
@@ -31,11 +31,11 @@ class PhraseBoundaryTests(unittest.TestCase):
                 {"id": "SEG01-J02", "shots": ["SEG01-SH02"]},
             ],
         }]}
-        with self.assertRaises(dance_jobs.DanceJobsError) as ctx:
-            dance_jobs.jobs_for_storyboard(board)
-        self.assertIn("dance_phrase_id", str(ctx.exception))
-        self.assertIn("SEG01-J01", str(ctx.exception))
-        self.assertIn("先考虑用一个连续 Job", str(ctx.exception))
+        jobs = dance_jobs.jobs_for_storyboard(board)
+        self.assertEqual([j["id"] for j in jobs], ["SEG01-J01", "SEG01-J02"])
+        notes = jobs[1]["phrase_split_boundaries"]
+        self.assertEqual(notes[0]["phrase_id"], "P1")
+        self.assertIn("advisory", notes[0]["advisory"])
 
     def test_phrase_split_is_allowed_when_continuity_is_declared(self):
         board = {"segments": [{
@@ -54,18 +54,19 @@ class PhraseBoundaryTests(unittest.TestCase):
         jobs = dance_jobs.jobs_for_storyboard(board)
         self.assertEqual([j["id"] for j in jobs], ["SEG01-J01", "SEG01-J02"])
         self.assertEqual(jobs[1]["phrase_split_boundaries"][0]["phrase_id"], "P1")
-        self.assertIn("entry_preparation", jobs[1]["phrase_split_boundaries"][0]["advisory"])
+        self.assertIn("declared continuity", jobs[1]["phrase_split_boundaries"][0]["advisory"])
 
-    def test_cross_segment_phrase_requires_continuity(self):
+    def test_cross_segment_phrase_label_is_advisory_not_blocked(self):
         board = {"segments": [
             {"id": "SEG01", "seconds": 4, "shots": [
                 {"id": "SEG01-SH01", "start": 0, "end": 4, "dance_phrase_id": "P1"}]},
             {"id": "SEG02", "seconds": 4, "shots": [
                 {"id": "SEG02-SH01", "start": 0, "end": 4, "dance_phrase_id": "P1"}]},
         ]}
-        with self.assertRaises(dance_jobs.DanceJobsError) as ctx:
-            dance_jobs.jobs_for_storyboard(board)
-        self.assertIn("SEG01→SEG02", str(ctx.exception))
+        jobs = dance_jobs.jobs_for_storyboard(board)
+        self.assertEqual(len(jobs), 2)
+        self.assertEqual(jobs[1]["phrase_split_boundaries"][0]["phrase_id"], "P1")
+        self.assertEqual(jobs[1]["phrase_split_boundaries"][0]["scope"], "SEG01→SEG02")
         board["segments"][1]["entry_preparation"] = {"method": "inherit_state"}
         jobs = dance_jobs.jobs_for_storyboard(board)
         self.assertEqual(len(jobs), 2)

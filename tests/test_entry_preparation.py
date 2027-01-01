@@ -92,7 +92,7 @@ class EntryPreparationTests(unittest.TestCase):
         decisions = {"boundaries": [{"from": "SEG01", "to": "SEG02", "addguide": {
             "decision": "unsupported", "reason": "no guide"}, "transition": {
             "decision": "not_use", "type": "normal_reference", "reason": "adjacent phrase",
-            "camera_relation": "new_angle", "continuity_reference": ["visual_consistency_ref"]}}]}
+            "camera_relation": "new_angle", "continuity_reference": ["previous_early_frames"]}}]}
         transition = decisions["boundaries"][0]["transition"]
         path = self.root / "task/creative_decisions.json"
 
@@ -109,34 +109,36 @@ class EntryPreparationTests(unittest.TestCase):
 
         plan(entry)
         path.write_text(json.dumps(decisions))
-        # The design continues the dance across the seam. Rebuilt entry, trade-off
-        # recorded, nothing carried: the shortcut the entry method used to allow.
+        # Explicit media continuity_reference demands real prior state input regardless
+        # of entry_preparation.method or optional boundary_tradeoff.
         errors = design()
-        self.assertEqual(len(errors), 1)
-        self.assertIn("the design continues work state across this seam", errors[0])
-        self.assertIn("changing entry_preparation.method or boundary_tradeoff does not remove", errors[0])
-        self.assertTrue(any("across this seam" in e for e in bound()))
+        self.assertTrue(any("继承前序媒体/状态" in e for e in errors), errors)
+        self.assertIn("当前镜头声明依赖前序连续画面", errors[0])
+        self.assertTrue(any("继承前序媒体/状态" in e for e in bound()))
         # Which frame of SEG01 carries it is the director's choice.
         self.reference_map({"SEG02": {"runtime_refs": [{"source_job": "SEG01", "authority": ["body_pose"]}]}})
         self.assertFalse(design())
         # Another unit's frame leaves the seam with SEG01 uncarried.
         self.reference_map({"SEG02": {"runtime_refs": [{"source_job": "SEG09", "authority": ["body_pose"]}]}})
-        self.assertEqual(len(design()), 1)
+        self.assertTrue(any("继承前序媒体/状态" in e for e in design()))
         self.reference_map({"SEG02": {"runtime_refs": [{"source_job": "SEG01", "authority": ["body_pose"]}]}})
         resolution["segments"]["SEG02"]["references"].append(frame)
-        self.assertTrue(any("across this seam" in e for e in bound()))
+        self.assertTrue(any("继承前序媒体/状态" in e for e in bound()))
         static["scenes"][1]["ref_files"].append(frame["file"])
         self.assertFalse(bound())
-        # hard_cut is an editorial cut, not a state reset: it still needs the state input.
+        # hard_cut with explicit previous_early_frames still inherits real media;
+        # plain hard_cut (even with visual_consistency_ref text handoff) is an independent edit.
         transition.update(type="hard_cut", camera_relation="reset")
         path.write_text(json.dumps(decisions))
         static["scenes"][1]["ref_files"].remove(frame["file"])
         resolution["segments"]["SEG02"]["references"].remove(frame)
         self.reference_map({})
         errors = design()
-        self.assertEqual(len(errors), 1)
-        self.assertIn("continues work state across this seam", errors[0])
-        # Only an explicit continuity_reference=["none"] breaks the seam.
+        self.assertTrue(any("继承前序媒体/状态" in e for e in errors), errors)
+        transition["continuity_reference"] = ["visual_consistency_ref"]
+        path.write_text(json.dumps(decisions))
+        self.assertFalse(design())  # hard_cut reuse_reference needs no prior media input
+        # Explicit continuity_reference=["none"] breaks the seam.
         transition["continuity_reference"] = ["none"]
         path.write_text(json.dumps(decisions))
         self.assertFalse(design())
@@ -144,7 +146,13 @@ class EntryPreparationTests(unittest.TestCase):
         plan({**entry, "method": "inherit_state"})
         errors = design()
         self.assertEqual(len(errors), 1)
-        self.assertIn("explicitly marks as carrying nothing", errors[0])
+        self.assertIn("不承接任何前序内容", errors[0])
+        # Explicit inherit_state on a hard cut still requires a real carrier when media exists.
+        transition["continuity_reference"] = ["visual_consistency_ref"]
+        path.write_text(json.dumps(decisions))
+        errors = design()
+        self.assertEqual(len(errors), 1)
+        self.assertIn("inherit_state 显式声明继承前序状态", errors[0])
         # The same shot continued across units needs real continuity, not a soft frame.
         transition.update(type="normal_reference", camera_relation="continue",
                           continuity_reference=["visual_consistency_ref"])
@@ -153,7 +161,7 @@ class EntryPreparationTests(unittest.TestCase):
         self.reference_map({"SEG02": {"runtime_refs": [{"source_job": "SEG01", "authority": ["body_pose"]}]}})
         errors = design()
         self.assertEqual(len(errors), 1)
-        self.assertIn("continues the same shot", errors[0])
+        self.assertIn("同一镜头跨单元连续", errors[0])
         self.config({"SEG02": {"overrides": {"addguide": True, "video_ref": "segments/SEG01.mp4"}}})
         self.assertFalse(design())
         # With no design statement at all, inherit_state still has to mean what it says.
@@ -163,13 +171,13 @@ class EntryPreparationTests(unittest.TestCase):
         plan({**entry, "method": "inherit_state"})
         errors = design()
         self.assertEqual(len(errors), 1)
-        self.assertIn("inherit_state claims state of an earlier unit", errors[0])
+        self.assertIn("inherit_state 显式声明继承前序状态", errors[0])
         # A registered temporal keyframe may be the carrier, but the compiled input must bind it.
         (self.root / "task/reference-map.json").write_text(json.dumps({
             "references": [{"asset_id": "k1", "keyframe_control": "native_keyframe",
                             "file": "entry.png", "temporal_role": "opening_keyframe"}]}))
         self.assertFalse(design())
-        self.assertTrue(any("inherit_state claims state of an earlier unit" in e for e in bound()))
+        self.assertTrue(any("inherit_state 显式声明继承前序状态" in e for e in bound()))
         static["scenes"][1]["pins"] = "0"
         self.assertTrue(bound())               # a generic pin string is not a source
         static["scenes"][1]["first_frame"] = "entry.png"
@@ -192,23 +200,21 @@ class EntryPreparationTests(unittest.TestCase):
             {"from": "SEG01", "to": "SEG02", "transition": {
                 "type": "normal_reference", "camera_relation": "new_angle",
                 "continuity_reference": ["visual_consistency_ref"]}},
-            {"from": "SEG02", "to": "SEG03", "transition": {
+            {"from": "SEG01", "to": "SEG03", "transition": {
                 "type": "hard_cut", "camera_relation": "reset",
-                "continuity_reference": ["visual_consistency_ref"]}},
+                "continuity_reference": ["previous_early_frames"]}},
         ]}
         (self.root / "task/storyboard.json").write_text(json.dumps({"segments": segments}))
         (self.root / "task/creative_decisions.json").write_text(json.dumps(boundaries))
-        # SEG03 follows SEG02 by edit, but the performance state it needs lives in SEG01.
+        # SEG03 declares previous_early_frames across a hard cut; state lives in SEG01.
         ref = {"source_job": "SEG01", "capture": {"mode": "end"}, "authority": ["body_pose"],
                "required": True}
         self.reference_map({"SEG02": {"runtime_refs": [ref]}, "SEG03": {"runtime_refs": [ref]}})
         self.assertFalse(ep.design_errors(self.root, "dance", "design_only"))
-        # hard_cut did not exempt SEG03: removing its real state input fails the seam.
+        # Removing SEG03's real state input fails the explicit media seam.
         self.reference_map({"SEG02": {"runtime_refs": [ref]}})
         errors = ep.design_errors(self.root, "dance", "design_only")
-        self.assertEqual(len(errors), 1)
-        self.assertIn("continues work state across this seam", errors[0])
-        self.assertIn("source need not be the immediately previous clip", errors[0])
+        self.assertTrue(any("继承前序媒体/状态" in e and "不必是紧邻上一段" in e for e in errors), errors)
         # A generic first_frame or pin string is not a previous-output state carrier.
         self.reference_map({"SEG02": {"runtime_refs": [ref]}, "SEG03": {"runtime_refs": [ref]}})
         static = {"scenes": [{"id": "SEG01"}, {"id": "SEG02", "ref_files": ["person.png"]},
@@ -236,6 +242,16 @@ class EntryPreparationTests(unittest.TestCase):
         self.assertFalse(ep.binding_errors(self.root, "dance", static, resolution=resolution))
         resolution["segments"]["SEG03"]["references"] = [{**pin, "source_job": "SEG02"}]
         self.assertTrue(ep.binding_errors(self.root, "dance", static, resolution=resolution))
+        # Ordinary hard_cut without explicit media/state inheritance needs no prior carrier.
+        segments[1]["entry_preparation"] = opening
+        segments[2]["shots"] = [{}]
+        segments[2]["entry_preparation"] = {"method": "reuse_reference", "source_fit": "compatible"}
+        boundaries["boundaries"][1]["transition"].update(
+            type="hard_cut", camera_relation="reset", continuity_reference=["visual_consistency_ref"])
+        (self.root / "task/storyboard.json").write_text(json.dumps({"segments": segments}))
+        (self.root / "task/creative_decisions.json").write_text(json.dumps(boundaries))
+        self.reference_map({})
+        self.assertFalse(ep.design_errors(self.root, "dance", "design_only"))
 
     def test_declared_continuity_reference_must_be_bound(self):
         entry = {"method": "reuse_reference", "source_fit": "compatible",
@@ -400,7 +416,7 @@ class EntryPreparationTests(unittest.TestCase):
         (p / "drama-plan.json").write_text(json.dumps({"scenes": [{"jobs": [job]}]}))
         self.assertFalse(ep.design_errors(self.root, "drama", "design_only"))
 
-    def test_later_dance_decision_requires_tradeoff_not_extra_image(self):
+    def test_boundary_tradeoff_optional_but_checked_for_contradictions(self):
         opening = {"method": "inline_recomposition", "source_fit": "mismatch",
                    "reason": "opening camera", "target_state": "high angle"}
         continuation = {"method": "inherit_state", "source_fit": "compatible",
@@ -414,25 +430,25 @@ class EntryPreparationTests(unittest.TestCase):
             return ep.design_errors(self.root, "dance", "design_only")
         self.assertFalse(check())
         continuation["method"] = "inline_recomposition"
-        self.assertTrue(check())
+        self.assertFalse(check())  # boundary_tradeoff is optional rationale, never mandatory
         continuation["boundary_tradeoff"] = {"previous_job": "SEG01", "intent": "match_cut",
                                               "preserve": "right foot support and beat",
                                               "change": "hand close-up"}
         self.assertFalse(check())
+        # Present tradeoff still validates predecessor pointer and same-shot contradictions.
         continuation["boundary_tradeoff"]["previous_job"] = "SEG99"
         self.assertTrue(check())
         continuation["boundary_tradeoff"]["previous_job"] = "SEG01"
         second["shots"][0]["continued_from"] = "SEG01-SH01"
         self.assertTrue(check())
-        continuation["boundary_tradeoff"]["intent"] = "preserve_motion"
-        continuation["boundary_tradeoff"]["change"] = "none; reconstruct same handoff"
-        # The same shot across units is not carried by a soft frame alone.
+        # Removing boundary_tradeoff never bypasses real same-shot media mechanism checks.
+        continuation.pop("boundary_tradeoff")
+        continuation["method"] = "inherit_state"
         errors = check()
         self.assertEqual(len(errors), 1)
-        self.assertIn("continues the same shot", errors[0])
+        self.assertIn("同一镜头跨单元连续", errors[0])
+        self.assertIn("当前镜头声明依赖前序连续画面", errors[0])
         self.config({"SEG02": {"overrides": {"addguide": True, "video_ref": "segments/SEG01.mp4"}}})
-        self.assertFalse(check())
-        continuation["boundary_tradeoff"]["intent"] = "continue the same motion with reframing"
         self.assertFalse(check())
 
     def test_drama_later_derived_same_shot_is_allowed_with_preserving_intent(self):
@@ -450,20 +466,24 @@ class EntryPreparationTests(unittest.TestCase):
         def check():
             (p / "drama-plan.json").write_text(json.dumps({"scenes": [{"jobs": [previous, job]}]}))
             return ep.design_errors(self.root, "drama", "design_only")
-        self.assertTrue(check())
+        self.assertFalse(check())  # derived_keyframe needs target_state, not reason/boundary_tradeoff
         entry["boundary_tradeoff"] = {"previous_job": "J01", "intent": "preserve_motion",
                                        "preserve": "eyes closed, camera and body",
                                        "change": "none; reconstruct exact planned seam"}
         self.assertFalse(check())
         entry["boundary_tradeoff"]["intent"] = "intentional_discontinuity"
-        self.assertTrue(check())
+        self.assertTrue(check())  # optional tradeoff contradicting same_shot_continuation
         job["continuity_mode"] = "same_scene_new_angle"
-        self.assertTrue(check())
+        self.assertTrue(check())  # contradicting same_scene_new_angle
         entry["boundary_tradeoff"]["intent"] = "new_angle"
         self.assertFalse(check())
         job["continuity_mode"] = "time_jump"
         entry["boundary_tradeoff"]["intent"] = "intentional_discontinuity"
         self.assertFalse(check())
+        # target_state is still required specifically for derived_keyframe.
+        saved_target = entry.pop("target_state")
+        self.assertTrue(check())
+        entry["target_state"] = saved_target
 
     def test_boundary_tradeoff_change_invalidates_derived_receipt(self):
         entry = {"target_state": "match pose", "derived": {
@@ -537,7 +557,7 @@ class EntryPreparationTests(unittest.TestCase):
         # camera_relation=continue claims the camera continues, so a soft state ref is not enough.
         errors = use_transition({"type": "normal_reference", "camera_relation": "continue",
                                  "continuity_reference": ["visual_consistency_ref"]})
-        self.assertTrue(any("continues the same shot" in e for e in errors), errors)
+        self.assertTrue(any("同一镜头跨单元连续" in e for e in errors), errors)
         errors = use_transition({"type": "normal_reference", "camera_relation": "continue",
                                  "continuity_reference": ["none"]})
         self.assertTrue(any("conflicts with camera_relation=continue" in e for e in errors), errors)
@@ -549,7 +569,7 @@ class EntryPreparationTests(unittest.TestCase):
     def test_creative_schema_trajectory_and_short_prose(self):
         import jsonschema
         repo = Path(__file__).resolve().parents[1]
-        sb = json.loads((repo / "dance-quality-system/schemas/storyboard.schema.json").read_text(encoding="utf-8"))
+        sb = json.loads((repo / "dance-quality-system/schemas/storyboard.v1.schema.json").read_text(encoding="utf-8"))
         camera = sb["$defs"]["camera"]
         # A trajectory has its own timing; no redundant legacy movement/trigger.
         authored = {"viewpoint": "俯拍", "trajectory": [
@@ -566,6 +586,68 @@ class EntryPreparationTests(unittest.TestCase):
         self.assertNotIn("creative_contract", comp["properties"]["work"]["properties"])
         jsonschema.Draft202012Validator(comp["properties"]["work"]["properties"]["music"]).validate(
             {"file": "", "beat_verified": False, "beats_per_phrase": 7})
+
+    def test_entry_reason_and_target_state_optional_except_derived(self):
+        import hashlib
+        minimal = {"method": "reuse_reference", "source_fit": "compatible"}
+        self.two_segment_plan(minimal)
+        self.assertFalse(ep.design_errors(self.root, "dance", "design_only"))
+        # reason present but non-string is still structurally invalid
+        self.two_segment_plan({**minimal, "reason": 123})
+        self.assertTrue(ep.design_errors(self.root, "dance", "design_only"))
+        # Drama minimal plan also needs no reason / target_state / boundary_tradeoff
+        p = self.root / "task/drama"
+        p.mkdir()
+        (p / "drama-plan.json").write_text(json.dumps({"scenes": [{"jobs": [
+            {"job_id": "J01", "entry_preparation": minimal}]}]}))
+        self.assertFalse(ep.design_errors(self.root, "drama", "design_only"))
+        # fingerprint tolerates absent target_state and hashes empty string safely
+        saved = self.root / "entry.png"
+        saved.write_bytes(bytes.fromhex("89504e470d0a1a0a") + b"img")
+        (self.root / "original.png").write_bytes(bytes.fromhex("89504e470d0a1a0a") + b"orig")
+        (self.root / "image.md").write_text("prompt")
+        dk = {"method": "derived_keyframe", "source_fit": "compatible",
+              "derived": {"original_file": "original.png", "prompt_file": "image.md",
+                          "image_file": "entry.png", "image_recipe": "i2i"}}
+        fp = ep.fingerprint(self.root, dk)
+        self.assertEqual(fp["target_state_sha256"], hashlib.sha256(b"").hexdigest())
+        self.two_segment_plan(dk)
+        self.assertTrue(ep.design_errors(self.root, "dance", "design_only"))
+
+    def test_boundaries_from_storyboard_without_creative_decisions(self):
+        opening = {"method": "reuse_reference", "source_fit": "compatible"}
+        second = {"method": "reuse_reference", "source_fit": "compatible"}
+        segments = [
+            {"id": "SEG01", "shots": [{"id": "SEG01-SH01"}], "entry_preparation": opening},
+            {"id": "SEG02", "shots": [{"id": "SEG02-SH01", "transition_kind": "hard_cut",
+                                       "start_state": "角色仍站在同一位置，光线不变"}],
+             "entry_preparation": second},
+        ]
+        (self.root / "task/storyboard.json").write_text(json.dumps({"segments": segments}))
+        # No task/creative_decisions.json at all: plan transition_kind still governs.
+        self.assertFalse((self.root / "task/creative_decisions.json").exists())
+        rows = ep._boundaries(self.root)
+        self.assertTrue(rows)
+        req = ep.seam_requirement({"shots": segments[1]["shots"]}, rows[0], {})
+        self.assertIsNone(req["level"])
+        self.assertFalse(ep.design_errors(self.root, "dance", "design_only"))
+        # creative_decisions.json rows act as overrides on top of plan facts
+        override = {"boundaries": [{"from": "SEG01", "to": "SEG02", "transition": {
+            "type": "normal_reference", "camera_relation": "continue"}}]}
+        (self.root / "task/creative_decisions.json").write_text(json.dumps(override))
+        merged = ep._boundaries(self.root)
+        self.assertTrue(any(r.get("camera_relation") == "continue" or
+                            (r.get("transition") or {}).get("camera_relation") == "continue"
+                            for r in merged if r.get("to") == "SEG02"))
+        errors = ep.design_errors(self.root, "dance", "design_only")
+        self.assertTrue(any("当前镜头声明依赖前序连续画面" in e for e in errors), errors)
+        # Top-level transitions list and continued_from also work without creative_decisions.json
+        (self.root / "task/creative_decisions.json").unlink()
+        segments[1]["shots"] = [{"id": "SEG02-SH01", "continued_from": "SEG01-SH01"}]
+        (self.root / "task/storyboard.json").write_text(json.dumps({"segments": segments}))
+        errors = ep.design_errors(self.root, "dance", "design_only")
+        self.assertTrue(any("同一镜头跨单元连续" in e for e in errors), errors)
+
 
 if __name__ == "__main__":
     unittest.main()

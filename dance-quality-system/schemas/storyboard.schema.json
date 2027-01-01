@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "storyboard.schema.json",
-  "title": "Dance storyboard (dance quality system, design draft v0.1)",
-  "description": "镜头时间轴（Shot Timeline）：Segment 是音乐/音频切段与整段镜头时间轴，Job 是引擎生成窗口，Shot 是导演镜头，三者没有一一对应关系。每段的 shots 可以有一个或多个镜头；一个镜头可以跨过生成边界（后一段首镜头用 continued_from 指回前一段末镜头，两边机位设计相同）。每个镜头写全摄影设计与切镜理由——起止时间与音乐事件、动作及执行细节、观看目的与存在理由、景别构图与主体、物理机位与运动路径、入点切镜理由与衔接、结束状态与下一镜交接点。镜头数量与运动次数不是质量指标。",
+  "title": "Dance storyboard — minimal shot execution contract (storyboard/v2)",
+  "description": "最小镜头执行合同：只保留镜头时间轴、生产分区、生成策略、剪辑类型、连续性引用与资产依赖等执行事实。整片艺术设计（镜头设计、运动与剪辑策略、摄影意图、入出态描述）写进唯一艺术权威 task/director-manuscript.md，不再进入本文件。legacy storyboard/v1 由 storyboard.v1.schema.json 校验。",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -11,10 +11,7 @@
   ],
   "properties": {
     "schema": {
-      "const": "storyboard/v1"
-    },
-    "note": {
-      "type": "string"
+      "const": "storyboard/v2"
     },
     "singing": {
       "enum": [
@@ -22,18 +19,7 @@
         "selected",
         "full"
       ],
-      "description": "原唱口型范围。纯舞 none，重点唱句 selected，全唱 full。原唱存在不代表画中人开口。"
-    },
-    "composition": {
-      "type": "string",
-      "description": "对应的编排方案文件名（仅作标注；编号引用由 check_composition.py 核对）。"
-    },
-    "lineart_keyframes": {
-      "type": "array",
-      "description": "仅用于复杂镜头调度的显式 Cinematic Storyboard Lineart 多格专业导演分镜序列；只有这里列出的条目才允许生成和登记 storyboard_lineart。普通 Shot、普通动作和普通切换不需要也不会自动生成线稿；同一问题不同时生成真实开场图和白盒分镜；没有分镜需求时保持空数组或省略。",
-      "items": {
-        "$ref": "#/$defs/lineartKeyframe"
-      }
+      "description": "原唱口型范围（执行事实）。纯舞 none，重点唱句 selected，全唱 full。"
     },
     "segments": {
       "type": "array",
@@ -41,28 +27,622 @@
       "items": {
         "$ref": "#/$defs/storySegment"
       }
+    },
+    "lineart_keyframes": {
+      "type": "array",
+      "description": "仅用于复杂镜头调度的显式 Cinematic Storyboard Lineart 多格专业导演分镜序列；只有这里列出的条目才允许生成和登记 storyboard_lineart。普通 Shot、普通动作和普通切换不需要也不会自动生成线稿；同一问题不同时生成真实开场图和白盒分镜；没有分镜需求时保持空数组或省略。",
+      "items": {
+        "$ref": "#/$defs/lineartKeyframe"
+      }
     }
   },
   "$defs": {
+    "storySegment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "shots"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^SEG[0-9]{2,}$"
+        },
+        "seconds": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "可选段时长（秒）；省略时由镜头最大 end 自动推导，显式给出时须与镜头时间轴一致。"
+        },
+        "shots": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/shot"
+          }
+        },
+        "entry_preparation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "method",
+            "source_fit"
+          ],
+          "properties": {
+            "method": {
+              "enum": [
+                "reuse_reference",
+                "inherit_state",
+                "inline_recomposition",
+                "derived_keyframe"
+              ]
+            },
+            "source_fit": {
+              "enum": [
+                "compatible",
+                "mismatch",
+                "unknown",
+                "not_applicable"
+              ]
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            },
+            "target_state": {
+              "type": "string",
+              "minLength": 1,
+              "description": "实际生成起点的设计摘要；引用或继承已有 Shot/Job 状态，重点记录姿态、机位距离、透视、空间与动态起势。"
+            },
+            "source_basis": {
+              "type": "string",
+              "description": "用户描述、计划继承、视觉观察或未知；不将设计意图当成观察证据。"
+            },
+            "alternatives": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "derived": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "original_file",
+                "prompt_file",
+                "image_file"
+              ],
+              "properties": {
+                "original_file": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "prompt_file": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "image_file": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "image_recipe": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "materialization": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "original_sha256",
+                    "prompt_sha256",
+                    "image_sha256",
+                    "target_state_sha256"
+                  ],
+                  "properties": {
+                    "original_sha256": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "prompt_sha256": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "image_sha256": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "target_state_sha256": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "boundary_sha256": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    }
+                  }
+                }
+              }
+            },
+            "boundary_tradeoff": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "previous_job"
+              ],
+              "properties": {
+                "previous_job": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "intent": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "导演剪辑意图；preserve_motion、match_cut、new_angle、intentional_discontinuity 为建议标准值，允许原创描述。"
+                },
+                "preserve": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "change": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "description": "后续非继承策略的跨段权衡；引用母稿实际紧邻生成单位，保留与改变的状态由导演语义审查。"
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "method": {
+                    "const": "derived_keyframe"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "derived"
+                ]
+              },
+              "else": {
+                "not": {
+                  "required": [
+                    "derived"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "jobs": {
+          "type": "array",
+          "minItems": 1,
+          "description": "可选：把本段镜头按时间顺序分区为多个生成 Job；不写时整段为一个 Job（兼容旧工程）。每个 Job 编译成一个 Scene、独立 prompt 与音频切片，Job 内镜头重新编号为 [Shot 1..N]。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "shots"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^SEG[0-9]{2,}-J[0-9]{2,}$"
+              },
+              "shots": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^SEG[0-9]{2,}-SH[0-9]{2}$"
+                },
+                "description": "本 Job 覆盖的镜头 id（按时间顺序，Job 内唯一）。拆分同一 Shot 时，多个 Job 可分别引用同一 shot id，并用 unit_refs 指明各自承载的生成单元。"
+              },
+              "unit_refs": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "description": "可选：本 Job 承载的 generation_units id，必须按时间顺序连续引用。省略时本 Job 承载 shots 列出的整镜（含其全部生成单元）。",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^SEG[0-9]{2,}-SH[0-9]{2}-U[0-9]{2,}$"
+                }
+              },
+              "prompt_file": {
+                "type": "string",
+                "minLength": 1
+              },
+              "prompt_path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "generation_strategy": {
+                "$ref": "#/$defs/shot/properties/generation_strategy"
+              },
+              "seconds": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "continuity_mode": {
+                "type": "string"
+              },
+              "audio_input_mode": {
+                "enum": [
+                  "inherit",
+                  "delivery_only"
+                ],
+                "description": "默认继承音乐段双轨。仅封装混音的 Job 选择 delivery_only，保留交付轨，驱动轨不送入模型。"
+              },
+              "entry_preparation": {
+                "$ref": "#/$defs/storySegment/properties/entry_preparation"
+              },
+              "visual_dependencies": {
+                "$ref": "#/$defs/storySegment/properties/visual_dependencies"
+              },
+              "action_previsualization": {
+                "$ref": "#/$defs/actionPrevisualization"
+              }
+            }
+          }
+        },
+        "visual_dependencies": {
+          "type": "array",
+          "description": "可选：本段内指定 Shot 的上游静帧依赖。source 使用编译后的 Job/Shot 身份，供正式关键帧/分镜的跨镜头连续性使用；继承维度只允许 pose/blocking/equipment/damage/environment/camera，永久身份/服装/场景仍需本 Job 参考重传。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "shot",
+              "depends_on"
+            ],
+            "properties": {
+              "shot": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "depends_on": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "source",
+                    "inherit"
+                  ],
+                  "properties": {
+                    "source": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "job_id",
+                        "shot"
+                      ],
+                      "properties": {
+                        "job_id": {
+                          "type": "string",
+                          "pattern": "^SEG[0-9]{2,}(-J[0-9]{2,})?$"
+                        },
+                        "shot": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "moment": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "pattern": "^action:[A-Za-z0-9_-]+$"
+                        }
+                      }
+                    },
+                    "inherit": {
+                      "type": "array",
+                      "minItems": 1,
+                      "uniqueItems": true,
+                      "items": {
+                        "enum": [
+                          "pose",
+                          "blocking",
+                          "equipment",
+                          "damage",
+                          "environment",
+                          "camera"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "action_previsualization": {
+          "$ref": "#/$defs/actionPrevisualization"
+        }
+      }
+    },
+    "shot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "start",
+        "end"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^SEG[0-9]{2,}-SH[0-9]{2}$",
+          "description": "按时间顺序编号：SEG01-SH01、SEG01-SH02 …"
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0,
+          "description": "段内相对时间（秒）。"
+        },
+        "end": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "prompt_file": {
+          "type": "string",
+          "minLength": 1
+        },
+        "prompt_path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "motion_refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "可选参考标签：仅在存在编舞参考或母稿自定义标签时填写；v2 不要求动作编号，也不校验编舞对应关系。"
+        },
+        "singing_cues": {
+          "type": "array",
+          "description": "selected 在起唱镜登记本段 lyric_events 序号（从 1 开始），可选连续原词片段。时间由歌词对齐派生。跨切镜不重复起唱。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "line"
+            ],
+            "properties": {
+              "line": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "generation_strategy": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "这个镜头的生成策略（执行合同）：模式、关键帧来源与权责、运动桥接；取舍理由写进 task/director-manuscript.md。",
+          "required": [
+            "mode"
+          ],
+          "properties": {
+            "mode": {
+              "enum": [
+                "ref2va",
+                "i2va",
+                "l2va",
+                "fl2va"
+              ]
+            },
+            "keyframes": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "first": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "source",
+                    "owner"
+                  ],
+                  "properties": {
+                    "source": {
+                      "enum": [
+                        "prev_last_frame",
+                        "asset",
+                        "generated",
+                        "user_supplied"
+                      ]
+                    },
+                    "asset_id": {
+                      "type": "string"
+                    },
+                    "owner": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                },
+                "last": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "source",
+                    "owner"
+                  ],
+                  "properties": {
+                    "source": {
+                      "enum": [
+                        "prev_last_frame",
+                        "asset",
+                        "generated",
+                        "user_supplied"
+                      ]
+                    },
+                    "asset_id": {
+                      "type": "string"
+                    },
+                    "owner": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            },
+            "motion_bridge": {
+              "enum": [
+                "none",
+                "chain",
+                "cut",
+                "dissolve"
+              ]
+            }
+          }
+        },
+        "generation_units": {
+          "type": "array",
+          "minItems": 1,
+          "description": "可选：导演为本 Shot 声明的动作阶段/生成单元（Shot 内局部秒，0 起连续覆盖整个 Shot）。同一 Shot 可映射多个执行单元，但身份仍是这一个 Shot；不把窗口边界写成新剪辑镜头。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "start",
+              "end"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^SEG[0-9]{2,}-SH[0-9]{2}-U[0-9]{2,}$"
+              },
+              "start": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Shot 内局部起点（秒）。"
+              },
+              "end": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "description": "Shot 内局部终点（秒），必须大于 start。"
+              },
+              "action_phase": {
+                "type": "string",
+                "minLength": 1,
+                "description": "可选：这一生成单元承载的可见动作阶段/表演焦点（开放描述，不是固定枚举）。"
+              }
+            }
+          }
+        },
+        "shot_type": {
+          "enum": [
+            "dance",
+            "insert",
+            "establishing"
+          ],
+          "description": "非舞蹈镜头：细节插入 / 环境建立。"
+        },
+        "transition_kind": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "hard_cut",
+            "soft_dissolve",
+            "occlusion_transition",
+            "continuous_camera",
+            "within_shot_reframe",
+            "long_take_phase",
+            "other",
+            null
+          ],
+          "description": "结构化剪辑类型：只有 hard_cut 算计划硬切；叠化/遮挡转场/连续运镜/镜内构图变化/长镜头内部阶段单独声明，reconcile 不把它们当硬切。缺省为 unclassified，不按自由文本猜测。"
+        },
+        "continued_from": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^SEG[0-9]{2,}-SH[0-9]{2}$",
+          "description": "同一导演镜头跨生成段的延续；引用真实上一镜，保持摄影机与人物状态的物理连续性，不要求摄影文字逐字相同。"
+        },
+        "continues_as": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^SEG[0-9]{2,}-SH[0-9]{2}$",
+          "description": "本镜延续到下一生成段的哪个镜头。与那一镜的 continued_from 互指。"
+        },
+        "dance_phrase_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "可选参考标签（编舞舞句身份）。跨 Job 共享同一 dance_phrase_id 时只产生建议性提示（advisory），Python 不强制合并 Job 或要求补写承接声明。"
+        }
+      }
+    },
     "lineartKeyframe": {
       "type": "object",
       "additionalProperties": false,
       "description": "一个由导演明确选定的 Cinematic Storyboard 多格分镜序列：只用于文字与已有参考难以表达的特殊视觉调度；必须绑定同一 Job 内至少两个有序 Panel，每格写清所属 Shot、时间起止、景别、摄影机位置与运动、人物位置/朝向/动作、调度及前后承接；资产 id 固定为 LINEART-<id>。",
-      "required": ["id", "shot_id", "purpose", "why_text_insufficient", "subject", "scene", "panels"],
+      "required": [
+        "id",
+        "shot_id",
+        "purpose",
+        "why_text_insufficient",
+        "subject",
+        "scene",
+        "panels"
+      ],
       "properties": {
-        "id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,48}$"},
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,48}$"
+        },
         "shot_id": {
-          "type": "string", "minLength": 1,
+          "type": "string",
+          "minLength": 1,
           "description": "序列锚点 Shot，必须等于 panels[0].shot_id；用于映射所属 Job 与资产线稿行"
         },
-        "purpose": {"type": "string", "minLength": 4, "description": "这张多格分镜要解决的单一具体导演控制问题；空泛目的不允许，没有明确目的就不生成"},
-        "why_text_insufficient": {"type": "string", "minLength": 6, "description": "为什么现有文字提示词和参考图片不足以准确表达该视觉调度问题；未填写或空泛则拒绝线稿计划"},
-        "subject": {"type": "string", "minLength": 1},
-        "scene": {"type": "string", "minLength": 1},
+        "purpose": {
+          "type": "string",
+          "minLength": 4,
+          "description": "这张多格分镜要解决的单一具体导演控制问题；空泛目的不允许，没有明确目的就不生成"
+        },
+        "why_text_insufficient": {
+          "type": "string",
+          "minLength": 6,
+          "description": "为什么现有文字提示词和参考图片不足以准确表达该视觉调度问题；未填写或空泛则拒绝线稿计划"
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1
+        },
+        "scene": {
+          "type": "string",
+          "minLength": 1
+        },
         "panels": {
-          "type": "array", "minItems": 2,
+          "type": "array",
+          "minItems": 2,
           "description": "按时间与 Shot 顺序排列的连续分镜 Panel；多格表达人物、分镜、运镜、时间与调度，禁止用单张姿势图冒充",
-          "items": {"$ref": "#/$defs/lineartPanel"}
+          "items": {
+            "$ref": "#/$defs/lineartPanel"
+          }
         }
       }
     },
@@ -71,40 +651,99 @@
       "additionalProperties": false,
       "description": "多格分镜中的一个有序 Panel：时间起止以所属 Shot 本地时间轴计；镜头、机位、人物、动作与承接必须能直接指导 H3 时间轴编译。",
       "required": [
-        "shot_id", "time_start", "time_end", "shot_size", "camera_position",
-        "camera_movement", "characters", "blocking", "action", "continuity"
+        "shot_id",
+        "time_start",
+        "time_end",
+        "shot_size",
+        "camera_position",
+        "camera_movement",
+        "characters",
+        "blocking",
+        "action",
+        "continuity"
       ],
       "properties": {
-        "shot_id": {"type": "string", "minLength": 1, "description": "本 Panel 对应的真实计划 Shot id；全部 Panel 必须与锚点 Shot 属于同一 Job"},
+        "shot_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "本 Panel 对应的真实计划 Shot id；全部 Panel 必须与锚点 Shot 属于同一 Job"
+        },
         "time_start": {
           "description": "本 Panel 在所属 Shot 本地时间轴上的起始时间：秒数或 MM:SS[.mmm] / HH:MM:SS[.mmm]，位于 0..Shot 时长",
           "oneOf": [
-            {"type": "number", "minimum": 0},
-            {"type": "string", "pattern": "^(?:\\d{1,2}:)?\\d{1,2}:\\d{2}(?:\\.\\d{1,3})?$"}
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "string",
+              "pattern": "^(?:\\d{1,2}:)?\\d{1,2}:\\d{2}(?:\\.\\d{1,3})?$"
+            }
           ]
         },
         "time_end": {
           "description": "本 Panel 在所属 Shot 本地时间轴上的结束时间：必须晚于 time_start 且不超过 Shot 时长",
           "oneOf": [
-            {"type": "number", "minimum": 0},
-            {"type": "string", "pattern": "^(?:\\d{1,2}:)?\\d{1,2}:\\d{2}(?:\\.\\d{1,3})?$"}
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "string",
+              "pattern": "^(?:\\d{1,2}:)?\\d{1,2}:\\d{2}(?:\\.\\d{1,3})?$"
+            }
           ]
         },
-        "shot_size": {"type": "string", "minLength": 1, "description": "景别（如 extreme wide / wide / medium / close-up）"},
-        "camera_position": {"type": "string", "minLength": 1, "description": "物理摄影机位置、高度、观察方向与相对人物/场景的空间关系"},
+        "shot_size": {
+          "type": "string",
+          "minLength": 1,
+          "description": "景别（如 extreme wide / wide / medium / close-up）"
+        },
+        "camera_position": {
+          "type": "string",
+          "minLength": 1,
+          "description": "物理摄影机位置、高度、观察方向与相对人物/场景的空间关系"
+        },
         "camera_movement": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["type", "direction", "path", "end_framing"],
+          "required": [
+            "type",
+            "direction",
+            "path",
+            "end_framing"
+          ],
           "properties": {
             "type": {
               "type": "string",
-              "enum": ["static", "dolly_in", "dolly_out", "pan", "tilt", "tracking", "orbit", "crane", "other"],
+              "enum": [
+                "static",
+                "dolly_in",
+                "dolly_out",
+                "pan",
+                "tilt",
+                "tracking",
+                "orbit",
+                "crane",
+                "other"
+              ],
               "description": "摄影机运动类型；必须区分推拉、摇、移、跟、环绕、升降与固定，不能全部笼统当作同一种箭头"
             },
-            "direction": {"type": "string", "minLength": 1, "description": "运动方向；静态写 fixed/no movement"},
-            "path": {"type": "string", "minLength": 1, "description": "摄影机运动路径（分镜中红色实线/箭头）；静态写锁定位置"},
-            "end_framing": {"type": "string", "minLength": 1, "description": "运动落幅构图"}
+            "direction": {
+              "type": "string",
+              "minLength": 1,
+              "description": "运动方向；静态写 fixed/no movement"
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1,
+              "description": "摄影机运动路径（分镜中红色实线/箭头）；静态写锁定位置"
+            },
+            "end_framing": {
+              "type": "string",
+              "minLength": 1,
+              "description": "运动落幅构图"
+            }
           }
         },
         "characters": {
@@ -113,19 +752,56 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["label", "position", "orientation", "action"],
+            "required": [
+              "label",
+              "position",
+              "orientation",
+              "action"
+            ],
             "properties": {
-              "label": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,7}$", "description": "跨 Panel 稳定的人物标识，如 A/B/C"},
-              "position": {"type": "string", "minLength": 1, "description": "画面内位置、前后层次与相对距离"},
-              "orientation": {"type": "string", "minLength": 1, "description": "人物朝向与视线/身体方向"},
-              "action": {"type": "string", "minLength": 1, "description": "该 Panel 时间点的人物动作状态"}
+              "label": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,7}$",
+                "description": "跨 Panel 稳定的人物标识，如 A/B/C"
+              },
+              "position": {
+                "type": "string",
+                "minLength": 1,
+                "description": "画面内位置、前后层次与相对距离"
+              },
+              "orientation": {
+                "type": "string",
+                "minLength": 1,
+                "description": "人物朝向与视线/身体方向"
+              },
+              "action": {
+                "type": "string",
+                "minLength": 1,
+                "description": "该 Panel 时间点的人物动作状态"
+              }
             }
           }
         },
-        "blocking": {"type": "string", "minLength": 1, "description": "人物移动路线、遮挡、相对距离与空间调度（分镜中蓝色箭头、绿色目标站位、虚线关系）"},
-        "action": {"type": "string", "minLength": 1, "description": "本 Panel 发生的动作变化与前后状态"},
-        "continuity": {"type": "string", "minLength": 1, "description": "与上一 Panel 的动作、空间、人物或镜头承接关系；首格写开场状态"},
-        "time_gap_reason": {"type": "string", "minLength": 1, "description": "同一 Shot 内本 Panel 与上一 Panel 之间若存在时间空洞，必须写明刻意留白/停顿/动作省略的导演依据；无缝衔接或跨 Shot 时间重置时省略"}
+        "blocking": {
+          "type": "string",
+          "minLength": 1,
+          "description": "人物移动路线、遮挡、相对距离与空间调度（分镜中蓝色箭头、绿色目标站位、虚线关系）"
+        },
+        "action": {
+          "type": "string",
+          "minLength": 1,
+          "description": "本 Panel 发生的动作变化与前后状态"
+        },
+        "continuity": {
+          "type": "string",
+          "minLength": 1,
+          "description": "与上一 Panel 的动作、空间、人物或镜头承接关系；首格写开场状态"
+        },
+        "time_gap_reason": {
+          "type": "string",
+          "minLength": 1,
+          "description": "同一 Shot 内本 Panel 与上一 Panel 之间若存在时间空洞，必须写明刻意留白/停顿/动作省略的导演依据；无缝衔接或跨 Shot 时间重置时省略"
+        }
       }
     },
     "actionPrevisualization": {
@@ -296,1067 +972,6 @@
           }
         }
       ]
-    },
-    "storySegment": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "id",
-        "seconds",
-        "shots"
-      ],
-      "properties": {
-        "id": {
-          "type": "string",
-          "pattern": "^SEG[0-9]{2,}$"
-        },
-        "seconds": {
-          "type": "number",
-          "exclusiveMinimum": 0,
-          "description": "必须等于编排方案里该段的 seconds。"
-        },
-        "single_take_reason": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "可选导演说明；单镜头合法，不以理由字数或存在性作门禁。"
-        },
-        "shots": {
-          "type": "array",
-          "minItems": 1,
-          "items": {
-            "$ref": "#/$defs/shot"
-          }
-        },
-        "entry_preparation": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "method",
-            "source_fit",
-            "reason",
-            "target_state"
-          ],
-          "properties": {
-            "method": {
-              "enum": [
-                "reuse_reference",
-                "inherit_state",
-                "inline_recomposition",
-                "derived_keyframe"
-              ]
-            },
-            "source_fit": {
-              "enum": [
-                "compatible",
-                "mismatch",
-                "unknown",
-                "not_applicable"
-              ]
-            },
-            "reason": {
-              "type": "string",
-              "minLength": 1
-            },
-            "target_state": {
-              "type": "string",
-              "minLength": 1,
-              "description": "实际生成起点的设计摘要；引用或继承已有 Shot/Job 状态，重点记录姿态、机位距离、透视、空间与动态起势。"
-            },
-            "source_basis": {
-              "type": "string",
-              "description": "用户描述、计划继承、视觉观察或未知；不将设计意图当成观察证据。"
-            },
-            "alternatives": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1
-              }
-            },
-            "derived": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "original_file",
-                "prompt_file",
-                "image_file",
-                "image_recipe"
-              ],
-              "properties": {
-                "original_file": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "prompt_file": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "image_file": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "image_recipe": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "materialization": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "required": [
-                    "original_sha256",
-                    "prompt_sha256",
-                    "image_sha256",
-                    "target_state_sha256"
-                  ],
-                  "properties": {
-                    "original_sha256": {
-                      "type": "string",
-                      "pattern": "^[a-f0-9]{64}$"
-                    },
-                    "prompt_sha256": {
-                      "type": "string",
-                      "pattern": "^[a-f0-9]{64}$"
-                    },
-                    "image_sha256": {
-                      "type": "string",
-                      "pattern": "^[a-f0-9]{64}$"
-                    },
-                    "target_state_sha256": {
-                      "type": "string",
-                      "pattern": "^[a-f0-9]{64}$"
-                    },
-                    "boundary_sha256": {
-                      "type": "string",
-                      "pattern": "^[a-f0-9]{64}$"
-                    }
-                  }
-                }
-              }
-            },
-            "boundary_tradeoff": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "previous_job",
-                "intent",
-                "preserve",
-                "change"
-              ],
-              "properties": {
-                "previous_job": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "intent": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "导演剪辑意图；preserve_motion、match_cut、new_angle、intentional_discontinuity 为建议标准值，允许原创描述。"
-                },
-                "preserve": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "change": {
-                  "type": "string",
-                  "minLength": 1
-                }
-              },
-              "description": "后续非继承策略的跨段权衡；引用母稿实际紧邻生成单位，保留与改变的状态由导演语义审查。"
-            }
-          },
-          "allOf": [
-            {
-              "if": {
-                "properties": {
-                  "method": {
-                    "const": "derived_keyframe"
-                  }
-                }
-              },
-              "then": {
-                "required": [
-                  "derived"
-                ]
-              },
-              "else": {
-                "not": {
-                  "required": [
-                    "derived"
-                  ]
-                }
-              }
-            }
-          ]
-        },
-        "action_previsualization": {
-          "$ref": "#/$defs/actionPrevisualization"
-        },
-        "jobs": {
-          "type": "array",
-          "minItems": 1,
-          "description": "可选：把本段镜头按时间顺序分区为多个生成 Job；不写时整段为一个 Job（兼容旧工程）。每个 Job 编译成一个 Scene、独立 prompt 与音频切片，Job 内镜头重新编号为 [Shot 1..N]。",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "id",
-              "shots"
-            ],
-            "properties": {
-              "id": {
-                "type": "string",
-                "pattern": "^SEG[0-9]{2,}-J[0-9]{2,}$"
-              },
-              "shots": {
-                "type": "array",
-                "minItems": 1,
-                "uniqueItems": true,
-                "items": {
-                  "type": "string",
-                  "pattern": "^SEG[0-9]{2,}-SH[0-9]{2}$"
-                },
-                "description": "本 Job 覆盖的镜头 id（按时间顺序，Job 内唯一）。拆分同一 Shot 时，多个 Job 可分别引用同一 shot id，并用 unit_refs 指明各自承载的生成单元。"
-              },
-              "unit_refs": {
-                "type": "array",
-                "minItems": 1,
-                "uniqueItems": true,
-                "description": "可选：本 Job 承载的 generation_units id，必须按时间顺序连续引用。省略时本 Job 承载 shots 列出的整镜（含其全部生成单元）。",
-                "items": {
-                  "type": "string",
-                  "minLength": 1,
-                  "pattern": "^SEG[0-9]{2,}-SH[0-9]{2}-U[0-9]{2,}$"
-                }
-              },
-              "prompt_file": {
-                "type": "string",
-                "pattern": "^prompts/seg[0-9]{2,}-j[0-9]{2,}\\.md$"
-              },
-              "seconds": {
-                "type": "number",
-                "exclusiveMinimum": 0
-              },
-              "continuity_mode": {
-                "type": "string"
-              },
-              "audio_input_mode": {
-                "enum": ["inherit", "delivery_only"],
-                "description": "默认继承音乐段双轨。仅封装混音的 Job 选择 delivery_only，保留交付轨，驱动轨不送入模型。"
-              },
-              "entry_preparation": {
-                "$ref": "#/$defs/storySegment/properties/entry_preparation"
-              },
-              "action_previsualization": {
-                "$ref": "#/$defs/storySegment/properties/action_previsualization"
-              },
-              "visual_dependencies": {
-                "$ref": "#/$defs/storySegment/properties/visual_dependencies"
-              }
-            }
-          }
-        },
-        "visual_dependencies": {
-          "type": "array",
-          "description": "可选：本段内指定 Shot 的上游静帧依赖。source 使用编译后的 Job/Shot 身份，供正式关键帧/分镜的跨镜头连续性使用；继承维度只允许 pose/blocking/equipment/damage/environment/camera，永久身份/服装/场景仍需本 Job 参考重传。",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "shot",
-              "depends_on"
-            ],
-            "properties": {
-              "shot": {
-                "type": "integer",
-                "minimum": 1
-              },
-              "depends_on": {
-                "type": "array",
-                "minItems": 1,
-                "items": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "required": [
-                    "source",
-                    "inherit"
-                  ],
-                  "properties": {
-                    "source": {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "required": [
-                        "job_id",
-                        "shot"
-                      ],
-                      "properties": {
-                        "job_id": {
-                          "type": "string",
-                          "pattern": "^SEG[0-9]{2,}(-J[0-9]{2,})?$"
-                        },
-                        "shot": {
-                          "type": "integer",
-                          "minimum": 1
-                        },
-                        "moment": {
-                          "type": [
-                            "string",
-                            "null"
-                          ],
-                          "pattern": "^action:[A-Za-z0-9_-]+$"
-                        }
-                      }
-                    },
-                    "inherit": {
-                      "type": "array",
-                      "minItems": 1,
-                      "uniqueItems": true,
-                      "items": {
-                        "enum": [
-                          "pose",
-                          "blocking",
-                          "equipment",
-                          "damage",
-                          "environment",
-                          "camera"
-                        ]
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "music_interval": {
-          "$ref": "#/$defs/musicInterval"
-        },
-        "performance_events": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/performanceEvent"
-          },
-          "description": "可选：本段可观察的身体节奏事件（与 dance-composition 动作链和音乐拍点对齐），不设数量配额。"
-        }
-      }
-    },
-    "shot": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "id",
-        "start",
-        "end",
-        "size",
-        "camera",
-        "motion_refs"
-      ],
-      "properties": {
-        "singing_cues": {
-          "type": "array",
-          "description": "selected 在起唱镜登记本段 lyric_events 序号（从 1 开始），可选连续原词片段。时间由歌词对齐派生。跨切镜不重复起唱。",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "line"
-            ],
-            "properties": {
-              "line": {
-                "type": "integer",
-                "minimum": 1
-              },
-              "text": {
-                "type": "string",
-                "minLength": 1
-              }
-            }
-          }
-        },
-        "generation_strategy": {
-          "type": "object",
-          "additionalProperties": false,
-          "description": "这个镜头的生成策略：模式、关键帧来源与权责、运动桥接；复杂取舍时才写 rationale。",
-          "required": [
-            "mode"
-          ],
-          "properties": {
-            "mode": {
-              "enum": [
-                "ref2va",
-                "i2va",
-                "l2va",
-                "fl2va"
-              ]
-            },
-            "keyframes": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "first": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "required": [
-                    "source",
-                    "owner"
-                  ],
-                  "properties": {
-                    "source": {
-                      "enum": [
-                        "prev_last_frame",
-                        "asset",
-                        "generated",
-                        "user_supplied"
-                      ]
-                    },
-                    "asset_id": {
-                      "type": "string"
-                    },
-                    "owner": {
-                      "type": "string",
-                      "minLength": 1
-                    }
-                  }
-                },
-                "last": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "required": [
-                    "source",
-                    "owner"
-                  ],
-                  "properties": {
-                    "source": {
-                      "enum": [
-                        "prev_last_frame",
-                        "asset",
-                        "generated",
-                        "user_supplied"
-                      ]
-                    },
-                    "asset_id": {
-                      "type": "string"
-                    },
-                    "owner": {
-                      "type": "string",
-                      "minLength": 1
-                    }
-                  }
-                }
-              }
-            },
-            "motion_bridge": {
-              "enum": [
-                "none",
-                "chain",
-                "cut",
-                "dissolve"
-              ]
-            },
-            "rationale": {
-              "type": "object",
-              "additionalProperties": false,
-              "description": "可选：仅复杂取舍、高风险镜头或失败返修时填写四问；普通镜头不必写。",
-              "required": [
-                "visual_problem",
-                "why_this_mode",
-                "why_keyframes",
-                "why_not_others"
-              ],
-              "properties": {
-                "visual_problem": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "why_this_mode": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "why_keyframes": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "why_not_others": {
-                  "type": "string",
-                  "minLength": 1
-                }
-              }
-            }
-          }
-        },
-        "id": {
-          "type": "string",
-          "pattern": "^SEG[0-9]{2,}-SH[0-9]{2}$",
-          "description": "按时间顺序编号：SEG01-SH01、SEG01-SH02 …"
-        },
-        "generation_units": {
-          "type": "array",
-          "minItems": 1,
-          "description": "可选：导演为本 Shot 声明的动作阶段/生成单元（Shot 内局部秒，0 起连续覆盖整个 Shot）。同一 Shot 可映射多个执行单元，但身份仍是这一个 Shot；不把窗口边界写成新剪辑镜头。",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "id",
-              "start",
-              "end"
-            ],
-            "properties": {
-              "id": {
-                "type": "string",
-                "minLength": 1,
-                "pattern": "^SEG[0-9]{2,}-SH[0-9]{2}-U[0-9]{2,}$"
-              },
-              "start": {
-                "type": "number",
-                "minimum": 0,
-                "description": "Shot 内局部起点（秒）。"
-              },
-              "end": {
-                "type": "number",
-                "exclusiveMinimum": 0,
-                "description": "Shot 内局部终点（秒），必须大于 start。"
-              },
-              "action_phase": {
-                "type": "string",
-                "minLength": 1,
-                "description": "可选：这一生成单元承载的可见动作阶段/表演焦点（开放描述，不是固定枚举）。"
-              }
-            }
-          }
-        },
-        "start": {
-          "type": "number",
-          "minimum": 0,
-          "description": "段内相对时间（秒）。"
-        },
-        "end": {
-          "type": "number",
-          "exclusiveMinimum": 0
-        },
-        "music_event": {
-          "type": "string",
-          "minLength": 1,
-          "description": "这个镜头对应的音乐事件（小节 / 拍 / 重音）。"
-        },
-        "motion_refs": {
-          "type": "array",
-          "minItems": 0,
-          "items": {
-            "type": "string",
-            "pattern": "^M[0-9]{2,}$"
-          },
-          "description": "本镜承载的动作编号（必须在编排方案的同一段里）。"
-        },
-        "motion_detail": {
-          "type": "string",
-          "minLength": 1,
-          "description": "动作链在本镜内的执行细节：编号 + 逐拍的可见结果。"
-        },
-        "visible_action_focus": {
-          "type": "string",
-          "minLength": 1,
-          "description": "这一镜观众要在身体上看到的那一件事（不是镜头运动、不是情绪形容词）。评审逐镜核对：焦点与 motion_refs 是否对得上、是否被机位挡住。"
-        },
-        "shot_id": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "shot-catalog 里的构图编号；库里没有合适组件时填 null，并在编排方案 gaps[] 登记 SHOT 缺口。"
-        },
-        "size": {
-          "type": "string",
-          "minLength": 1,
-          "description": "导演景别描述；已有标准景别为可选词表，允许复合景别及原创描述。"
-        },
-        "subject": {
-          "type": "string",
-          "minLength": 1,
-          "description": "画面主体。"
-        },
-        "visual_goal": {
-          "type": "string",
-          "minLength": 1,
-          "description": "这个镜头要让观众看到什么。"
-        },
-        "necessity": {
-          "type": "string",
-          "minLength": 1,
-          "description": "可选：此镜头的导演意图；表达详略交语义评审。"
-        },
-        "composition": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "人物在画面里的位置及其与空间、前景背景的关系。"
-        },
-        "focus": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "观众先看哪里、之后注意力如何转移；不变则写 null。"
-        },
-        "foreground": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "是否用袖、发、身体或空间元素制造遮挡与层次，及遮挡之后揭示什么。"
-        },
-        "dancer_space": {
-          "$ref": "#/$defs/dancerSpace"
-        },
-        "cut_reason_in": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "为什么从上一镜切到这一镜：切之后观众多看到什么。一段的第一个镜头写它如何从上一生成段进入。"
-        },
-        "cut_reason_out": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "为什么在此离开这一镜；一镜到底或延续到下一生成段的镜头写 null。"
-        },
-        "continued_from": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "pattern": "^SEG[0-9]{2,}-SH[0-9]{2}$",
-          "description": "同一导演镜头跨生成段的延续；引用真实上一镜，保持摄影机与人物状态的物理连续性，不要求摄影文字逐字相同。"
-        },
-        "continues_as": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "pattern": "^SEG[0-9]{2,}-SH[0-9]{2}$",
-          "description": "本镜延续到下一生成段的哪个镜头。与那一镜的 continued_from 互指。"
-        },
-        "concept_shot": {
-          "type": "boolean",
-          "description": "概念镜头（倒影 / 漂浮等非舞技镜头）——只有这类镜头才允许俯拍。"
-        },
-        "camera": {
-          "$ref": "#/$defs/camera"
-        },
-        "transition_in": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "可选：入点转场编号（transition-catalog 的 TR-* 参考编号）或转场说明；普通硬切可省略或填 null。"
-        },
-        "transition_note": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "可选：需要特别说明与上一镜的非默认衔接关系时写；普通硬切无需凑字数。"
-        },
-        "start_state": {
-          "type": "string",
-          "minLength": 1,
-          "description": "起幅人物状态；按实际连续性和剪辑设计承接上一镜，不要求逐字一致。"
-        },
-        "end_state": {
-          "type": "string",
-          "minLength": 1,
-          "description": "结束瞬间的人物状态。"
-        },
-        "handoff_point": {
-          "type": "string",
-          "minLength": 1,
-          "description": "交接点：下一镜从什么动作 / 视线 / 身体方向接。"
-        },
-        "shot_type": {
-          "enum": [
-            "dance",
-            "insert",
-            "establishing"
-          ],
-          "description": "非舞蹈镜头：细节插入 / 环境建立。"
-        },
-        "knowledge_refs": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "pattern": "^L[23]\\.[a-z0-9_]+$"
-          },
-          "uniqueItems": true,
-          "description": "可选：本镜头实际使用的 L2/L3 知识 ID（如 L2.high_speed_camera）。必须是 task/creative_context.json knowledge_policy.select 的子集；项目已选但本镜未声明的风格不注入本镜。"
-        },
-        "still_design": {
-          "type": "object",
-          "additionalProperties": false,
-          "description": "可选：导演为正式关键帧/多格分镜亲自写的三层画面意图，由通用图片生图提示词承载为自然语言；不强制填写、不设固定镜头数，也不构成审美评分。",
-          "properties": {
-            "facts": {
-              "type": "string",
-              "minLength": 1,
-              "description": "第一层 事实一致性：人物、服装、场景、姿态、道具、空间关系与连续性锚点（Carries/New）。"
-            },
-            "composition": {
-              "type": "string",
-              "minLength": 1,
-              "description": "第二层 摄影构图：视觉中心与层级（第一阅读/第二阅读）、前中后景、遮挡、视线、负空间、几何关系与光影层次。"
-            },
-            "narrative": {
-              "type": "string",
-              "minLength": 1,
-              "description": "第三层 电影叙事：本帧与前后镜头/剪辑的关系、情绪变化、尺度递进与高潮位置。"
-            },
-            "motif": {
-              "type": "string",
-              "minLength": 1,
-              "description": "可选：本镜呼应的全片视觉母题形态（构图/服装/道具/光线中的落点）；不强制每镜填写。"
-            }
-          }
-        },
-        "transition_kind": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "enum": [
-            "hard_cut",
-            "soft_dissolve",
-            "occlusion_transition",
-            "continuous_camera",
-            "within_shot_reframe",
-            "long_take_phase",
-            "other",
-            null
-          ],
-          "description": "结构化剪辑类型：只有 hard_cut 算计划硬切；叠化/遮挡转场/连续运镜/镜内构图变化/长镜头内部阶段单独声明，reconcile 不把它们当硬切。缺省为 unclassified，不按自由文本猜测。"
-        },
-        "dance_phrase_id": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "编舞舞句身份。同一非空 dance_phrase_id 的连续镜头优先放在一个连续 Job 内；确需跨 Job/跨 Segment 拆分时，后一个 Job 必须声明 continuity_mode / entry_preparation / continued_from 等真实连续性承接，由 entry_preparation 校验实际状态输入；没有声明承接才阻断。"
-        },
-        "music_interval": {
-          "$ref": "#/$defs/musicInterval"
-        },
-        "performance_events": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/performanceEvent"
-          },
-          "description": "可选：本镜覆盖的身体节奏事件；与 motion_refs 一致，不用镜头运动替代身体事件。"
-        }
-      }
-    },
-    "dancerSpace": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "可选：舞句层面的空间谱。只记录舞者与空间、搭档、镜头的关系，不是静态 blocking，也不是米制坐标。",
-      "required": [
-        "dancers"
-      ],
-      "properties": {
-        "stage_anchor": {
-          "type": "string",
-          "minLength": 1,
-          "description": "空间锚点：舞台中心、后方屏幕、台口、地标等。"
-        },
-        "axis": {
-          "type": "string",
-          "description": "主关系线：谁与谁构成轴线，谁在画左/画右。"
-        },
-        "dancers": {
-          "type": "array",
-          "minItems": 1,
-          "items": {
-            "$ref": "#/$defs/dancerPlacement"
-          }
-        },
-        "phrase_handoff": {
-          "type": "string",
-          "minLength": 1,
-          "description": "结束状态怎样进入下一舞句：重心、朝向、手位、视线、与搭档的接触点。"
-        }
-      }
-    },
-    "dancerPlacement": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "dancer_id"
-      ],
-      "properties": {
-        "dancer_id": {
-          "type": "string",
-          "minLength": 1,
-          "description": "沿用项目已有角色/舞者 ID，不新建编号体系。"
-        },
-        "entry_zone": {
-          "type": "string",
-          "description": "进入本舞句时所处的空间区域。"
-        },
-        "exit_zone": {
-          "type": "string",
-          "description": "离开本舞句时所处的空间区域。"
-        },
-        "support": {
-          "type": "string",
-          "description": "支撑：双脚、单脚、地面、搭档、道具、腾空等。"
-        },
-        "weight": {
-          "type": "string",
-          "description": "重心方向与转移，不写角度数字。"
-        },
-        "facing": {
-          "type": "string",
-          "description": "身体正面朝向与视线方向。"
-        },
-        "path": {
-          "type": "string",
-          "description": "动作路径：直线、弧线、折返、穿过前景/背景等。"
-        },
-        "partner_relation": {
-          "type": "string",
-          "description": "与搭档的前后、遮挡、交换、扶持、推开等关系变化。"
-        },
-        "screen_layer": {
-          "type": "string",
-          "enum": [
-            "foreground",
-            "midground",
-            "background",
-            "crossing"
-          ]
-        },
-        "camera_relation": {
-          "type": "string",
-          "description": "摄影机在舞者哪一侧、怎样跟随/旁观/环绕/被穿过。"
-        }
-      }
-    },
-    "camera": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "摄影设计：固定机位写 movement:null 加 position（或 viewpoint），无需虚构运动路径；运动镜头写 movement 加 position（按需补 path/end_position）；多阶段复杂调度写 trajectory（含方向/行为与落幅）。编号只是速记，自然语言与编号同权。",
-      "anyOf": [
-        {
-          "required": [
-            "trajectory"
-          ]
-        },
-        {
-          "required": [
-            "movement"
-          ],
-          "anyOf": [
-            {
-              "required": [
-                "position"
-              ]
-            },
-            {
-              "required": [
-                "viewpoint"
-              ]
-            }
-          ]
-        }
-      ],
-      "properties": {
-        "viewpoint": {
-          "type": "string",
-          "description": "机位描述：速记编号（I.x）或自然语言物理描述，两者同权；编号可改可省。"
-        },
-        "movement": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "运镜写法：camera-catalog 参考编号或自然语言路径。固定机位填 null。"
-        },
-        "position": {
-          "type": "string",
-          "minLength": 1,
-          "description": "机位的物理位置与高度（非 trajectory 分支与 movement 一起必填，或用 viewpoint；trajectory 分支可省略）。"
-        },
-        "geometry": {
-          "type": "string",
-          "minLength": 1,
-          "description": "距离 / 光轴 / 空间关系，以及由此自然产生的画面（按需表达，不作固定必填）。"
-        },
-        "path": {
-          "type": "string",
-          "minLength": 1,
-          "description": "运镜的物理路径；运动镜头按需补充，固定机位无需填写，trajectory 分支由 behavior 承担。"
-        },
-        "trigger_time": {
-          "type": [
-            "number",
-            "null"
-          ],
-          "minimum": 0,
-          "description": "运镜起脚时间（段内秒）；应落在触发动作的起点或止点附近，是否对齐交评审核对。固定机位写 null 或省略。"
-        },
-        "trigger_ref": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "触发运镜的动作或静止编号。固定机位写 null 或省略。"
-        },
-        "end_position": {
-          "type": "string",
-          "minLength": 1,
-          "description": "画面终点 / 结束构图（有明确结束构图要求时表达；trajectory 分支由各项 end_framing 承担）。"
-        },
-        "trajectory": {
-          "type": "array",
-          "minItems": 1,
-          "description": "一条连续相机轨迹：起幅 → 触发 → 中段行为 → 落幅，可多项；每项各自带触发。",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "at",
-              "behavior",
-              "end_framing"
-            ],
-            "properties": {
-              "at": {
-                "type": [
-                  "number",
-                  "string"
-                ],
-                "description": "本段触发时刻：段内秒数，或拍点字符串（如 2.5s / 第四拍）。"
-              },
-              "behavior": {
-                "type": "string",
-                "minLength": 1,
-                "description": "这一段相机行为：参考编号或自然语言路径。"
-              },
-              "trigger_ref": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "pattern": "^[MH][0-9]{2,}$",
-                "description": "可选：明确引用的动作/静止 ID；非动作触发可用 at 与 trigger_note 描述。"
-              },
-              "end_framing": {
-                "type": "string",
-                "minLength": 1,
-                "description": "这段行为结束时的取景 / 落幅。"
-              },
-              "trigger_note": {
-                "type": "string",
-                "minLength": 1,
-                "description": "可选自由描述：音乐、视线、摄影机自身运动、叙事等触发事件。"
-              }
-            }
-          }
-        },
-        "focus_change": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "焦点变化（前后景换人、视线引导等），没有填 null。"
-        },
-        "locks": {
-          "type": "array",
-          "uniqueItems": true,
-          "items": {
-            "type": "string"
-          },
-          "description": "防简化保护锁 ID（I.0 / I.22 / I.23），与 viewpoint 命名空间分离"
-        }
-      },
-      "allOf": [
-        {
-          "if": {
-            "required": [
-              "movement"
-            ],
-            "properties": {
-              "movement": {
-                "type": "null"
-              }
-            }
-          },
-          "then": {
-            "properties": {
-              "trigger_time": {
-                "type": "null"
-              },
-              "trigger_ref": {
-                "type": "null"
-              }
-            }
-          }
-        }
-      ]
-    },
-    "musicInterval": {
-      "type": "object",
-      "additionalProperties": true,
-      "description": "可选：音乐时间轴上的区间与事实摘要（如 start_s/end_s/bpm/beats/section/accents）。事实来自 music-analysis / cuts_manifest，不另建权威时间线；导演可在此声明本段听到的音乐事件。"
-    },
-    "performanceEvent": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "event_id",
-        "time",
-        "description"
-      ],
-      "properties": {
-        "event_id": {
-          "type": "string",
-          "minLength": 1
-        },
-        "time": {
-          "type": "number",
-          "minimum": 0,
-          "description": "段内相对时间（秒）。"
-        },
-        "end_time": {
-          "type": "number",
-          "minimum": 0
-        },
-        "description": {
-          "type": "string",
-          "minLength": 1,
-          "description": "可见的身体事件：哪一拍发生什么身体动作/发力/停顿/反弹/方向切换。"
-        },
-        "body_mechanics": {
-          "type": "string",
-          "description": "可选：支撑、重心、躯干/四肢分工、速度与惯性。"
-        },
-        "energy": {
-          "type": "string",
-          "description": "可选：能量/力度变化（开放描述，不设枚举）。"
-        },
-        "motion_refs": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "pattern": "^M[0-9]{2,}$"
-          },
-          "description": "关联 dance-composition 中的动作编号。"
-        },
-        "reference_event_id": {
-          "type": "string",
-          "description": "可选：参考分析中对应的动作事件 ID；只作证据链接。"
-        }
-      }
     }
   }
 }

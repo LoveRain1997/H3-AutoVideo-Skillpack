@@ -110,7 +110,7 @@ def plan_checks(plan: dict, r: R, *, engine: str | None = None) -> None:
     # Ordinary single-window policy (e.g. 124 frames) is chosen later by the
     # production compiler and must not reject a director's shot duration here.
     for jid, d, strat in numeric:
-        if d < 4 or d > limits.max_segment_seconds:
+        if d <= 0 or d > limits.max_segment_seconds:
             bad.append(f"{jid}:{d} ({limits.engine}/{strat or 'single_pass'})")
     if bad:
         r.fail("job-duration",

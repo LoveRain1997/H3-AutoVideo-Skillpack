@@ -307,29 +307,42 @@ def validate_prompt_shots(path: Path, index: int, route: str, root: Path,
                 except (OSError, ValueError) as exc:
                     issues.append(Issue("E_DRAMA_PLAN", str(exc), str(source)))
         job = _drama_job(plan, index)
-        if job and plan.get("schema_version") == "drama-director-plan/v2":
+        if job:
             from h3_rules import drama
             audit = drama.Audit()
-            if job.get("h3_mode") == "Ref2VA":
-                drama.audit_ref_sections(body, audit, str(path))
-            scene = next(sc for sc in plan["scenes"] if isinstance(sc, dict) and job in sc.get("jobs", []))
-            lines = {v["line_id"]:v for v in plan.get("dialogue_lines", []) if isinstance(v, dict) and v.get("line_id")}
-            profiles = {v["voice_id"]:v for v in plan.get("voice_profiles", []) if isinstance(v, dict) and v.get("voice_id")}
+            scene = next((sc for sc in (plan.get("scenes") or [])
+                          if isinstance(sc, dict) and job in (sc.get("jobs") or [])), None)
+            lines = {v["line_id"]: v for v in (plan.get("dialogue_lines") or [])
+                     if isinstance(v, dict) and v.get("line_id")}
+            profiles = {v["voice_id"]: v for v in (plan.get("voice_profiles") or [])
+                        if isinstance(v, dict) and v.get("voice_id")}
             import audio_decision
             decision = audio_decision.resolve(plan)
             native = decision["state"] != "READY" or decision.get("strategy") == "native_av" or any(
                 row.get("production_route") == "h3_native"
                 for row in (decision.get("line_routes") or {}).values()
             )
-            if lines and profiles and native:
+            if scene is not None and lines and profiles and native:
                 drama.audit_voice_prompt(body, drama.expected_lines(scene, job, lines), profiles,
                                          audit, str(path), native=True)
             issues.extend(Issue(e["code"], e["msg"], str(path)) for e in audit.errors)
+            if body.count("<d>") != body.count("</d>"):
+                issues.append(Issue("E_DRAMA_VOICE_TAG", "存在未闭合或多余的 <d> 对白标签", str(path),
+                                    repair_class="semantic_preserving"))
+            for m in re.finditer(r"<d>(.*?)</d>", body, re.S):
+                if not re.match(r"^\s*\[[^\[\]\n]+\]", m.group(1)):
+                    issues.append(Issue("E_DRAMA_VOICE_TAG",
+                                        "<d> 标签须采用官方格式 <d>[语言] 台词</d>", str(path),
+                                        repair_class="semantic_preserving"))
         if job:
             refs = job.get("shot_refs") or ([job["shot_id"]] if job.get("shot_id") else [])
             expected = len(refs) if refs else None
             seconds = job.get("duration_seconds")
-            duration = float(seconds) if isinstance(seconds, (int, float)) else None
+            if not isinstance(seconds, (int, float)) and isinstance(job.get("scene_time_range"), (list, tuple)) \
+                    and len(job["scene_time_range"]) == 2 \
+                    and all(isinstance(v, (int, float)) for v in job["scene_time_range"]):
+                seconds = float(job["scene_time_range"][1]) - float(job["scene_time_range"][0])
+            duration = float(seconds) if isinstance(seconds, (int, float)) and seconds > 0 else None
 
     # Map shot numbers to absolute file lines so diagnostics point at the source.
     line_by_shot: dict[int, int] = {}
@@ -341,54 +354,46 @@ def validate_prompt_shots(path: Path, index: int, route: str, root: Path,
 
     parsed = h3syntax.parse_shots(shot_text)
     nums = [s.number for s in parsed.shots]
-    if not nums:
-        return issues + [Issue("E_SHOT_SYNTAX", "正文没有 [Shot 1]", str(path),
-                               repair_class="requires_author",
-                               action="补全镜头正文后复查")]
-    if nums != list(range(1, len(nums) + 1)):
-        issues.append(Issue("E_SHOT_SEQUENCE", f"镜头编号不连续：{nums[:8]}", str(path),
-                            actual=str(nums[:8]), expected="1..N 连续",
-                            repair_class="deterministic_renumber"))
-    if expected is not None and len(nums) != expected:
-        issues.append(Issue(
-            "E_SHOT_COUNT",
-            f"{len(nums)} 个 [Shot] 与分镜 {expected} 个镜头不一致", str(path),
-            actual=f"{len(nums)} shots", expected=f"{expected} shots",
-            repair_class="requires_author"))
-    for parsed_issue in parsed.errors:
-        code = parsed_issue["code"]
-        line = line_by_shot.get(parsed_issue.get("shot")) or parsed_issue.get("line")
-        if code == "E_SHOT_FIRST_TIMESTAMP":
-            issues.append(Issue(
-                "E_SHOT_FIRST_TS", "[Shot 1] 不得带时间码", str(path),
-                line=line, shot=1, actual=parsed_issue.get("matched"),
-                expected="Shot 1 整行不含 MM:SS.mmm",
-                action="FIX_SHOT_SYNTAX: 首镜直接描述画面与动作；后续镜头用 'At MM:SS.mmm' 写切点",
-                repair_class="semantic_preserving"))
-        elif code == "E_SHOT_LATER_UNTIMED":
-            issues.append(Issue("E_SHOT_SYNTAX", parsed_issue["message"], str(path),
-                                line=line, shot=parsed_issue.get("shot"),
-                                expected="后续镜头行首含 At MM:SS.mmm",
-                                repair_class="requires_author"))
-        elif code == "E_SHOT_TIME_ORDER":
-            issues.append(Issue("E_SHOT_ORDER", parsed_issue["message"], str(path),
-                                line=line, shot=parsed_issue.get("shot"),
-                                actual=parsed_issue.get("actual"), expected="切点严格递增",
-                                repair_class="requires_author"))
-    if duration is not None:
-        # Preserve audio measurement precision through the shared conversion
-        # boundary; the 10 ms allowance absorbs float->ms serialization noise only.
-        limit_ms = _timeunits.seconds_to_ms(duration) + 10
-        for shot in parsed.shots[1:]:
-            if shot.timestamp_ms is not None and shot.timestamp_ms > limit_ms:
+    # Single-shot native prose without [Shot 1] labels is legal H3 prompt form.
+    # Shot count (E_SHOT_COUNT) is never enforced against storyboard/shot_refs:
+    # cut count and placement are director decisions in manuscript and prompt.
+    if nums:
+        if nums != list(range(1, len(nums) + 1)):
+            issues.append(Issue("E_SHOT_SEQUENCE", f"镜头编号不连续：{nums[:8]}", str(path),
+                                actual=str(nums[:8]), expected="1..N 连续",
+                                repair_class="deterministic_renumber"))
+        for parsed_issue in parsed.errors:
+            code = parsed_issue["code"]
+            line = line_by_shot.get(parsed_issue.get("shot")) or parsed_issue.get("line")
+            if code == "E_SHOT_FIRST_TIMESTAMP":
                 issues.append(Issue(
-                    "E_SHOT_BEYOND",
-                    f"[Shot {shot.number}] 切点 {_timeunits.format_h3_ms(shot.timestamp_ms)} "
-                    f"超出本段 {_timeunits.format_h3_ms(_timeunits.seconds_to_ms(duration))}", str(path),
-                    line=line_by_shot.get(shot.number), shot=shot.number,
-                    actual=_timeunits.format_h3_ms(shot.timestamp_ms),
-                    expected=f"<= {_timeunits.format_h3_ms(_timeunits.seconds_to_ms(duration))}",
-                    repair_class="requires_author"))
+                    "E_SHOT_FIRST_TS", "[Shot 1] 不得带时间码", str(path),
+                    line=line, shot=1, actual=parsed_issue.get("matched"),
+                    expected="Shot 1 整行不含 MM:SS.mmm",
+                    action="FIX_SHOT_SYNTAX: 首镜直接描述画面与动作；后续镜头用 'At MM:SS.mmm' 写切点",
+                    repair_class="semantic_preserving"))
+            elif code == "E_SHOT_LATER_UNTIMED":
+                issues.append(Issue("E_SHOT_SYNTAX", parsed_issue["message"], str(path),
+                                    line=line, shot=parsed_issue.get("shot"),
+                                    expected="后续镜头行首含 At MM:SS.mmm",
+                                    repair_class="requires_author"))
+            elif code == "E_SHOT_TIME_ORDER":
+                issues.append(Issue("E_SHOT_ORDER", parsed_issue["message"], str(path),
+                                    line=line, shot=parsed_issue.get("shot"),
+                                    actual=parsed_issue.get("actual"), expected="切点严格递增",
+                                    repair_class="requires_author"))
+        if duration is not None:
+            limit_ms = _timeunits.seconds_to_ms(duration) + 10
+            for shot in parsed.shots[1:]:
+                if shot.timestamp_ms is not None and shot.timestamp_ms > limit_ms:
+                    issues.append(Issue(
+                        "E_SHOT_BEYOND",
+                        f"[Shot {shot.number}] 切点 {_timeunits.format_h3_ms(shot.timestamp_ms)} "
+                        f"超出本段 {_timeunits.format_h3_ms(_timeunits.seconds_to_ms(duration))}", str(path),
+                        line=line_by_shot.get(shot.number), shot=shot.number,
+                        actual=_timeunits.format_h3_ms(shot.timestamp_ms),
+                        expected=f"<= {_timeunits.format_h3_ms(_timeunits.seconds_to_ms(duration))}",
+                        repair_class="requires_author"))
     if route == "dance" and expected is not None and (root / "task/storyboard.json").is_file():
         try:
             import dance_singing
@@ -514,11 +519,42 @@ def validate_design(root: Path, route: str, *, plan: dict | None = None,
                                 f"{len(files)} 份提示词，契约要求 {len(expected_map)} 份（segment_plan）"))
         return issues
 
+    # Explicitly declared prompt_file / prompt_path bindings may use custom names.
+    custom_prompts: dict[str, int] = {}
+    try:
+        if route == "dance":
+            import dance_jobs
+            for j in dance_jobs.jobs_for_root(root):
+                rel_pf = str(j.get("prompt_file") or "")
+                seg_idx, job_idx = int(j.get("segment_index") or 1), int(j.get("job_index") or 1)
+                defaults = {f"prompts/seg{seg_idx:02d}.md", f"prompts/seg{seg_idx:02d}-j{job_idx:02d}.md"}
+                if rel_pf and rel_pf not in defaults:
+                    custom_prompts[rel_pf] = seg_idx
+        else:
+            pdoc = plan
+            if pdoc is None and (root / "task/drama/drama-plan.json").is_file():
+                pdoc = json.loads((root / "task/drama/drama-plan.json").read_text(encoding="utf-8-sig"))
+            ordinal = 0
+            for sc in ((pdoc or {}).get("scenes") or []):
+                for j in (sc.get("jobs") or []):
+                    ordinal += 1
+                    pf = j.get("prompt_path") or j.get("prompt_file") if isinstance(j, dict) else None
+                    if pf:
+                        custom_prompts[str(pf).replace("\\", "/")] = ordinal
+    except Exception:
+        pass
+
     rx = _number_re(pc.filename_pattern)
     numbers: list[int] = []
     other_families: set[str] = set()
+    matched_custom: set[str] = set()
     for path in files:
         rel = path.relative_to(root).as_posix()
+        if rel in custom_prompts:
+            matched_custom.add(rel)
+            issues.extend(validate_file(path, pc))
+            issues.extend(validate_prompt_shots(path, custom_prompts[rel], route, root, plan))
+            continue
         m = rx.match(rel)
         if not m:
             issues.append(Issue("E_PROMPT_NAME",
@@ -538,17 +574,20 @@ def validate_design(root: Path, route: str, *, plan: dict | None = None,
             "prompts/ 下混放了不同路线的提示词命名："
             + "、".join(sorted(other_families))))
 
-    if numbers:
+    if numbers and not matched_custom:
         expected_seq = list(range(1, len(numbers) + 1))
         if sorted(numbers) != expected_seq:
             issues.append(Issue(
                 "E_PROMPT_SEQUENCE",
                 f"提示词序号必须从 01 连续；实际 {sorted(numbers)}"))
 
+    missing_custom = [rel for rel in custom_prompts if rel not in matched_custom]
+    for rel in missing_custom:
+        issues.append(Issue("E_COUNT_MISMATCH", f"缺少声明的提示词：{rel}", rel))
     expected = _expected_count(root, pc, plan)
-    if expected is not None and len(files) != expected:
+    if expected is not None and len(matched_custom) + len(numbers) != expected and not missing_custom:
         issues.append(Issue(
             "E_COUNT_MISMATCH",
-            f"{len(files)} 份提示词，契约要求 {expected} 份（{pc.count_source}）"))
+            f"{len(matched_custom) + len(numbers)} 份提示词，契约要求 {expected} 份（{pc.count_source}）"))
 
     return issues

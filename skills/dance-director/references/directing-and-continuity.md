@@ -8,10 +8,10 @@
 
 | 工作域 | 导演要定的东西 | 落到哪 |
 |---|---|---|
-| 创意导演 | 这支 MV 的视觉命题、观众要经历什么、贯穿全片的视觉母题 | `task/art-direction.json` |
-| 音乐戏剧结构 | 乐句、层次、情绪、高潮、留白、歌词事件与节拍；音乐时间点是证据，不是逐拍切镜的要求 | `task/music-analysis.json` + art-direction 的 `music_dramaturgy` |
-| 舞蹈调度 | 动作机制、身体高度、支撑、舞句、Hero、演员空间、动作发展的因果链（完整 Rev1.14 在场） | `task/dance-composition.json` |
-| 摄影与灯光指导 | 观看位置、构图、视差、焦点与光色关系 | storyboard 的镜头设计与 art-direction 的整片摄影基准 |
+| 创意导演 | 这支 MV 的视觉命题、观众要经历什么、贯穿全片的视觉母题 | `task/director-manuscript.md` |
+| 音乐戏剧结构 | 乐句、层次、情绪、高潮、留白、歌词事件与节拍；音乐时间点是证据，不是逐拍切镜的要求 | `task/music-analysis.json` + 导演母稿的音乐戏剧结构段落 |
+| 舞蹈调度 | 动作机制、身体高度、支撑、舞句、Hero、演员空间、动作发展的因果链（完整 Rev1.14 在场） | `task/director-manuscript.md`（动作库 ID 映射兼容时可选写 `task/dance-composition.json`） |
+| 摄影与灯光指导 | 观看位置、构图、视差、焦点与光色关系 | 导演母稿的整片摄影基准与镜头设计 |
 | 剪辑指导 | 镜头组合、镜头时长、切点、视觉呼吸、遮挡揭示、动作跨切、段间连续 | `task/storyboard.json` 的镜头关系 + `task/creative_decisions.json` |
 | 生成导演 | 把以上设计编译成 H3 提示词：多参考图权责、时间轴、Shot 结构、音频、身体状态、引擎能力 | `prompts/segNN.md` |
 
@@ -24,11 +24,10 @@
        ↓
 听歌、取拍点           music-analysis（有音频才做；没音频写 unavailable，不编 BPM）
        ↓
-导演构思               写 task/art-direction.json（Visual Directing Treatment）：
+导演构思               写 task/director-manuscript.md（Visual Directing Treatment，唯一艺术权威）：
                        视觉命题、观众体验、视觉母题、音乐戏剧结构、空间设计、
                        编舞弧线、全片镜头语法、剪辑语法、要被记住的画面；
-                       可选：spine、type_contract、form、
-                       performance_grammar、sound_dramaturgy、fulcrum
+                       结构化 director_intent 块可写 legacy task/art-direction.json
        ↓
 表演与空间调度         先定人物在全片里怎么用空间、和镜头形成什么关系
        ↓
@@ -37,8 +36,8 @@
   （dance-choreography）（h3-camera-director）
   └────────────┬────────────┘
        ↓
-全片镜头时间轴         storyboard.json：Shot Timeline（镜头是导演单位）
-                       + dance-composition.json（身体动作）
+全片镜头时间轴         storyboard.json：Shot Timeline 最小执行合同（镜头是导演单位）
+                       + director-manuscript.md（身体动作与镜头设计全文）
        ↓
 剪辑与转场             哪里切、哪里接、哪里遮挡揭示、哪里一镜到底
        ↓
@@ -57,7 +56,7 @@
 
 ### 2.1A 摄影落实
 
-全片摄影与色彩方案落在 `camera_language`、`cinematic_grammar` 或导演意图已有的造型组。按[物理机位与光色](../../../references/physical-camera-and-movement.md)试演，明确什么跨镜保持、什么随动作改变。
+全片摄影与色彩方案写进 `task/director-manuscript.md` 的摄影基准与镜头设计段落。按[物理机位与光色](../../../references/physical-camera-and-movement.md)试演，明确什么跨镜保持、什么随动作改变。
 
 **相邻段先选段界方案**：写上一段结尾时就写清下一段如何进入，写下段入口时回看上一段出口；明确是真正一镜到底无缝（真实绑定同 Job `windowed_long_video`、Tela `extend_from` 或 ComfyUI `AddGuide`），还是标准影视转场（硬切景别反差、局部特写开场、视线引导、动作匹配剪辑、图形/构图/色彩匹配、前景遮挡、甩镜、插入/反应镜头、拍点硬切或声音桥）。标准转场按本段设计重建第一帧，不要求精确继承上一段支撑脚、重心、衣摆、发丝或运镜；软参考只作外观辅助。声明的衔接不等于模型真的绑定或成片已经接上。
 
@@ -79,15 +78,15 @@
 
 导演必须设计全片的视觉覆盖节奏，而不只是设计动作和镜头：什么时候让观众看完整身体，什么时候切到面部、手、腰胯、腿脚或服装细节，什么时候回到全身建立新的空间关系。局部特写不是“填时间”的装饰，必须对应正在发生的身体事件。
 
-不新增 JSON 文件或字段，直接用 `task/art-direction.json` 已有字段表达：
+不新增 JSON 文件或字段，直接用 `task/director-manuscript.md` 的自然语言段落表达（下表是导演思考维度，不是必填 JSON 字段）：
 
-| 字段 | 要增加的导演判断 |
+| 判断维度 | 要增加的导演判断 |
 |---|---|
-| `camera_language` | 全片采用什么全身与局部的视觉语言，如何随乐句变化 |
-| `editing_grammar` | 哪些动作适合切镜、哪些适合长镜头、哪些适合局部插片 |
-| `high_points` | 如导演选择视觉强调/高点，写清动作与摄影如何共同加强；纯舞、慢板、静止、反高潮或回环作品可省略，不强制每段都有峰值 |
-| `breathing_points` | 如导演选择留白/呼吸/静止，写清其艺术作用或哪些时间用细节覆盖；不强制存在，留白不是长时间静止的默认借口 |
-| `choreographic_arc` | 如导演选择身体弧线，写清动作密度如何展开、保持或回归；也可选择恒定密度、重复、静止或反高潮，慢板不强制制造高潮 |
+| 全片摄影与视觉语言 | 全片采用什么全身与局部的视觉语言，如何随乐句变化 |
+| 剪辑语法 | 哪些动作适合切镜、哪些适合长镜头、哪些适合局部插片 |
+| 高点 | 如导演选择视觉强调/高点，写清动作与摄影如何共同加强；纯舞、慢板、静止、反高潮或回环作品可省略，不强制每段都有峰值 |
+| 留白/呼吸 | 如导演选择留白/呼吸/静止，写清其艺术作用或哪些时间用细节覆盖；不强制存在，留白不是长时间静止的默认借口 |
+| 身体弧线 | 如导演选择身体弧线，写清动作密度如何展开、保持或回归；也可选择恒定密度、重复、静止或反高潮，慢板不强制制造高潮 |
 
 **判断标准**：局部镜头必须让观众看见一个真实的身体动作或表演事件；如果删掉镜头运动后画面里没有动作，这个局部镜头不成立。全身镜头负责让动作可读，局部镜头负责让事件更有观赏性，剪辑负责改变观众观察这些事件的方式。
 
@@ -95,8 +94,8 @@
 
 | 体系 | 负责的问题 | 设计在哪 |
 |---|---|---|
-| Choreography Transition（舞蹈衔接） | 一个动作如何自然发展到下一个舞句 | `dance-composition.json` 的入态/出态 |
-| Shot / Editorial Transition（镜头与剪辑转场） | 摄影机如何改变观察对象、构图、焦点与视觉信息 | `storyboard.json` 每个镜头的 `cut_reason_in` / `cut_reason_out` 与摄影设计 |
+| Choreography Transition（舞蹈衔接） | 一个动作如何自然发展到下一个舞句 | `task/director-manuscript.md` 的动作衔接段落（动作库映射兼容时可写 `dance-composition.json`） |
+| Shot / Editorial Transition（镜头与剪辑转场） | 摄影机如何改变观察对象、构图、焦点与视觉信息 | 导演母稿的镜头设计与提示词；执行事实 `storyboard.json` 的 `transition_kind` |
 | Segment Boundary（生成段界） | 两个独立生成视频之间选真正一镜到底无缝（真实绑定同 Job 窗口化 / Extend / AddGuide）或标准影视转场（写清两侧第一帧；不要求精确继承身体状态与运动方向）；可选软参考仅作外观辅助 | `task/creative_decisions.json` 的 `boundaries[]` |
 
 上一镜头以右手经过脸部收尾，下一镜头从右手特写开始、沿手臂、肩膀、侧脸重新揭示人物——这是剪辑设计，不等于「上一段右手在胸口、下一段右手也在胸口」的身体状态交接。两者可以同时成立，但不能互相冒充。
@@ -117,10 +116,10 @@
 | 段界策略 | 适用 | 执行与落点 |
 |---|---|---|
 | 真实状态延续 | 同一人物、同一动作持续 | 实际状态输入：`runtime_refs`、绑定状态资产、目标状态关键帧或原生首帧/AddGuide/Extend；按 §2.4 与 `references/generation-continuity-policy.md` 落现有字段 |
-| 视觉匹配延续 | 不同人物或空间，但存在可见匹配 | 设计匹配的动作相位、姿态、方向、构图或光影，可配目标状态关键帧；`transition_kind` 与 `start_state`/`end_state` 写清匹配依据 |
-| 有意状态断开 | 独立段落、反差、时间跳跃 | 独立生成，在 `cut_reason_in`/`cut_reason_out` 或 `creative_decisions.boundaries` 写清断开依据；硬切不等于不要连续性，也不把所有切镜强制接上一段尾帧 |
+| 视觉匹配延续 | 不同人物或空间，但存在可见匹配 | 设计匹配的动作相位、姿态、方向、构图或光影，可配目标状态关键帧；在导演母稿与提示词写清匹配依据，执行字段声明 `transition_kind` |
+| 有意状态断开 | 独立段落、反差、时间跳跃 | 独立生成，在导演母稿/提示词或 `creative_decisions.boundaries` 写清断开依据；硬切不等于不要连续性，也不把所有切镜强制接上一段尾帧 |
 
-以上设计写入现有 `storyboard` 的 `cut_reason_in`/`cut_reason_out`、`start_state`/`end_state`、`handoff_point`、`transition_kind` 与 `creative_decisions.boundaries`，参考权责仍用 `director_intent.reference_inputs` 的 `applicable_targets`，不新增镜头组合字段或转场模板。
+以上设计写进 `task/director-manuscript.md` 与提示词，执行事实写 `storyboard.json` 的 `transition_kind`、`entry_preparation` 与 `creative_decisions.boundaries`（v2 最小 schema 不接收 `start_state`/`end_state`/`handoff_point`/`cut_reason` 等艺术字段），参考权责仍用 `director_intent.reference_inputs` 的 `applicable_targets`，不新增镜头组合字段或转场模板。
 
 ### 2.4 每段的四种权威分开
 
@@ -134,7 +133,7 @@
 | 镜头与构图 | 观众从哪里看、看到多大范围 | 导演设计，只存在于 storyboard 与提示词 |
 
 - **普通舞蹈段落（默认）**：动作链可以按乐句连续，但独立生成段之间不能要求精确继承上一段支撑脚、重心、骨盆/躯干朝向、手位、视线、裙摆/头发惯性或道具状态。先把段界设计成标准影视转场：拍点硬切、动作匹配剪辑、局部特写开场、视线引导、前景遮挡揭示、甩镜或声音桥等，下一段按自己的第一帧、景别、视线与动作切点自足开场。可选用上一段 `runtime_refs` 截帧作为外观/动作相位的软参考，但提示词必须写明它只是软视觉锚，不保证精确复现支撑脚、手位或衣摆/发丝运动，也不继承机位与构图。不要因为换了机位就让舞者回到说明性站定姿势；按转场切点直接进入动作。
-- **彻底硬切**：场景、时间或人物组合真正断开时，按标准影视转场写，不要求继承上一段身体状态；仍可继承同一角色的身份、服装与场景主参考。硬切要由镜头提示词中的转场设计 / `scene_opening` 明确表达，不能拿“换机位”当硬切借口。**硬切也不是风格或转场断线**：在出镜/入镜设计里保持或有意对比动势、视线方向、色温/影调、镜头语法/后期特效、服装光线状态与音乐拍点；换景、换装或风格突变给可见触发/过渡桥/清晰理由，避免相邻镜头像两套无关素材硬拼。写翻拍动作及前后镜动作时，同时写出上一镜 `end_state`、所选转场名称与下一镜 `start_state`，不写无法保证的“衣摆/发丝继承”。
+- **彻底硬切**：场景、时间或人物组合真正断开时，按标准影视转场写，不要求继承上一段身体状态；仍可继承同一角色的身份、服装与场景主参考。硬切要由镜头提示词中的转场设计 / `scene_opening` 明确表达，不能拿“换机位”当硬切借口。**硬切也不是风格或转场断线**：在出镜/入镜设计里保持或有意对比动势、视线方向、色温/影调、镜头语法/后期特效、服装光线状态与音乐拍点；换景、换装或风格突变给可见触发/过渡桥/清晰理由，避免相邻镜头像两套无关素材硬拼。写翻拍动作及前后镜动作时，在导演母稿与提示词里同时写出上一镜的出态、所选转场名称与下一镜的入态，不写无法保证的“衣摆/发丝继承”（`start_state`/`end_state` 属于母稿自然语言，不写进 storyboard v2 JSON）。
 - **同一不中断镜头**：先判断导演是否真的要求观众感觉不到中断，再看已锁定引擎的执行能力；单窗上限不是自动拆镜头的艺术规则，约 5 秒只是质量参考。导演设计层不设固定秒数上下限（1 秒、30 秒、60 秒均可）。ComfyUI 普通单窗 15 秒；超过 15 秒的同一不中断长镜头优先同一 Job `windowed_long_video`（`MiniMaxH3ContextWindows`，工程上限 600 秒，Runner 自动注入并整段一份提示词），确需跨 Job 且满足当前政策时拆同 Shot 相邻 Job 并用真实接通的 `MiniMaxH3AddGuide` 引导链（`video.continuity.long_shot`）。Tela 同一不中断长镜头统一由连续生成能力承接：构建层按 Provider 内部机制走同一 Job `windowed_long_video`（按 `17j+5` 网格分窗，AI 写一份完整单 Shot 带时间码提示词，构建期自动编译每窗局部提示词并保证 `||` 块数等于实际窗口数，单 Job 工程防呆上限 600 秒），导演选择分阶段看实际出片再写后段（或基于已有媒体延长）时跨相邻同 `shot_id` Job 走 `tela_extend`（默认前段媒体尾部重编码桥接，Tela 0.6+ CLI 可加 `latent_extend: true` 走 `video.latent_extend` 潜空间直传；不与首尾帧/Pins/分窗混用）。不采用一次直出整条长镜头、不做连续接力的路线。1 秒级短段按网格实际生成；默认 Native Duration First，不把预设帧数当硬性生成条件，只有显式交付裁切或舞蹈 Job 级音乐对齐才按目标时间重定时。新增执行单元/窗口必须留在同一 Shot 身份与全局时间轴里，不写成新剪辑镜头。工作流与媒体输入必须真实接通，不能只在文档里写节点名。判定与验收见 `references/generation-continuity-policy.md`。
 - 没有有效 AddGuide、也没有真实连续镜头设计时，不得仅靠文字声称「已连续续接」；按独立生成设计，用镜头语言完成转场。
 - 姿势参考图只提供开场姿态几何，不提供身份、服装与环境；身份图不规定开场姿态。两者冲突时按本表分工，不靠一句「同一个人」含糊过去。
@@ -149,11 +148,11 @@
 - **必须有后续**：开场 pose 要能进入下一拍动作或镜头拉开；不能是一个漂亮但接不上舞蹈的摆拍。
 - **接线**：生成图先登记 `reference-map`；原生首帧只在模型 `first_frame_anchor: native` 且模板真实接住 `first_frame` 时声明，否则只能作为普通 `<Picture N>` 软参考。后续段只继承身份/服装/风格，不继承特写裁切和姿势。
 
-**阻尼式抵达与停驻（按需）**：Hero、峰值姿态、段尾收束或开场英雄特写若显得突兀，先查它缺少哪段过程，而不是继续加动作——进入前有没有预备或加速路径，抵达目标构图时身体与/或摄影机有没有减速落幅，停驻是否“大运动停止、小运动继续”，头发/衣摆/饰品是否晚于躯干平息，出口是否从当前姿态借力启动。需要时读 [阻尼式节奏编舞](../../../references/film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md)（`L2.damped_kinetic_choreography`），把判断写进现有 `storyboard` / `dance-composition` 与提示词；不固化成每秒一次停顿，也不与 §2.5 的开场英雄关键帧构图判断混为一谈。
+**阻尼式抵达与停驻（按需）**：Hero、峰值姿态、段尾收束或开场英雄特写若显得突兀，先查它缺少哪段过程，而不是继续加动作——进入前有没有预备或加速路径，抵达目标构图时身体与/或摄影机有没有减速落幅，停驻是否“大运动停止、小运动继续”，头发/衣摆/饰品是否晚于躯干平息，出口是否从当前姿态借力启动。需要时读 [阻尼式节奏编舞](../../../references/film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md)（`L2.damped_kinetic_choreography`），把判断写进导演母稿与提示词（不写进 storyboard v2 最小执行 JSON）；不固化成每秒一次停顿，也不与 §2.5 的开场英雄关键帧构图判断混为一谈。
 
 **艺术审阅的触发节奏（一轮建议，不是 release gate）**：一套准备出片的提示词可以读一轮；提示词被实质改写，或分镜/编排/时长/参考图权限发生 material change 时，`plan_version += 1`，可只对改动段补读；错别字、文档措辞不触发。开发阶段也可以随时读一轮，不必等合同检查或“签字”。**评审没有通过状态，不签发质量许可证，不控制能否继续编译或生成**；`review` / `final` 只是作者自己的版本标记，用户决定是否采纳建议、是否出片。
 
-**机位单一权威（Single Authority）**：一个镜头的机位只有一个权威版本，**默认在 storyboard 层手写**——艺术决定在这里发生；提示词层写与分镜同一套机位描述（位置 / 高度 / 距离 / 光轴 / 朝向 / 轨迹）。若导演确实要在提示词层重写机位，允许，但必须在 storyboard 的 `camera` 里显式登记 `delegated_to_prompt: true` 并写一句理由；此时 storyboard 的机位视为作废，评审只以提示词为权威。校验只查一件事：两层是否指向同一权威（要么一致，要么显式委托）——不比较"哪个更艺术"，不判断编号是否合规。手写机位、固定机位、移动机位同权，无编号也合法。
+**机位单一权威（Single Authority）**：一个镜头的机位只有一个权威版本，**写在 `task/director-manuscript.md` 的镜头设计里**——艺术决定在这里发生；提示词层写与母稿同一套机位描述（位置 / 高度 / 距离 / 光轴 / 朝向 / 轨迹）。若导演确实要在提示词层重写机位，允许，但要在母稿的对应镜头设计注明以提示词为准并写一句理由（v2 storyboard 不承载机位艺术字段）。校验只查是否声明了唯一权威——不比较"哪个更艺术"，不判断编号是否合规。手写机位、固定机位、移动机位同权，无编号也合法。
 
 **艺术审核之后必须做一次“经验升级 skill”，否则评审只解决这一版。** 每次艺术审核结束（pass 或 repair）都按四类归档，把评审结论变成下一次的确定性约束：
 
@@ -183,19 +182,19 @@ python -I -X utf8 -B dance-quality-system/selfcheck.py
 **为什么艺术审核要换人**：合同检查只证明结构、引用、时间自洽，它说不出“这段舞好不好看”。写提示词的人会把自己的选择当标准，也会顺手为过门禁调词；换个没参与的人从头看一遍，才能对“动作是否成立、是否好看”负责。这件事靠流程安排，不靠分数证明。
 
 **质量系统（`dance-quality-system/`）是本流程的正式中间层，不是可选设计稿。** 权威产物：
-`dance-composition.json`（编排唯一源）、`storyboard.json`（镜头时间轴唯一源）、`art-direction.json`（导演构思唯一源）、独立审核证据（`task/reviews/prompt-review-calls/`，G1 自检留在会话）、`knowledge_trace.json`（来源证据）。提示词格式与合同看 `python scripts/h3av.py check`（ERROR 自带 Path/Reason/Action）；作品是否成立看主导演自检、独立审核与用户判断，不写 `prompt_audit.json` 或 `art-review.md`。
+`task/director-manuscript.md`（艺术唯一源）、`task/storyboard.json`（`storyboard/v2` 最小执行时间轴唯一源）、独立审核证据（`task/reviews/prompt-review-calls/`，G1 自检留在会话）、`knowledge_trace.json`（来源证据）；`art-direction.json` / `dance-composition.json` 仅在明确兼容或动作库 ID 映射时需要，不是必填权威。提示词格式与合同看 `python scripts/h3av.py check`（ERROR 自带 Path/Reason/Action）；作品是否成立看主导演自检、独立审核与用户判断，不写 `prompt_audit.json` 或 `art-review.md`。
 
 **创意决策（`task/creative_decisions.json`）与它们并列，不是附属说明。** 段间转场、普通参考图 / AddGuide 的路线选择、视觉特效、LoRA 与工作流能力匹配，逐项记录 `use / not_use / unsupported / needs_user_confirmation` 与理由；`not_use` 与 `use` 同样必须写理由（合同见 `references/creative-decisions.md`）。没有这份记录只说明导演没有留下「想过」的证据，评审可以据此提问；它不影响写提示词。
 其中 `lora` 段只写导演层判断；真正的强度与写入授权仍在 `task/lora_decision.json`（`LORA_DECISION.md`）。
-下游 `segment-plan.json` 必须由 `dance-composition.json` 适配生成，不得让 AI 手工维护第二套编舞真相。
+下游 `segment-plan.json` 必须由 `gen_build_config.py derive_dance_segments()` 从 `task/storyboard.json` 派生，不得让 AI 手工维护第二套时间轴或编舞真相（`dance-composition.json` 仅作可选兼容输入）。
 
 **切段与节拍的唯一依据是 `task/cuts_manifest.json`（audio-lyric-splitter 的产物），舞蹈提示词逐段从它生成。** 格式与真实样例一致：`meta` 写 `bpm / beat_sec / bar_sec / phrase_sec / first_downbeat_sec / min_sec / max_sec / target_sec / total_duration / segment_count / accent_legend`，`segments[]` 每段带 `id / seg / start / end / length / file / lyrics / lyric_events / beats[]`（`beats[].local` 是段内相对秒，`global` 是原曲秒，`k` 是拍序号，`accent` 取 `phrase / downbeat / onbeat / offbeat`）。写 `prompts/segNN.md` 时只从这份文件取事实：段时长取 `length`、拍点取 `beats[].local`、唱句与字位取 `lyric_events`；`segment-plan.json` 是它的下游适配（补 handoff、机位摘要、prompt_file），不得另造时间轴，也不另写 `time_contract.json`——总时长只看 `cuts_manifest.json` 的 `meta.total_duration`。
-动作链的合同是「身体机制写清楚」，以 `dance-quality-system/schemas/dance-composition.schema.json` 为唯一权威；十要素是思考清单，不是必填十栏，合同不查配额；
+动作设计以导演母稿的自然语言「身体机制写清楚」为唯一权威；`dance-quality-system/schemas/dance-composition.schema.json` 只在显式使用动作库 ID 映射或旧 v1 兼容工程时校验兼容文件；十要素是思考清单，不是必填十栏，合同不查配额；
 `Dxxx-Ayy` / Hero / Camera / Shot / Transition 编号一律不得混入 `motion.chain`。
 
 **段落类型先于动作评价。** `segment.kind=dance/insert/establishing`：只有 dance 段必须有动作；insert / establishing 段允许 `motions=[]`，但必须写视觉主体、视觉事件与镜头目的，分镜用 `shot_type` 对应。**合同检查不按动作条数、每 8 拍密度、旋转次数或镜头比例评判；这些由写提示词时按当前作品的音乐、歌词与导演设计判断。** 不得为了过合同检查把空镜硬改成舞蹈段。
 
-**动作可以重复、回归、变奏，由作品决定。** 首尾呼应、动机回返时，想留下追溯就写 `reprise_of`（指向早先的动作编号）与可选的 `variation` / `reprise_reason`；不写同样合法，没有次数上限。`floor_layer` 只是说明全片垫底的持续律动。`dance-composition.json`、`storyboard.json`、`knowledge_trace.json` 是支撑创作和追溯的中间产物，不得退化成动作编号台账再由下游机械拼贴成提示词；用户要的主要交付是完整舞蹈设计与可直接生成的完整 H3 prompts。
+**动作可以重复、回归、变奏，由作品决定。** 首尾呼应、动机回返时，想留下追溯就写 `reprise_of`（指向早先的动作编号）与可选的 `variation` / `reprise_reason`；不写同样合法，没有次数上限。`floor_layer` 只是说明全片垫底的持续律动。`director-manuscript.md`、`storyboard.json`、`knowledge_trace.json` 是支撑创作和追溯的产物，不得退化成动作编号台账再由下游机械拼贴成提示词；用户要的主要交付是完整舞蹈设计与可直接生成的完整 H3 prompts。
 
 > **矛盾诊断（建议检查）**：写 H3 提示词前可按 `references/contradiction-audit.md` 检查镜头语法 / 动作时间窗 / 运镜触发 / 参考图权限 / 段间承接 / 声音内容的冲突。
 格式项按报告修；语义冲突交独立评审判断，发现冲突就先解决，但不阻止写草稿或继续生成。

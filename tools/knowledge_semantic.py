@@ -14,8 +14,10 @@ line spans and a short locator excerpt, never a second copy of the full prose.
 from __future__ import annotations
 
 import hashlib
+import importlib.metadata
 import json
 import os
+import platform
 import re
 import shutil
 import statistics
@@ -110,6 +112,10 @@ def unit_classification(path: str, locator: str, cfg: dict, taxonomy_order: dict
     return ordered, provider
 
 
+_AUTHORITY = {"原理": "technique", "实测案例": "case_evidence", "候选": "hypothesis",
+              "失败观察": "failure_observation", "已淘汰": "retired"}
+
+
 def _parse_headings(lines: list[str]) -> list[dict]:
     raw_headings = []
     fence = None
@@ -137,6 +143,21 @@ def _parse_headings(lines: list[str]) -> list[dict]:
         while stack and stack[-1]["level"] >= h["level"]:
             stack.pop()["section_end_line"] = h["start_line"] - 1
         h["ancestors"] = [x["title"] for x in stack if x["level"] >= 2]
+        h["authority"] = stack[-1]["authority"] if stack else None
+        # Only explicit editorial metadata immediately below the heading.
+        for j in range(h["start_line"], n):
+            row = lines[j].strip()
+            if not row:
+                continue
+            if row.startswith("> 知识性质："):
+                kind = row.removeprefix("> 知识性质：").strip()
+                if kind not in _AUTHORITY:
+                    raise ValueError(f"{h['locator']}:{j + 1} 未知知识性质 {kind}")
+                h["authority"] = _AUTHORITY[kind]
+            elif row.startswith("> 适用问题："):
+                h["context"] = row.removeprefix("> 适用问题：").strip()
+            else:
+                break
         stack.append(h)
     while stack:
         stack.pop()["section_end_line"] = n
@@ -334,6 +355,9 @@ def extract_units(contract=None, *, include_body: bool = True,
                     "start_line": part_start,
                     "end_line": part_end,
                     "section_end_line": h["section_end_line"],
+                    "section_start_line": h["start_line"],
+                    "parent_start_line": (parent_h or h)["start_line"],
+                    "parent_end_line": (parent_h or h)["section_end_line"],
                     "part": pi,
                     "part_count": len(parts),
                     "domains": domains,
@@ -341,23 +365,39 @@ def extract_units(contract=None, *, include_body: bool = True,
                     "entry_ids": list(eids),
                     "layer": layer,
                     "kind_hint": kind_hint,
-                    "authority": authority,
+                    "authority": h["authority"] or authority,
                     "source_sha256": sha,
                     "excerpt": _excerpt_of(body),
                 }
                 if include_body:
                     domain_labels = [domain_name_map(contract).get(d, d) for d in domains]
+                    context = h.get("context") if pi > 1 else None
                     u["_embed_text"] = (
                         f"知识域：{'、'.join(domain_labels)}\n"
-                        f"章节：{crumb_text}\n\n{body}")
+                        f"章节：{crumb_text}\n\n" + (context + "\n" if context else "") + body)
                 units.append(u)
     return units
 
 
 def vector_namespace(cfg: dict) -> str:
-    """Embedding compatibility namespace: model, revision, dimension, template version."""
+    """Invalidate local vectors when the actual encoder changes, even on mutable revisions."""
+    from knowledge_embed import model_dir_for
     emb = cfg.get("embedding") or {}
+    model = model_dir_for(emb)
+    files = {}
+    for name in (emb.get("model_file"), "tokenizer.json", "tokenizer_config.json"):
+        if name and (model / name).is_file():
+            stat = (model / name).stat()
+            files[name] = (stat.st_size, stat.st_mtime_ns, stat.st_ino)
+    versions = {}
+    for package in ("onnxruntime", "onnxruntime-gpu", "tokenizers"):
+        try:
+            versions[package] = importlib.metadata.version(package)
+        except importlib.metadata.PackageNotFoundError:
+            pass
     return _canonical_sha({
+        "encoder_files": files, "runtime": versions, "processor": platform.processor(),
+        "max_seq_length": emb.get("max_seq_length", 1024),
         "repo": emb.get("repo"),
         "revision": emb.get("revision", "main"),
         "model_file": emb.get("model_file"),
@@ -379,6 +419,8 @@ def index_compat(contract=None) -> dict:
         "dimension": int(emb.get("dimension", 1024)),
         "unitization": cfg.get("unitization") or {},
         "hnsw_m": int(hnsw.get("M", 16)),
+        "hnsw_ef_construction": hnsw.get("ef_construction", 200),
+        "section_format": 2,
     }
 
 
@@ -386,6 +428,7 @@ def corpus_fingerprint(contract=None, *, corpus_root: Path | None = None) -> tup
     contract = ka._contract(contract)
     cfg = semantic_cfg(contract)
     base = Path(corpus_root).resolve() if corpus_root else ka.REPO.resolve()
+    entries = ka.entries(contract)
     file_hashes = {}
     for rel in corpus_paths(contract, corpus_root=corpus_root):
         p = base / rel
@@ -396,6 +439,10 @@ def corpus_fingerprint(contract=None, *, corpus_root: Path | None = None) -> tup
         file_hashes[rel] = hashlib.sha256(data).hexdigest()
     fp = _canonical_sha({
         "files": file_hashes,
+        "classification": [cfg.get("domains"), cfg.get("domain_assignments")],
+        "entries": {rel: [(eid, bool(entries[eid].get("case")),
+                            bool(entries[eid].get("style")))
+                           for eid in ka.entries_for_path(rel, contract)] for rel in file_hashes},
         "compat": index_compat(contract),
     })
     return fp, file_hashes
@@ -469,29 +516,29 @@ def _load_graph_class():
     return HNSWIndex
 
 
-def _inspect_bundle(idir: Path) -> tuple[str, dict, list[dict], str]:
+def _inspect_bundle(idir: Path) -> tuple[str, dict, list[dict], str, HNSWIndex | None]:
     """Validate bundle shape/consistency without trusting manifest alone.
 
-    Returns (bundle_state, manifest, units, detail) where bundle_state is
+    Returns (bundle_state, manifest, units, detail, graph) where bundle_state is
     'missing', 'corrupt' or 'ok'.
     """
     idir = Path(idir)
     if not all((idir / f).is_file() for f in INDEX_BUNDLE_FILES):
-        return "missing", {}, [], "index bundle files missing"
+        return "missing", {}, [], "index bundle files missing", None
     try:
         manifest = json.loads((idir / "manifest.json").read_text(encoding="utf-8"))
         units = json.loads((idir / "units.json").read_text(encoding="utf-8"))
         if manifest.get("schema") != INDEX_MANIFEST_SCHEMA or not isinstance(units, list):
-            return "corrupt", {}, [], "manifest schema or units list invalid"
+            return "corrupt", {}, [], "manifest schema or units list invalid", None
         graph = HNSWIndex.load(idir / "graph.npz", idir / "graph.json")
         if len(units) != len(graph.vectors) or manifest.get("units") != len(units):
             return "corrupt", manifest, units, (
-                f"units({len(units)})/manifest({manifest.get('units')})/vectors({len(graph.vectors)}) mismatch")
+                f"units({len(units)})/manifest({manifest.get('units')})/vectors({len(graph.vectors)}) mismatch"), None
         if len(graph.graph) != len(units):
-            return "corrupt", manifest, units, "graph adjacency count mismatch"
-        return "ok", manifest, units, ""
+            return "corrupt", manifest, units, "graph adjacency count mismatch", None
+        return "ok", manifest, units, "", graph
     except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
-        return "corrupt", {}, [], f"{type(exc).__name__}: {exc}"
+        return "corrupt", {}, [], f"{type(exc).__name__}: {exc}", None
 
 
 def check_semantic_config(contract=None) -> list[dict]:
@@ -575,7 +622,10 @@ def check_semantic_config(contract=None) -> list[dict]:
             issues.append(ka._issue("E_KNOWLEDGE_SEMANTIC_CONFIG", ka.CONTRACT_REL,
                                     f"语义语料文件缺少知识域分类（无 path 或目录 prefix 规则）：{rel}"))
     ret = cfg.get("retrieval") or {}
-    for key, lo, hi in (("rrf_k", 1, 10000), ("mmr_lambda", 0.0, 1.0)):
+    if ret.get("backend", "exact") not in ("exact", "hnsw"):
+        issues.append(ka._issue("E_KNOWLEDGE_SEMANTIC_CONFIG", ka.CONTRACT_REL,
+                                "retrieval.backend 必须是 exact 或 hnsw"))
+    for key, lo, hi in (("rrf_k", 1, 10000), ("mmr_lambda", 0.0, 1.0), ("parent_max_chars", 1, 100000)):
         if key in ret and (not isinstance(ret[key], (int, float)) or isinstance(ret[key], bool)
                            or not (lo <= float(ret[key]) <= hi)):
             issues.append(ka._issue("E_KNOWLEDGE_SEMANTIC_CONFIG", ka.CONTRACT_REL,
@@ -583,14 +633,15 @@ def check_semantic_config(contract=None) -> list[dict]:
     return issues
 
 
-def index_status(contract=None, *, index_path: Path | None = None,
+def index_status(contract=None, *, index_path: Path | None = None, _bundle=None,
                  corpus_root: Path | None = None) -> dict:
     from knowledge_embed import model_dir_for
     cfg = semantic_cfg(contract)
     idir = Path(index_path) if index_path else index_dir()
     mdir = model_dir_for(cfg.get("embedding") or {})
     fp, _ = corpus_fingerprint(contract, corpus_root=corpus_root)
-    bundle_state, manifest, _units, detail = _inspect_bundle(idir)
+    bundle_state, manifest, _, detail, _ = _bundle or _inspect_bundle(idir)
+    compatible = manifest.get("index_compat") == index_compat(contract)
     model_ok = (mdir / (cfg.get("embedding") or {}).get("model_file", "")).is_file() \
         and (mdir / "tokenizer.json").is_file()
 
@@ -598,7 +649,7 @@ def index_status(contract=None, *, index_path: Path | None = None,
         state = "not_built"
     elif bundle_state == "corrupt":
         state = "corrupt"
-    elif manifest.get("index_compat") != index_compat(contract):
+    elif not compatible:
         state = "incompatible"
     elif manifest.get("fingerprint") != fp:
         state = "stale"
@@ -613,7 +664,7 @@ def index_status(contract=None, *, index_path: Path | None = None,
         "model_repo": (cfg.get("embedding") or {}).get("repo"),
         "fingerprint": fp,
         "built_fingerprint": manifest.get("fingerprint"),
-        "index_compat_match": manifest.get("index_compat") == index_compat(contract),
+        "index_compat_match": compatible,
         "units": manifest.get("units"),
         "source_files": manifest.get("source_files"),
         "hnsw": cfg.get("hnsw"),
@@ -718,7 +769,7 @@ def _build_index_locked(*, force: bool, rebuild: bool, progress, contract,
             (staging / "manifest.json").write_text(
                 json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
 
-            ok_state, _, _, why = _inspect_bundle(staging)
+            ok_state, _, _, why, _ = _inspect_bundle(staging)
             if ok_state != "ok":
                 raise RuntimeError(f"staged index failed self-check: {why}")
 
@@ -766,90 +817,81 @@ def _fallback_navigation(queries: list[str]) -> dict:
     }
 
 
-def _ensure_ready_for_search(*, contract, idir: Path, corpus_root, embedder,
-                             auto_refresh: bool, queries: list[str],
-                             force_rebuild_once: bool = False):
-    """Return (status_dict, auto_refreshed_bool, error_result_or_None)."""
-    st = index_status(contract, index_path=idir, corpus_root=corpus_root)
-    need = st["status"] != "ready" or force_rebuild_once
-    if not need:
-        return st, False, None
-    if not auto_refresh:
-        code = {
-            "not_built": "INDEX_NOT_BUILT",
-            "stale": "INDEX_STALE",
-            "incompatible": "INDEX_INCOMPATIBLE",
-            "corrupt": "INDEX_CORRUPT",
-        }.get(st["status"], "INDEX_NOT_READY")
-        return st, False, {
-            **st,
-            "status": code,
-            "index_status": st["status"],
-            "reason": "本地 HNSW 索引未就绪（已按 --no-auto-refresh 关闭自动刷新）。",
-            "next": "python scripts/h3av.py knowledge index --build（模型或结构迁移时用 --rebuild）",
-            "fallback": _fallback_navigation(queries),
-        }
+def _search_snapshot(contract, idir, corpus_root, embedder, auto_refresh, queries):
+    """Check and consume one locked snapshot. Encode queries only after releasing the lock."""
+    state = "unknown"
     try:
         with _IndexLock(idir):
-            st_now = index_status(contract, index_path=idir, corpus_root=corpus_root)
-            if st_now["status"] != "ready" or force_rebuild_once:
-                full = force_rebuild_once or st_now["status"] in ("incompatible", "corrupt")
-                _build_index_locked(force=True, rebuild=full, progress=None, contract=contract,
-                                    idir=idir, embedder=embedder, corpus_root=corpus_root,
-                                    max_attempts=3)
-            st_after = index_status(contract, index_path=idir, corpus_root=corpus_root)
-            if st_after["status"] != "ready":
-                raise RuntimeError(f"refresh finished but index status is {st_after['status']}")
-        return st_after, True, None
+            bundle = _inspect_bundle(idir)
+            st = index_status(contract, index_path=idir, corpus_root=corpus_root, _bundle=bundle)
+            state = st["status"]
+            if state == "ready":
+                return bundle, False, None
+            if not auto_refresh:
+                return None, False, {
+                    **st, "status": "INDEX_" + state.upper(), "index_status": state,
+                    "reason": "本地语义索引未就绪，已关闭自动刷新。",
+                    "next": "python scripts/h3av.py knowledge index --build",
+                    "fallback": _fallback_navigation(queries),
+                }
+            _build_index_locked(force=True, rebuild=state in ("incompatible", "corrupt"),
+                                progress=None, contract=contract, idir=idir, embedder=embedder,
+                                corpus_root=corpus_root, max_attempts=3)
+            bundle = _inspect_bundle(idir)
+            after = index_status(contract, index_path=idir, corpus_root=corpus_root, _bundle=bundle)
+            if after["status"] != "ready":
+                raise RuntimeError(f"refresh finished but index status is {after['status']}")
+            return bundle, True, None
     except (OSError, RuntimeError, ValueError) as exc:
-        return st, False, {
-            "status": "INDEX_UNAVAILABLE",
-            "index_status": st["status"],
-            "reason": f"语义索引自动恢复失败：{type(exc).__name__}: {exc}",
-            "next": "检查 config/requirements-knowledge.txt 依赖与网络，或手动执行 python scripts/h3av.py knowledge index --build",
+        return None, False, {
+            "status": "INDEX_UNAVAILABLE", "index_status": state,
+            "reason": f"语义索引读取失败：{type(exc).__name__}: {exc}",
+            "next": "检查本地模型与依赖，或执行 python scripts/h3av.py knowledge index --build",
             "fallback": _fallback_navigation(queries),
         }
 
 
-def _source_section_text(rel: str, locator: str, corpus_root: Path | None) -> dict:
-    """Read a heading section (including nested headings) live from Markdown."""
-    import reading_receipt as rr
+def _expand_results(rows, units, detail, corpus_root, parent_limit):
+    """Read each source once and expand only within its current indexed boundaries."""
     base = Path(corpus_root).resolve() if corpus_root else ka.REPO.resolve()
-    target = (base / rel).resolve()
-    if not target.is_relative_to(base) or not target.is_file():
-        return {"text": None, "text_error": f"source missing: {rel}"}
-    data = target.read_bytes().replace(b"\r\n", b"\n")
-    for row in rr._outline(data.splitlines(keepends=True)):
-        span, title = row.decode("utf-8").strip().split(" ", 1)
-        if title.strip() == locator.strip():
-            s, e = (int(x) for x in span.split("-"))
-            lines = data.splitlines(keepends=True)[s - 1:e]
-            text = b"".join(lines).decode("utf-8")
-            return {"text": text, "text_start_line": s, "text_end_line": e,
-                    "text_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest()}
-    return {"text": None, "text_error": f"locator not found in current file: {locator}"}
-
-
-def _source_units_text(units_list: list[dict], corpus_root: Path | None) -> dict:
-    """Read full source text for all units represented by one (possibly collapsed) result."""
-    if not units_list:
-        return {"text": None, "text_error": "no units"}
-    u0 = units_list[0]
-    base = Path(corpus_root).resolve() if corpus_root else ka.REPO.resolve()
-    target = (base / u0["path"]).resolve()
-    if not target.is_relative_to(base) or not target.is_file():
-        return {"text": None, "text_error": f"source missing: {u0['path']}"}
-    lines = target.read_bytes().replace(b"\r\n", b"\n").splitlines(keepends=True)
-    s = min(int(x["start_line"]) for x in units_list)
-    e = max(int(x["end_line"]) for x in units_list)
-    text = b"".join(lines[s - 1:e]).decode("utf-8")
-    return {"text": text, "text_start_line": s, "text_end_line": e,
-            "text_units": len(units_list),
-            "text_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest()}
-
-
-def _source_unit_text(u: dict, corpus_root: Path | None) -> dict:
-    return _source_units_text([u], corpus_root)
+    sources = {}
+    delivered = {}
+    for row, unit in zip(rows, units):
+        path = unit["path"]
+        if path not in sources:
+            target = (base / path).resolve()
+            if not target.is_relative_to(base) or not target.is_file():
+                sources[path] = None
+            else:
+                data = target.read_bytes().replace(b"\r\n", b"\n")
+                lines = data.decode("utf-8-sig").splitlines(keepends=True)
+                retired = [h["start_line"] for h in _parse_headings(lines)
+                           if h["authority"] == "retired"] if detail == "l3" else []
+                sources[path] = (hashlib.sha256(data).hexdigest(), lines, retired)
+        source = sources[path]
+        if not source or source[0] != unit["source_sha256"]:
+            row.update(text=None, text_error=f"source missing or changed: {path}")
+            continue
+        _, lines, retired = source
+        start, end = unit["start_line"], unit["end_line"]
+        row["text_scope"] = "unit"
+        if detail == "l3":
+            a, b = unit["parent_start_line"], unit["parent_end_line"]
+            if any(a <= line <= b for line in retired):
+                row["parent_skipped"] = "retired_section"
+            elif sum(map(len, lines[a - 1:b])) > parent_limit:
+                row["parent_skipped"] = "size"
+            else:
+                start, end = a, b
+                row["text_scope"] = "parent"
+        row.update(text_start_line=start, text_end_line=end)
+        key = (path, start, end)
+        if key in delivered:
+            row["text_ref"] = delivered[key]
+            continue
+        delivered[key] = row["unit_id"]
+        text = "".join(lines[start - 1:end])
+        row.update(text=text, text_sha256=hashlib.sha256(text.encode("utf-8")).hexdigest())
 
 
 def _file_state(path: str, contract, states: dict) -> tuple[str, str]:
@@ -887,7 +929,7 @@ def _resolve_domain_filter(values, contract=None) -> set[str]:
 def semantic_search(queries, *, route=None, root=None, limit=None, ef=None, domains=None,
                     contract=None, index_path: Path | None = None, embedder=None,
                     auto_refresh: bool = True, mmr: bool = False,
-                    mmr_lambda: float | None = None, exact: bool = False,
+                    mmr_lambda: float | None = None, exact: bool | None = None,
                     detail: str = "l1", corpus_root: Path | None = None,
                     _builder=None) -> dict:
     """Multi-intent retrieval: batch query encoding -> HNSW (or exact) -> RRF -> optional MMR.
@@ -901,6 +943,7 @@ def semantic_search(queries, *, route=None, root=None, limit=None, ef=None, doma
     if isinstance(queries, str):
         queries = [queries]
     clean_q = [q.strip() for q in (queries or []) if isinstance(q, str) and q.strip()]
+    clean_q = list(dict.fromkeys(clean_q))
     if not clean_q:
         raise ValueError("至少提供一个非空语义检索意图")
     if len(clean_q) > 16:
@@ -910,6 +953,8 @@ def semantic_search(queries, *, route=None, root=None, limit=None, ef=None, doma
     domain_filter = _resolve_domain_filter(domains, contract)
     hcfg = cfg["hnsw"]
     ret_cfg = cfg.get("retrieval") or {}
+    if exact is None:
+        exact = ret_cfg.get("backend", "exact") == "exact" and ef is None
     top_k = int(limit or hcfg["top_k"])
     if not 1 <= top_k <= 50:
         raise ValueError("top_k/limit 必须在 1..50 之间")
@@ -922,45 +967,11 @@ def semantic_search(queries, *, route=None, root=None, limit=None, ef=None, doma
     states_map = policy["entry_states"]
     ents = ka.entries(contract)
 
-    auto_refreshed = False
-    graph = None
-    units = None
-    last_problem = None
-    for load_attempt in range(2):
-        st, refreshed, err = _ensure_ready_for_search(
-            contract=contract, idir=idir, corpus_root=corpus_root, embedder=embedder,
-            auto_refresh=auto_refresh, queries=clean_q,
-            force_rebuild_once=(load_attempt > 0))
-        if err is not None:
-            return err
-        auto_refreshed = auto_refreshed or refreshed
-        try:
-            with _IndexLock(idir):
-                st_lock = index_status(contract, index_path=idir, corpus_root=corpus_root)
-                if st_lock["status"] != "ready":
-                    last_problem = f"snapshot status {st_lock['status']}"
-                    continue
-                bundle_state, manifest, units, detail_msg = _inspect_bundle(idir)
-                if bundle_state != "ok":
-                    last_problem = detail_msg
-                    continue
-                graph = HNSWIndex.load(idir / "graph.npz", idir / "graph.json")
-            break
-        except (OSError, ValueError, KeyError, TypeError) as exc:
-            last_problem = f"{type(exc).__name__}: {exc}"
-            graph = None
-
-    if graph is None or units is None:
-        if not auto_refresh:
-            return {"status": "INDEX_CORRUPT", "reason": f"索引读取异常：{last_problem}",
-                    "fallback": _fallback_navigation(clean_q)}
-        return {
-            "status": "INDEX_UNAVAILABLE",
-            "index_status": "corrupt",
-            "reason": f"索引自恢复后仍无法读取一致快照：{last_problem}",
-            "fallback": _fallback_navigation(clean_q),
-        }
-
+    bundle, auto_refreshed, err = _search_snapshot(
+        contract, idir, corpus_root, embedder, auto_refresh, clean_q)
+    if err is not None:
+        return err
+    _, _, units, _, graph = bundle
     path_state_cache: dict[str, tuple[str, str]] = {}
     allowed = np.ones(len(units), dtype=bool)
     excluded_entries: set[str] = set()
@@ -969,6 +980,9 @@ def semantic_search(queries, *, route=None, root=None, limit=None, ef=None, doma
         if p not in path_state_cache:
             path_state_cache[p] = _file_state(p, contract, states_map)
         layer, state = path_state_cache[p]
+        if u["authority"] == "retired":
+            allowed[i] = False
+            continue
         if domain_filter and not (set(u["domains"]) & domain_filter):
             allowed[i] = False
             continue
@@ -1004,11 +1018,11 @@ def semantic_search(queries, *, route=None, root=None, limit=None, ef=None, doma
 
     # Collapse multiple natural-block parts of the same heading into one section candidate
     # so a long section cannot occupy several top-k slots with adjacent fragments.
-    section_groups: dict[tuple[str, str], list[int]] = {}
+    section_groups: dict[tuple[str, int], list[int]] = {}
     for idx in rrf_scores:
         u = units[idx]
-        section_groups.setdefault((u["path"], u["locator"]), []).append(idx)
-    rep_for_group: list[tuple[tuple[str, str], int, list[int]]] = []
+        section_groups.setdefault((u["path"], u["section_start_line"]), []).append(idx)
+    rep_for_group: list[tuple[tuple[str, int], int, list[int]]] = []
     for key, members in section_groups.items():
         ordered_members = sorted(
             members, key=lambda i: (-rrf_scores[i], -best_score[i], best_rank[i], i))
@@ -1016,20 +1030,26 @@ def semantic_search(queries, *, route=None, root=None, limit=None, ef=None, doma
 
     group_members = {rep: members for _, rep, members in rep_for_group}
     sec_rrf: dict[int, float] = {}
+    leaders = {}
     for _, rep, members in rep_for_group:
         q_best_rank: dict[str, int] = {}
         for m_idx in members:
             for item in matched.get(m_idx, []):
                 q_best_rank[item["query"]] = min(q_best_rank.get(item["query"], 999999), item["rank"])
+        for q, rank in q_best_rank.items():
+            if rank == 1:
+                leaders[q] = rep
         sec_rrf[rep] = sum(1.0 / (rrf_k + r) for r in q_best_rank.values())
     candidate_ids = [rep for _, rep, _ in rep_for_group]
     candidates_rrf = [sec_rrf[i] for i in candidate_ids]
 
+    # Protect each independent question's best chapter before filling by fusion.
+    seeds = list(dict.fromkeys(leaders[q] for q in clean_q if q in leaders))[:top_k]
     if mmr and candidate_ids:
         lam = float(mmr_lambda if mmr_lambda is not None else ret_cfg.get("mmr_lambda", 0.7))
         max_rrf = max(candidates_rrf) or 1.0
-        remaining = list(range(len(candidate_ids)))
-        picked: list[int] = []
+        remaining = [i for i, ci in enumerate(candidate_ids) if ci not in seeds]
+        picked = [candidate_ids.index(ci) for ci in seeds]
         while remaining and len(picked) < top_k:
             best_choice = None
             best_val = None
@@ -1052,9 +1072,13 @@ def semantic_search(queries, *, route=None, root=None, limit=None, ef=None, doma
         ordered_reps = sorted(
             candidate_ids,
             key=lambda i: (-sec_rrf[i], -best_score[i], best_rank[i], i))
-        final_idxs = ordered_reps[:top_k]
+        final_idxs = (seeds + [ci for ci in ordered_reps if ci not in seeds])[:top_k]
         order_ranks = {ci: rank for rank, ci in enumerate(final_idxs, 1)}
 
+    def quote(value):
+        return "'" + str(value).replace("'", "''") + "'"
+
+    scope = (" --project " + quote(root) if root else "") + (" --route " + quote(route) if route else "")
     rel_map = ka.browse_relation_map(states_map, contract)
     results = []
     dmap = domain_name_map(contract)
@@ -1110,16 +1134,13 @@ def semantic_search(queries, *, route=None, root=None, limit=None, ef=None, doma
             "source_version": u["source_sha256"][:12],
             "related": related,
             "chapter_command": (
-                f"python scripts/h3av.py knowledge chapter --path {u['path']} "
-                f"--locator '{u.get('parent_locator', u['locator'])}'"),
+                f"python scripts/h3av.py knowledge chapter --path {quote(u['path'])} "
+                f"--locator {quote(u['locator'])} --line {u['section_start_line']}{scope}"),
         }
-        if detail == "l2":
-            member_units = [units[i] for i in group_members.get(ci, [ci])]
-            row.update(_source_units_text(member_units, corpus_root))
-        elif detail == "l3":
-            row.update(_source_section_text(u.get("parent_path", u["path"]),
-                                            u.get("parent_locator", u["locator"]), corpus_root))
         results.append(row)
+    if detail != "l1":
+        _expand_results(results, [units[i] for i in final_idxs], detail, corpus_root,
+                        int(ret_cfg.get("parent_max_chars", 6000)))
 
     out = {
         "status": "OK",
@@ -1133,6 +1154,7 @@ def semantic_search(queries, *, route=None, root=None, limit=None, ef=None, doma
         "model": cfg["embedding"]["repo"],
         "parameters": {"M": hcfg["M"], "ef_search": ef or hcfg["ef_search"], "top_k": top_k},
         "queries": clean_q,
+        "queries_without_top_hit": [q for q in clean_q if leaders.get(q) not in final_idxs],
         "domain_filter": sorted(domain_filter) if domain_filter else [],
         "available_units": int(allowed.sum()),
         "total_units": len(units),
@@ -1141,7 +1163,7 @@ def semantic_search(queries, *, route=None, root=None, limit=None, ef=None, doma
         "authority_boundary": ("向量相似度与 RRF 只定位候选知识，不是模型支持状态、Provider 参数版本或生产合同的技术权威；"
                                "精确状态查 capability list --id，参数与合同以 Schema/能力目录为准。"
                                "l1 摘要不是已读正文；l2/l3 正文实时读自当前 Markdown 原文，仍需导演判断创作适用性。"),
-        "next": "按需用 --detail l2（命中单元正文）/ --detail l3（父章节完整正文）或 knowledge chapter 展开；关联扩展用 knowledge browse --route R --around <entry_ids>",
+        "next": "按需用 --detail l2 读命中原文，l3 在预算内展开父节，text_ref 指向已返回的 unit_id。完整章节用 knowledge chapter；关联扩展用 knowledge browse --route R --around <entry_ids>",
     }
     if excluded_entries:
         out["excluded_skipped"] = sorted(excluded_entries)

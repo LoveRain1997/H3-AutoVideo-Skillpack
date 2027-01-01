@@ -51,7 +51,7 @@
 项目根只有一个 `project.manifest.json`（与构建产物 `project.json` 不同）：字段见 `schemas/project-manifest.schema.json`，样例见 `examples/workspace/project-manifest.example.json`；读写统一走 `tools/project_workspace.py`（init / identify / register / status / confirm）。
 
 - `source_inputs[]`：源路径、项目内路径、文件名、媒体类型、大小、SHA-256、角色、是否复制、只读
-- `user_confirmations[]`：目录确认、参考权责确认、提示词确认、生成执行授权（时间 + 内容摘要）
+- `user_confirmations[]`：只记录用户真实做出的确认（如生成执行授权，含时间 + 内容摘要；未发生的确认不补写，不强制逐项确认门）
 - 状态机：initialized → inputs_indexed → planning → awaiting_confirmation → prompts_ready → execution_ready → running → completed（分支：blocked / failed / needs_review）
 
 ## 中断与新会话恢复
@@ -73,8 +73,8 @@
 
 | 模式 | 设计期主要创作产物 | 出片时 |
 |---|---|---|
-| dance | `task/art-direction.json`、`dance-composition.json`、`storyboard.json`、`cuts_manifest.json`、`music-analysis.json`、`reference-map.json`、`prompts/` | 生成构建配置、共享构建与 Runner 产物 |
-| drama | `task/drama/drama-plan.json`、`task/common/`、`task/reference-map.json`、`prompts/` | 同上 |
-| motion_transfer | `master/motion-sequence.json`、`master/transfer-plan.json`、`task/reference-map.json`、`prompts/` | 同上 |
+| dance | `task/director-manuscript.md`（唯一艺术权威）+ 最小执行字段（`task/storyboard.json`、`task/reference-map.json`、按需音乐分析）与 `prompts/` | 由 `task advance` 派生构建配置与 Runner 产物 |
+| drama | `task/director-manuscript.md`（唯一艺术权威）+ `task/drama/drama-plan.json`（执行字段）、`task/reference-map.json`、`prompts/` | 同上 |
+| motion_transfer | `task/director-manuscript.md`（唯一艺术权威）+ `master/transfer-plan.json` 等执行计划、`task/reference-map.json`、`prompts/` | 同上 |
 | galgame | `task/galgame/story-master.json`、`task/galgame/assets.json`、Ren'Py 引擎工程 `game/*.rpy`（`script.rpy`/`characters.rpy`/GUI 文件）、场景提示词/正文、`game/images/` | Ren'Py 原生工程与引擎运行；不建视频 `project.json` |
 | image_only | 图片分析 + 可选参考映射 | 不建视频 / Galgame 工程 |

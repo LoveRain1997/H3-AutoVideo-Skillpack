@@ -1,16 +1,21 @@
 #!/usr/bin/env python3
-"""Project-scoped DICI discovery, review and build/run integrity gate.
+"""DICI 能力目录发现、请求解析与技术可行性同步入口（advisory 决策评审辅助）。
 
-This is static feasibility evidence, not a visual quality score or runtime probe.
-No engine switch, automatic creative ranking, or implicit user authorization.
+职责分组：
+- A 目录/请求装载与工程发现：catalog/请求装载、`discover` 汇总真实工作流与候选事实；
+- B 技术可行性与同步入口：`verify` 只做纯技术可行性核验（不查决策理由、`discovery_sha256`
+  或中间 JSON 是否存在），`resolve_project` 解析显式能力请求；`check_compiled` 核验编译后真实图；
+- Advisory 辅助：`decision_template` / `review_errors` 仅供创作决策自评参考，不作运行硬门禁。
+
+底层工作流图/模板/槽位技术核验（C）与执行回执生成/新鲜度核验（D）已拆分至
+`capability_tech_check.py`；下方显式导入并 re-export 全部迁出名字，保持
+`capability_decision.<name>` 与 `from capability_decision import <name>` 完全兼容。
+本模块不做创作理由门禁、引擎切换或自动创作排名。
 """
 from __future__ import annotations
 
 import copy
-import hashlib
-import importlib.util
 import json
-import math
 import sys
 from pathlib import Path
 
@@ -19,7 +24,46 @@ _TOOLS_DIR = str(Path(__file__).resolve().parent)
 if _TOOLS_DIR not in sys.path:
     sys.path.insert(0, _TOOLS_DIR)
 import audio_binding as ab
-import graph_facts as gf
+import capability_engine as ce
+from capability_tech_check import (
+    digest,
+    file_hash,
+    read,
+    _read_json_if,
+    _rel_in_root,
+    _wf_disk_path,
+    _workflow_graph,
+    _build_module,
+    _upstream,
+    prompt_rewriters,
+    cf_prompt_errors,
+    _cf_observed_models,
+    _cf_profile_errors,
+    _condition_bindings,
+    _execution_conditions,
+    _lora_entries,
+    _lora_errors,
+    _continuity_contract_for,
+    _explicit_continuity_requests,
+    _continuity_request_errors,
+    targets,
+    _request_facts,
+    _common_continuity,
+    _basic_config_technical_errors,
+    _request_is_hard_technical_block,
+    _hard_request_technical_errors,
+    _inventory_technical_errors,
+    _rr_relative_path,
+    _graph_technical_errors,
+    check_compiled,
+    _policy_hash,
+    _static_inputs,
+    _execution_copy_paths,
+    _write_text_map,
+    make_receipt,
+    verify_receipt,
+)
+
 REQUEST = "task/capability-requests.json"
 RESOLUTION = "task/capability-resolution.json"
 DISCOVERY = "task/capability-discovery.json"
@@ -29,55 +73,9 @@ AXES = ("workflow", "model", "sampling", "references", "audio", "continuity", "l
 VIDEO_MODES = ("dance", "drama", "motion_transfer")
 
 
-def digest(value):
-    return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True,
-                                     separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest()
-
-
-def file_hash(path):
-    if not path.is_file():
-        return None
-    h = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            h.update(chunk)
-    return h.hexdigest()
-
-
-def read(path):
-    doc = json.loads(path.read_text(encoding="utf-8-sig"))
-    if not isinstance(doc, dict):
-        raise ValueError(f"{path}: expected an object")
-    return doc
-
 
 def managed(root):
     return any((Path(root) / p).is_file() for p in ("project.manifest.json", DISCOVERY, DECISIONS, RECEIPT))
-
-
-def _build_module():
-    spec = importlib.util.spec_from_file_location("_h3_decision_build", REPO / "templates/build.py")
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = mod
-    spec.loader.exec_module(mod)
-    return mod
-
-
-def targets(req, doc, jobs):
-    scope = req.get("scope") or {}
-    job = scope.get("job_id") or scope.get("segment_id") or doc.get("job_id")
-    if scope.get("job_id") and scope.get("segment_id") and scope["job_id"] != scope["segment_id"]:
-        raise ValueError("conflicting job_id/segment_id")
-    if doc.get("job_id") and job != doc["job_id"]:
-        raise ValueError("request scope conflicts with document job_id")
-    scene = scope.get("scene_id")
-    if scope.get("shot_id") and not job:
-        raise ValueError("shot scope requires its owning job_id")
-    found = [jid for jid, row in jobs.items()
-             if (not job or jid == job) and (not scene or row.get("scene_id") == scene)]
-    if not found:
-        raise ValueError(f"unknown/empty request scope: {scope or job}")
-    return found
 
 
 def _scene_values(cfg, item, idx, items, build):
@@ -97,342 +95,6 @@ def _scene_values(cfg, item, idx, items, build):
     if errors or not isinstance(values["video_workflow"], str) or not values["video_workflow"]:
         raise ValueError(f"{jid}: workflow selection unknown: {errors}")
     return values
-
-
-def _upstream(graph, start, assignments=None):
-    """Compatibility wrapper; shared implementation lives in graph_facts."""
-    return gf.upstream(graph, start, assignments)
-
-
-def prompt_rewriters(graph):
-    for nid, node in graph.items():
-        name = "".join(c for c in str(node.get("class_type", "")).lower() if c.isalnum())
-        if ("prompt" in name and any(part in name for part in ("enhanc", "rewrit", "optimiz", "optimis", "expand", "improv"))
-                or any(x in name for x in ("提示词增强", "提示词优化", "提示词改写", "提示词扩写"))
-                or name in ("t8performancedirectorconfig", "t8colorstyleconfig")):
-            yield nid
-
-
-def cf_prompt_errors(graph):
-    nodes = sorted(prompt_rewriters(graph))
-    return ([f"E_CF_PROMPT_REWRITE: {nodes} 请派生直通工作流，将已审核文本直接绑定到 H3 条件节点"]
-            if nodes else [])
-
-
-def _cf_observed_models(graph, video_map):
-    """Read actual checkpoint/loader identity from the selected CF output path."""
-    output = str((video_map.get("video_output") or {}).get("node") or "")
-    roots = [output] if output in graph else [i for i, n in graph.items()
-             if n.get("class_type") in ("SaveVideo", "VHS_VideoCombine")]
-    active, unknown = set(), []
-    for nid in roots:
-        seen, unresolved = _upstream(graph, nid)
-        active.update(seen)
-        unknown.extend(unresolved)
-    if not active or unknown:
-        return None
-    def name(value):
-        return str(value).replace("\\", "/").rsplit("/", 1)[-1]
-    checkpoints, adapters, loaders = set(), set(), set()
-    for nid in active:
-        node = graph[nid]
-        kind = str(node.get("class_type") or "")
-        low = kind.lower()
-        for field, value in (node.get("inputs") or {}).items():
-            if not isinstance(value, str):
-                continue
-            if ("loader" in low and "lora" not in low and
-                    (field in ("unet_name", "ckpt_name", "checkpoint", "model_name") or "checkpoint" in field)):
-                checkpoints.add(name(value))
-                loaders.add(kind)
-            if "adapter" in field.lower() or "dwd" in low:
-                adapters.add(name(value))
-    return {"checkpoints": sorted(checkpoints), "adapters": sorted(adapters),
-            "loaders": sorted(loaders)}
-
-
-def _cf_profile_errors(profile, graph, video_map):
-    """Prove model identity on the selected CF output path.
-
-    registered_profile: checkpoint/adapter must match the registered profile.
-    custom_model: user-declared checkpoint/loader must exist on the real path.
-    workflow_native: declared checkpoint (if any) must match the real path, and a
-      real checkpoint must be observable on the output path.  None of these routes
-      may silently substitute another checkpoint.
-    """
-    if not profile:
-        return []
-    route = str(profile.get("model_route") or "registered_profile")
-    observed = _cf_observed_models(graph, video_map)
-    if observed is None:
-        return ["E_CF_PROFILE_BINDING_UNVERIFIED: no uniquely selected output path"]
-    def name(value):
-        return str(value).replace("\\", "/").rsplit("/", 1)[-1]
-    model = profile.get("model") or {}
-    checkpoints = set(observed["checkpoints"])
-    adapters = set(observed["adapters"])
-    loaders = set(observed["loaders"])
-    errors = []
-    expected_ckpt = name(model.get("checkpoint")) if model.get("checkpoint") else ""
-    expected_loader = str(model.get("loader") or "").strip()
-    if route == "registered_profile":
-        if expected_ckpt and expected_ckpt not in checkpoints:
-            errors.append("E_CF_PROFILE_CHECKPOINT_MISMATCH: use a matching graph or workflow_native; no automatic checkpoint replacement")
-        if model.get("dwd_adapter") and name(model["dwd_adapter"]) not in adapters:
-            errors.append("E_CF_PROFILE_DWD_BINDING_UNVERIFIED: actual adapter not proved on output path")
-    elif route == "custom_model":
-        if not expected_ckpt:
-            errors.append("E_CUSTOM_MODEL_CHECKPOINT_MISSING: custom_model requires checkpoint")
-        elif expected_ckpt not in checkpoints:
-            errors.append(f"E_CUSTOM_MODEL_CHECKPOINT_MISMATCH: declared {expected_ckpt!r} not on selected output path; no automatic replacement")
-        if expected_loader and expected_loader not in loaders:
-            errors.append(f"E_CUSTOM_MODEL_LOADER_MISMATCH: declared loader {expected_loader!r} not on selected output path")
-        if model.get("dwd_adapter") and name(model["dwd_adapter"]) not in adapters:
-            errors.append("E_CUSTOM_MODEL_ADAPTER_MISMATCH: declared adapter not on selected output path")
-    elif route == "workflow_native":
-        if expected_ckpt and expected_ckpt not in checkpoints:
-            errors.append(f"E_WORKFLOW_NATIVE_CHECKPOINT_MISMATCH: workflow has {sorted(checkpoints)}, declared {expected_ckpt!r}")
-        if not checkpoints:
-            errors.append("E_WORKFLOW_NATIVE_MODEL_BINDING_MISSING: no checkpoint loader on selected output path")
-        if expected_loader and expected_loader not in loaders:
-            errors.append(f"E_WORKFLOW_NATIVE_LOADER_MISMATCH: declared loader {expected_loader!r} not on selected output path")
-    else:
-        errors.append(f"E_MODEL_ROUTE_UNKNOWN: {route}")
-    return errors
-
-
-def _condition_bindings(graph, engine, video_map, *, audio_driver=False):
-    """Distinct static input bindings, not runtime or visual proof."""
-    def fact(available, reason, evidence=()):
-        return {"available": available, "allowed": available,
-                "reason": reason, "evidence": list(evidence)}
-    keys = ("first_frame", "last_frame", "timed_keyframe", "audio_reference")
-    result = {key + "_binding": fact(None, "binding not proved") for key in keys}
-
-    def mapped(key, expected_source=None):
-        spec = video_map.get(key)
-        if not isinstance(spec, dict):
-            return None
-        nid, field = str(spec.get("node") or ""), spec.get("field")
-        if not isinstance(field, str) or field not in (graph.get(nid, {}).get("inputs") or {}):
-            return None
-        if expected_source and spec.get("source", key) != expected_source:
-            return None
-        return nid, field
-
-    if engine == "tela":
-        nodes = [nid for nid, node in graph.items() if node.get("class_type") == "TelaVideo"]
-        if len(nodes) != 1:
-            return result
-        nid = nodes[0]
-        ins = graph[nid].get("inputs") or {}
-        for key in ("first_frame", "last_frame"):
-            ok = mapped(key, key) == (nid, key)
-            result[key + "_binding"] = fact(ok, "exact native frame slot and mapping" if ok
-                                            else "native frame slot or mapping missing", [f"{nid}:{key}"] if ok else [])
-        ok = mapped("pins", "pins") == (nid, "pins") and "ref_image_0" in ins
-        result["timed_keyframe_binding"] = fact(ok, "Ref2VA pins mapping and reference slot" if ok
-                                                  else "native timed pins binding missing",
-                                                  [f"{nid}:pins", f"{nid}:ref_image_0"] if ok else [])
-        ctx = ab.resolve_audio_context(
-            {"audio_file": "declared", "audio_driver_file": "declared" if audio_driver else None},
-            video_map, graph, engine)
-        for key, fact in (("audio_reference_binding", ctx.reference_fact),
-                          ("audio_delivery_binding", ctx.delivery_fact)):
-            result[key] = fact
-        return result
-
-    output = str((video_map.get("video_output") or {}).get("node") or "")
-    if output not in graph or graph[output].get("class_type") not in ("SaveVideo", "VHS_VideoCombine"):
-        return result
-    active, unknown = _upstream(graph, output)
-    if unknown:
-        return {key: fact(None, "unresolved switch on selected video output path", unknown)
-                for key in result}
-    samplers = [nid for nid in active if graph[nid].get("class_type") in
-                ("SamplerCustomAdvanced", "SamplerCustom", "KSampler", "KSamplerAdvanced")]
-    if not samplers:
-        return result
-    conditioning = set()
-    for nid in samplers:
-        upstream, switches = _upstream(graph, nid)
-        if switches:
-            return result
-        conditioning.update(upstream)
-    h3 = [nid for nid in conditioning if str(graph[nid].get("class_type") or "").startswith("MiniMaxH3")]
-    if not h3:
-        return result
-
-    def reaches_field(binding, fields):
-        if not binding:
-            return []
-        source, source_field = binding
-        if source not in conditioning:
-            return []
-        evidence = []
-        for nid in h3:
-            for field, value in (graph[nid].get("inputs") or {}).items():
-                if not fields(field):
-                    continue
-                if isinstance(value, list) and len(value) == 2 and str(value[0]) in graph:
-                    upstream, switches = _upstream(graph, str(value[0]))
-                    if not switches and source in upstream:
-                        evidence.append(f"{source}:{source_field} -> {nid}:{field}")
-        return evidence
-
-    for key in ("first_frame", "last_frame"):
-        binding = mapped(key, key)
-        # CF uses mapped file loaders, not arbitrary filename injection into an IMAGE tensor slot.
-        if binding and not (graph[binding[0]].get("class_type") == "LoadImage" and binding[1] == "image"):
-            binding = None
-        evidence = reaches_field(binding, lambda f: f == key)
-        result[key + "_binding"] = fact(True if evidence else None,
-            "mapped native condition on selected sampling path" if evidence else
-            "no proved native frame mapping; custom paths require specialized evidence", evidence)
-    result["timed_keyframe_binding"] = fact(None, "no proved CF native timecode compilation path")
-    # Unified audio contract: delivery and driver roles come from one resolver
-    # shared by Discovery, Build, compiled check and Runner.
-    scene_for_audio = {"audio_file": "declared", "audio_driver_file": "declared" if audio_driver else None}
-    ctx = ab.resolve_audio_context(scene_for_audio, video_map, graph, engine)
-    result["audio_reference_binding"] = ctx.reference_fact
-    result["audio_delivery_binding"] = ctx.delivery_fact
-    return result
-
-
-def _execution_conditions(graph, engine, vm, scene, scenes, cfg, build, *, compiled=False, output=None):
-    """Reuse the actual build contracts; a configured graph is not a selected Job."""
-    def fact(value, reason, **detail):
-        return {"available": value, "allowed": value, "reason": reason, **detail}
-    result = {
-        "addguide_job_binding": fact(False, "requires an explicitly selected CF AddGuide Job"),
-        "extend_job_binding": fact(False, "requires explicit same-shot Tela CLI extend_from"),
-        "windowed_job_binding": fact(False, "requires an explicitly selected windowed_long_video Job with actual overlapping windows"),
-    }
-    if scene is None:
-        return {key: fact(None, "authoritative scene/prompt assembly not available") for key in result}
-    if engine == "comfyui" and scene.get("addguide") is True:
-        sid = str(scene["id"])
-        problems = build.addguide_policy_errors(scene, scenes, "capability")
-        ids = [str(x["id"]) for x in scenes]
-        index = ids.index(sid)
-        ref = str(scene.get("video_ref") or "").replace("\\", "/")
-        if not index or ref != f"segments/{ids[index-1]}.mp4":
-            problems.append("AddGuide must consume the immediately preceding Job output")
-        problems.extend(build.addguide_wiring_errors(graph, sid))
-        out = str((vm.get("video_output") or {}).get("node") or "")
-        active, unresolved = _upstream(graph, out)
-        samplers = [n for n in active if graph[n].get("class_type") in
-                    ("SamplerCustomAdvanced", "SamplerCustom", "KSampler", "KSamplerAdvanced")]
-        selected = set()
-        for sampler in samplers:
-            upstream, unknown = _upstream(graph, sampler)
-            selected.update(upstream)
-            unresolved.extend(unknown)
-        guides = [n for n in selected if graph[n].get("class_type") == "MiniMaxH3AddGuide"]
-        for node in selected:
-            inputs = graph[node].get("inputs") or {}
-            model = inputs.get("model")
-            if isinstance(model, list) and graph.get(str(model[0]), {}).get("class_type") == "ComfyMathExpression":
-                problems.append(f"{node}: frame count wired as MODEL")
-        mapping = vm.get("video_input") or {}
-        source = str(mapping.get("node") or "")
-        field = mapping.get("field")
-        loader = graph.get(source) or {}
-        if (out not in graph or graph[out].get("class_type") not in ("SaveVideo", "VHS_VideoCombine")
-                or unresolved or not guides):
-            problems.append("selected video output/sampling path does not prove active AddGuide")
-        if (not str(loader.get("class_type") or "").startswith("VHS_LoadVideo")
-                or field != "video" or field not in (loader.get("inputs") or {})):
-            problems.append("video_input must map the actual video file loader used by AddGuide")
-        else:
-            for guide in guides:
-                link = (graph[guide].get("inputs") or {}).get("image")
-                upstream, unknown = _upstream(graph, link[0]) if isinstance(link, list) and len(link) == 2 else ([], [])
-                if unknown or source not in upstream:
-                    problems.append(f"{guide}: mapped previous video is not the selected guide image source")
-        result["addguide_job_binding"] = fact(not problems,
-            "; ".join(problems) if problems else "same shot, preceding Job output and selected guide chain",
-            source_job=ids[index-1] if index else None, shot_id=scene.get("shot_id"), video_ref=ref)
-    if engine == "tela":
-        import tela_window_plan as tw
-        try:
-            resolved_output = output if output is not None else build.resolve_output(
-                cfg.get("output") or {}, cfg.get("capabilities") or {})
-            fps = int(resolved_output.get("fps") or 24)
-            if "extend_from" in scene:
-                try:
-                    nodes = [n["inputs"] for n in graph.values() if n.get("class_type") == "TelaVideo"]
-                    if len(nodes) != 1 or (not scene.get("audio_file") and nodes[0].get("audio") != "generate"):
-                        raise ValueError("Extend requires one TelaVideo with generated or external audio")
-                    if cfg.get("source_video"):
-                        raise ValueError("Extend conflicts with source_video")
-                    bridge = tw.extend_plan(scenes, scene, fps, (cfg.get("execution_policy") or {}).get("tela_transport", "cli"))
-                    result["extend_job_binding"] = fact(True, "media tail; CLI version and streams verified at runtime", **bridge)
-                except ValueError as exc:
-                    result["extend_job_binding"] = fact(False, str(exc))
-            st = tw.strategy_for(tw.frames_from_seconds(scene["seconds"], fps),
-                                 scene.get("render_strategy"), scene.get("window_plan"))
-            if st == "windowed_long_video":
-                sc = copy.deepcopy(scene)
-                if not compiled:
-                    build.apply_window_plans(cfg, {"engine": engine, "output": resolved_output,
-                                                   "scenes": [sc]}, [])
-                wp = sc.get("window_plan") or {}
-                nodes = [n for n in graph.values() if n.get("class_type") == "TelaVideo"]
-                problems = []
-                if len(nodes) != 1:
-                    problems.append("expected a single actual TelaVideo node")
-                sampler = str((nodes[0].get("inputs") or {}).get("sampler") or "") if len(nodes) == 1 else ""
-                if not sampler:
-                    problems.append("effective Tela sampler unknown")
-                transport = str((cfg.get("execution_policy") or {}).get("tela_transport") or "cli").lower()
-                problems.extend(tw.validate_plan(wp, prompt=sc.get("prompt") or "", sampler=sampler,
-                                                  engine=engine, transport=transport, strategy=st))
-                if wp.get("total_frames") != tw.frames_from_seconds(sc["seconds"], fps):
-                    problems.append("window total_frames differs from actual Job duration")
-                if not isinstance(wp.get("expected_windows"), int) or wp["expected_windows"] < 2:
-                    problems.append("windowed continuation requires at least two actual windows")
-                result["windowed_job_binding"] = fact(not problems,
-                    "; ".join(problems) if problems else "actual CLI window plan and prompt blocks",
-                    window_plan=wp, transport=transport, sampler=sampler)
-        except Exception as exc:
-            result["windowed_job_binding"] = fact(None, f"window plan not proved: {exc}")
-    if engine == "comfyui":
-        import cf_window_plan as cw
-        try:
-            resolved_output = output if output is not None else build.resolve_output(
-                cfg.get("output") or {}, cfg.get("capabilities") or {})
-            fps = int(resolved_output.get("fps") or 24)
-            st = str(scene.get("render_strategy") or "").strip().lower()
-            if st == "windowed_long_video":
-                sc = copy.deepcopy(scene)
-                if not compiled:
-                    build.apply_window_plans(cfg, {"engine": engine, "output": resolved_output,
-                                                   "scenes": [sc]}, [])
-                wp = sc.get("window_plan") or {}
-                problems = cw.validate_plan(wp, engine=engine, seconds=float(sc.get("seconds") or 0),
-                                            fps=fps, strategy=st)
-                if wp.get("total_frames") != cw.frames_from_seconds(scene["seconds"], fps):
-                    problems.append("window total_frames differs from actual Job duration")
-                if not isinstance(wp.get("expected_windows"), int) or wp["expected_windows"] < 2:
-                    problems.append("windowed continuation requires at least two actual windows")
-                guider = next((n for n in (graph or {}).values()
-                               if "guider" in str((n or {}).get("class_type") or "").lower()
-                               and isinstance(((n or {}).get("inputs") or {}).get("model"), list)),
-                              None)
-                if guider is None:
-                    problems.append("workflow has no BasicGuider/Guider model input for MiniMaxH3ContextWindows injection")
-                result["windowed_job_binding"] = fact(
-                    not problems,
-                    "; ".join(problems) if problems else
-                    "actual ComfyUI same-Job window plan; Runner injects MiniMaxH3ContextWindows before BasicGuider.model",
-                    window_plan=wp,
-                    node_class=cw.NODE_CLASS,
-                    sequential_fields=("sequential_steps" in wp or "carry_frames" in wp),
-                )
-        except Exception as exc:
-            result["windowed_job_binding"] = fact(None, f"window plan not proved: {exc}")
-    return result
 
 
 def _lora_review(root, graph, engine, vm):
@@ -478,15 +140,6 @@ def _lora_review(root, graph, engine, vm):
         result["decision_status"] = "missing"
         result["authorization_errors"] = _lora_errors(root, entries, engine, decision_only=True)
     return result
-
-
-def _request_facts(workflow, audio_file=None, execution_conditions=None):
-    facts = {**workflow["continuity"], **workflow.get("condition_bindings", {}),
-             **(execution_conditions or {})}
-    if "audio_reference_binding" in facts and not audio_file:
-        facts["audio_reference_binding"] = {"available": False, "allowed": False,
-                                            "reason": "Job has no audio_file"}
-    return facts
 
 
 def _graph_options(graph, engine, video_map, sampler_target=None, *, audio_driver=False, audio_context=None):
@@ -837,16 +490,6 @@ def discover(root, catalog=None):
             "features": cfg.get("features") or {}, "models": candidate_models, "workflows": wf_options,
             "implementations": catalog.get("implementations") or [], "jobs": jobs,
             "required_axes": list(AXES), "verification": "static_candidates_not_runtime_or_visual_evidence"}
-
-
-def _common_continuity(rows):
-    keys = set.intersection(*(set(r) for r in rows)) if rows else set()
-    def combine(values):
-        return False if False in values else True if all(v is True for v in values) else None
-    return {"capabilities": {k: {**{field: combine([r[k].get(field) for r in rows])
-                                  for field in ("available", "allowed")},
-                                  "reason": "; ".join(dict.fromkeys(str(r[k].get("reason") or "") for r in rows))}
-                             for k in sorted(keys)}}
 
 
 def _repair_target(code, capability_id):
@@ -1230,377 +873,59 @@ def review_errors(inventory, decisions, doc, resolved):
 
 
 def verify(root):
-    import capability_engine as ce
-    root = Path(root).resolve()
-    try:
-        import jsonschema
-        for path in (REQUEST, RESOLUTION, DISCOVERY, DECISIONS):
-            if not (root / path).is_file():
-                raise ValueError(f"E_CAPABILITY_ARTIFACT_MISSING: {path}")
-        doc = ce.load_requests(root / REQUEST)
-        jsonschema.validate(doc, read(ce.REQUEST_SCHEMA))
-        cat = ce.load_catalog()
-        inventory = discover(root, cat)
-        if read(root / DISCOVERY) != inventory:
-            raise ValueError("E_CAPABILITY_DISCOVERY_STALE: run capability discover, then capability resolve --strict, review changed candidates and update decisions, then capability decisions-check")
-        result = resolve_project(root, doc, cat, inventory)
-        if read(root / RESOLUTION) != result:
-            raise ValueError("E_CAPABILITY_RESOLUTION_STALE: resolve the current requests again")
-        policy_errors = []
-        if inventory.get("mode") == "motion_transfer":
-            gen = sys.modules.get("gen_build_config")
-            if gen is None:
-                spec = importlib.util.spec_from_file_location(
-                    "_h3_policy_gen", REPO / "tools/gen_build_config.py")
-                gen = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(gen)
-            _, policy_errors = gen.motion_policy_errors(root, required=True)
-        return policy_errors + review_errors(inventory, read(root / DECISIONS), doc, result)
-    except Exception as exc:
-        return [f"CAPABILITY_DECISION_BLOCKED: {exc}"]
+    """Pure technical/engineering feasibility check (never an artistic proof gate).
 
-
-def _lora_entries(graph, engine, video_map):
-    """Known active loader formats; unknown active loader formats cannot be approved by guessing."""
-    if engine == "tela":
-        nodes = [n for n in graph.values() if n.get("class_type") == "TelaVideo"]
-        if len(nodes) != 1:
-            raise ValueError("unknown Tela video node")
-        raw = (nodes[0].get("inputs") or {}).get("lora")
-        if raw is None:
-            return []
-        raw = [raw] if isinstance(raw, str) else raw
-        if not isinstance(raw, list):
-            raise ValueError("unsupported Tela LoRA payload; expected string or list")
-        entries = []
-        for value in raw:
-            if not isinstance(value, str):
-                raise ValueError("unsupported Tela LoRA payload")
-            if not value.strip() or value.strip().lower() == "none":
-                continue
-            parts = value.rsplit(":", 2)
-            if len(parts) != 3 or not parts[0].strip() or parts[2] not in ("fold", "branch", "ref"):
-                raise ValueError(f"unresolved Tela LoRA strength/mode: {value}")
-            strength = float(parts[1])
-            if not math.isfinite(strength):
-                raise ValueError(f"nonfinite Tela LoRA strength: {value}")
-            if strength != 0:
-                entries.append((parts[0], strength, None))
-        return entries
-    out = (video_map.get("video_output") or {}).get("node")
-    if out is not None:
-        if str(out) not in graph:
-            raise ValueError("mapped video output is missing")
-        roots = [str(out)]
-    else:
-        roots = [i for i, n in graph.items()
-                 if n.get("class_type") in ("SaveVideo", "VHS_VideoCombine")]
-        if len(roots) != 1:
-            raise ValueError("no uniquely identified video output")
-    active, unresolved = set(), []
-    for nid in roots:
-        seen, unknown = _upstream(graph, nid)
-        active.update(seen)
-        unresolved.extend(unknown)
-    if unresolved:
-        raise ValueError(f"unresolved switch on LoRA output path: {unresolved}")
-    entries = []
-    for nid in sorted(active):
-        node = graph[nid]
-        kind = str(node.get("class_type") or "")
-        if "lora" not in kind.lower() or "loader" not in kind.lower():
-            continue
-        ins = node.get("inputs") or {}
-        if kind not in ("LoraLoaderModelOnly", "LoraLoaderBypassModelOnly", "LoraLoader"):
-            raise ValueError(f"unsupported active LoRA loader {kind}; specialized binding proof required")
-        strength = ins.get("strength_model")
-        clip = ins.get("strength_clip") if kind == "LoraLoader" else None
-        if (not isinstance(strength, (int, float)) or isinstance(strength, bool)
-                or not math.isfinite(strength) or not isinstance(ins.get("lora_name"), str)
-                or not ins["lora_name"].strip()):
-            raise ValueError(f"unresolved active LoRA at {nid}")
-        if kind == "LoraLoader" and (not isinstance(clip, (int, float))
-                                      or isinstance(clip, bool) or not math.isfinite(clip)):
-            raise ValueError(f"unresolved LoRA CLIP strength at {nid}")
-        if strength != 0 or (clip is not None and clip != 0):
-            entries.append((ins["lora_name"], float(strength), clip))
-    return entries
-
-
-def _lora_errors(root, entries, engine, *, decision_only=False):
-    # Provider default acceleration LoRAs and model compatibility adapters are
-    # Provider model-profile configuration, not creative/effect choices. They
-    # match the Provider config unchanged and skip the user approval gate; when
-    # known engine LoRA dirs exist, full build checks still verify weight presence.
-    # Every other active LoRA needs an explicit user-confirmed entry in
-    # task/lora_decision.json.
-    import lora_decision as ld
-    provider_defaults, needed = [], []
-    for entry in entries:
-        name, strength, clip = entry
-        if ld.is_provider_default_acceleration(name, strength, clip, engine):
-            provider_defaults.append(entry)
-        else:
-            needed.append(entry)
-    errors = (ld.provider_default_weight_errors(provider_defaults, engine)
-              if provider_defaults and not decision_only else [])
-    if not needed:
-        return errors
-    try:
-        decision = ld.load_decision(Path(root) / "task/lora_decision.json")
-        if decision_only:
-            # No weight I/O during discovery. Reuse the exact matching below,
-            # but do not accept any unconfirmed row as approved.
-            if not decision.approved:
-                return errors + ["E_LORA_NOT_APPROVED: decision status is not approved"]
-            approved = [row for row in decision.requests() if any(
-                isinstance(c, dict) and c.get("decision") == "enable"
-                and c.get("user_confirmed") is True
-                and str(c.get("id") or c.get("lora_file") or "") == row.entry_id
-                and c.get("lora_file") == row.lora_file
-                and c.get("final_strength") == row.model_strength
-                and c.get("final_clip_strength") == row.clip_strength
-                for c in decision.candidates)]
-        else:
-            issues = ld.validate(decision, require_files=True)
-            if issues:
-                return errors + [f"{i.code}: {i.message}" for i in issues]
-            approved = decision.requests()
-        for name, strength, clip in needed:
-            def matches(row):
-                if str(row.lora_file).replace("\\", "/") != name.replace("\\", "/"):
-                    return False
-                if not math.isclose(float(row.model_strength), strength, rel_tol=0, abs_tol=1e-8):
-                    return False
-                return clip is None or math.isclose(float(row.clip_strength if row.clip_strength is not None else row.model_strength),
-                                                     float(clip), rel_tol=0, abs_tol=1e-8)
-            if not any(matches(row) for row in approved):
-                errors.append(f"E_LORA_NOT_APPROVED: actual loader {name} strength={strength} clip={clip}")
-        return errors
-    except Exception as exc:
-        return errors + [f"E_LORA_NOT_APPROVED: {exc}"]
-
-
-def check_compiled(root, project, graphs, writes):
-    """Re-check the selected path after actual model/ledger/graph derivation, before any write."""
-    import capability_engine as ce
-    import continuity_capability as cc
-    import sigma_schedule as ss
-    import effective_job as ej
-    inventory = read(Path(root) / DISCOVERY)
-    doc = ce.load_requests(Path(root) / REQUEST)
-    engine = inventory["engine"]
-    if project.get("engine") != engine:
-        return ["E_CAPABILITY_ENGINE_CHANGED"]
-    scenes = {str(sc.get("id")): sc for sc in project.get("scenes") or []}
-    if set(scenes) != set(inventory["jobs"]):
-        return ["E_CAPABILITY_COMPILED_JOB_MISMATCH"]
-    errors = []
-    audio_diags = []
-    cfg = read(Path(root) / "task/build-config.json")
-    build = _build_module()
-    for jid, sc in scenes.items():
-        expected = inventory["jobs"][jid]
-        drive = expected.get("dialogue_drive")
-        if drive and (sc.get("audio_file") != drive["file"] or file_hash(Path(root)/drive["file"]) != drive["sha256"]):
-            errors.append(f"{jid}: E_DIALOGUE_DRIVE_STALE")
-        wf = sc.get("video_workflow") or project.get("video_workflow")
-        vm = ab.merge_video_map(project.get("video_map"), sc.get("video_map"))
-        if wf not in graphs:
-            errors.append(f"{jid}: E_CAPABILITY_COMPILED_WORKFLOW_MISSING: {wf}")
-            continue
-        try:
-            graph = copy.deepcopy(graphs[wf])
-            path = Path(root) / wf
-            if path in writes:
-                graph = json.loads(writes[path])
-            # Compare the exact Job patch selected during discovery, then inspect the real graph.
-            if (sc.get("parameters") or {}) != (expected.get("effective_parameters") or {}):
-                errors.append(f"{jid}: E_CAPABILITY_EFFECTIVE_PARAMETERS_CHANGED")
-            graph = ej.apply_patch(graph, sc.get("parameters") or {})
-            audio_ctx = ab.resolve_audio_context(sc, vm, graph, engine)
-            exp_ctx = (expected.get("expected") or {}).get("audio_context") or expected.get("audio_context")
-            job_audio_diags = audio_ctx.diagnostics("compiled_validation", jid, expected=exp_ctx)
-            audio_diags.extend(job_audio_diags)
-            if exp_ctx:
-                audio_diff = ab.diff_context(exp_ctx, audio_ctx.to_dict())
-                if audio_diff and not job_audio_diags:
-                    errors.append(f"{jid}: E_AUDIO_CONTEXT_CHANGED " + json.dumps(
-                        {"stage": "compiled_validation", "scene": jid, "root_cause": "audio_context_mismatch",
-                         "differences": audio_diff}, ensure_ascii=False, sort_keys=True))
-            from engine_request_evidence import picture_budget
-            actual_budget = picture_budget(graph, engine, vm, len(sc.get("ref_files") or []) +
-                                           len(sc.get("ref_assets") or []))
-            if actual_budget["state"] == "overflow":
-                errors.append(f"{jid}: E_PICTURE_CAPACITY {actual_budget}")
-            if "picture_order" in expected and (
-                    expected["picture_order"] != (sc.get("ref_files") or [])
-                    or expected.get("picture_assets", []) != (sc.get("ref_assets") or [])):
-                errors.append(f"{jid}: E_PICTURE_ORDER_CHANGED review reference-map and rediscover")
-            if expected.get("picture_budget") and expected["picture_budget"] != actual_budget:
-                errors.append(f"{jid}: E_PICTURE_BUDGET_CHANGED rediscover before build")
-            if engine == "comfyui" and wf != expected["workflow"]:
-                errors.append(f"{jid}: E_CAPABILITY_COMPILED_WORKFLOW_CHANGED")
-            target = inventory["workflows"][expected["workflow"]]["sampling"].get("sampler_id")
-            observed = _graph_options(graph, engine, vm, target, audio_context=audio_ctx)
-            if observed["sampling"]["selected"] != expected["expected"]["sampling"]:
-                errors.append(f"{jid}: E_CAPABILITY_COMPILED_SAMPLING_CHANGED")
-            if engine == "comfyui":
-                errors.extend(f"{jid}: {e}" for e in cf_prompt_errors(graph))
-                errors.extend(f"{jid}: {e}" for e in _cf_profile_errors(expected.get("model"), graph, vm))
-            if engine == "tela":
-                errors.extend(f"{jid}: {e}" for e in ej.tela_profile_errors(expected.get("model"), graph))
-                actual_mode = _build_module()._tela_graph_mode(graph)
-                if expected.get("route_mode") != actual_mode:
-                    errors.append(f"{jid}: E_CAPABILITY_COMPILED_MODEL_ROUTE_CHANGED")
-            execution_conditions = _execution_conditions(graph, engine, vm, sc, list(scenes.values()),
-                                                         cfg, build, compiled=True, output=project.get("output") or {})
-            ext = execution_conditions["extend_job_binding"]
-            if sc.get("extend_from") != (expected.get("render_input") or {}).get("extend_from") or (
-                    sc.get("extend_from") and not ext["available"]):
-                errors.append(f"{jid}: Tela Extend binding changed")
-            for flag, binding in (("windowed_long_video", "windowed_job_binding"),
-                                  ("addguide_chain", "addguide_job_binding")):
-                if sc.get("render_strategy") == flag and execution_conditions[binding]["available"] is not True:
-                    errors.append(f"{jid}: {binding}: {execution_conditions[binding]['reason']}")
-            seam = expected.get("continuity_review")
-            if seam:
-                import drama_state as ds
-                rrpath = Path(root) / "reference-resolution.json"
-                rr = json.loads(writes[rrpath]) if rrpath in writes else {}
-                seg = (rr.get("segments") or {}).get(jid) or {}
-                compiled_seam = ds.seam_evidence(seam["requirement"], sc, seg.get("references") or [],
-                                                 seg.get("frame_conditions") or [], engine, compiled=True)
-                errors.extend(f"{jid}: E_CONTINUITY_COMPILED_BINDING: {e}" for e in compiled_seam["problems"])
-                if compiled_seam["required_capabilities"] != seam["required_capabilities"]:
-                    errors.append(f"{jid}: E_CONTINUITY_COMPILED_CAPABILITY_CHANGED")
-            for key, fact in (expected.get("execution_conditions") or {}).items():
-                if fact.get("available") is True and execution_conditions.get(key) != fact:
-                    errors.append(f"{jid}: E_CAPABILITY_EXECUTION_CONDITION_CHANGED: {key}")
-            for req in doc["requests"]:
-                if req["necessity"] == "hard" and jid in targets(req, doc, inventory["jobs"]):
-                    problems, unknowns, _, _ = ce._check_engine_requirements(
-                        req, engine, {"capabilities": _request_facts(observed, sc.get("audio_file"), execution_conditions)})
-                    messages = problems + unknowns
-                    if job_audio_diags:
-                        messages = [x for x in messages
-                                    if "video.condition.audio_reference" not in x
-                                    and "audio_reference_binding" not in x]
-                    errors.extend(f"{jid}/{req['request_id']}: {x}" for x in messages)
-            errors.extend(f"{jid}: {x}" for x in _lora_errors(root, _lora_entries(graph, engine, vm), engine))
-        except Exception as exc:
-            errors.append(f"{jid}: E_CAPABILITY_COMPILED_UNVERIFIED: {exc}")
-    errors.extend(ab.format_aggregated(audio_diags))
-    return errors
-
-
-def _policy_hash():
-    paths = ("tools/drama_binding.py", "tools/audio_production.py", "tools/audio_batch.py", "tools/drama_state.py", "tools/drama_timeline.py", "schemas/drama-plan-v2.schema.json", "schemas/reference-map.schema.json", "schemas/build-config.schema.json", "tools/capability_decision.py", "tools/graph_facts.py", "tools/audio_binding.py", "tools/generation_strategy.py", "references/generation-strategy-guide.md", "tools/capability_combinations.py", "tools/platform_readiness.py", "tools/setup_comfyui.py", "tools/model_catalog.py", "tools/effective_job.py", "tools/parameter_ledger.py", "tools/tela_env.py", "tools/capability_engine.py", "tools/model_plan.py",
-             "tools/sigma_schedule.py", "tools/continuity_capability.py", "tools/engine_capability_snapshot.py",
-            "tools/tela_window_plan.py", "tools/lora_decision.py", "templates/tela/profiles.json",
-            "config/project-defaults.json", "tools/effective_job.py",
-            "tools/gen_build_config.py", "templates/build.py", "runner/run_all.py", "tools/engine_request_evidence.py",
-             "core/abstraction/capability-catalog.json", "references/model-profiles/catalog.json")
-    return digest({p: file_hash(REPO / p) for p in paths})
-
-
-def _static_inputs(project, root, resolution=None):
-    """Explicit static media, excluding outputs even if a previous run created them."""
-    paths, outputs = set(), set()
-    def add(target, value):
-        if isinstance(value, str) and value.strip():
-            target.add((root / value).resolve())
-        elif isinstance(value, list):
-            for entry in value:
-                add(target, entry)
-    add(paths, project.get("source_video"))
-    for asset in project.get("assets") or []:
-        add(paths, asset.get("refs"))
-        add(outputs, asset.get("file") or f"assets/{asset.get('kind', 'asset')}/{asset['id']}.png")
-    for sc in project.get("scenes") or []:
-        add(outputs, sc.get("file"))
-        for key in ("ref_files", "audio_file", "audio_driver_file", "first_frame", "last_frame", "video_ref", "video_refs"):
-            add(paths, sc.get(key))
-    rr = root / "reference-resolution.json"
-    if project.get("reference_resolution") and (resolution is not None or rr.is_file()):
-        for row in (resolution if resolution is not None else read(rr)).get("segments", {}).values():
-            for entry in row.get("references", []):
-                if entry.get("type")=="generated_video_frame" and entry.get("status")=="pending":
-                    target = (root/entry["file"]).resolve()
-                    if target.is_relative_to((root/"runtime_refs").resolve()) and not target.exists():
-                        paths.discard(target)
-    return sorted(paths - outputs)
-
-
-def _execution_copy_paths(root):
-    """共享构建器与 Runner 直接由 Skillpack 提供，不在工程内保留可漂移副本。
-
-    两者的字节哈希已包含在 ``_policy_hash`` 中；回执通过 policy 指纹绑定实际执行的
-    共享脚本版本，不再要求或读取工程本地副本。
+    Never requires capability-requests/resolution/discovery/decisions JSONs on disk,
+    never checks AI-written reason/choice/comparisons, and never compares choices to
+    Python `expected` values. When task/capability-requests.json exists and is readable,
+    explicit `hard` requests that the current engine/Provider officially cannot satisfy
+    are reported, alongside real binding/wiring facts. Stale discovery/resolution files
+    are ignored; artistic review remains available via `review_errors` / `discover`.
     """
-    return []
-
-
-def make_receipt(root, writes, graphs, copies=()):
     root = Path(root).resolve()
-    paths = [REQUEST, RESOLUTION, DISCOVERY, DECISIONS, "task/build-config.json",
-             "task/model-plan.json", "task/lora_decision.json", "reference-map.json", "task/reference-map.json",
-             "assets/manifest.json", "reference-resolution.json", "task/drama/drama-plan.json", "project.json", "execution-policy.json", "task/capability-authorizations.json", "parameter-snapshot.json", "model-plan-resolution.json"]
-    paths += _execution_copy_paths(root)
-    source = read(root / DISCOVERY).get("source") or {}
-    if source.get("file"):
-        paths.append(source["file"])
-    paths += [p.relative_to(root).as_posix() for p in (root / "prompts").rglob("*.md")]
-    paths += list(graphs)
-    variants = [p for p in writes if p.parent == root and p.name.startswith("project") and p.name != "project.manifest.json" and p.suffix == ".json"]
-    paths += [p.relative_to(root).as_posix() for p in variants]
-    # Copies happen before writes, so bind the source bytes for not-yet-copied media.
-    copy_sources = {Path(dst).resolve(): Path(src) for src, dst in copies}
-    for variant in set(variants + [root / "project.json"]):
-        project = json.loads(writes[variant]) if variant in writes else read(variant)
-        current_rr = writes.get(root / "reference-resolution.json")
-        for path in _static_inputs(project, root, json.loads(current_rr) if current_rr else None):
-            if path.is_relative_to(root) and (path.is_file() or path in copy_sources):
-                paths.append(path.relative_to(root).as_posix())
-    hashes = {}
-    for name in sorted(set(paths)):
-        path = root / name
-        if not path.resolve().is_relative_to(root):
-            raise ValueError(f"receipt path is outside project: {name}")
-        hashes[name] = (hashlib.sha256(writes[path].encode("utf-8")).hexdigest() if path in writes
-                        else file_hash(copy_sources.get(path.resolve(), path)))
-    return {"schema": "capability-execution-receipt/v1", "files": hashes, "policy_sha256": _policy_hash()}
+    errors = []
+    req_path = root / REQUEST
+    doc = None
+    if req_path.is_file():
+        try:
+            raw = json.loads(req_path.read_text(encoding="utf-8-sig"))
+            if isinstance(raw, list):
+                raw = {"schema": "capability-request/v1", "requests": raw}
+            if not isinstance(raw, dict) or not isinstance(raw.get("requests"), list):
+                raise ValueError("请求文件必须是包含 requests 数组的对象（或请求数组）")
+            doc = raw
+        except Exception as exc:
+            return [f"E_CAPABILITY_REQUEST_INVALID: task/capability-requests.json 不可读或格式错误：{exc}；"
+                    "请修正 JSON 格式，或移除不需要的请求文件由导演直接设计"]
 
+    cfg = _read_json_if(root / "task/build-config.json")
+    cfg = cfg if isinstance(cfg, dict) else {}
+    proj = _read_json_if(root / "project.json")
+    proj = proj if isinstance(proj, dict) else {}
+    errors.extend(_basic_config_technical_errors(root, cfg, proj))
 
-def verify_receipt(root, config="project.json"):
-    root = Path(root).resolve()
+    cat = None
     try:
-        doc = read(root / RECEIPT)
-        files = doc["files"]
-        if doc.get("schema") != "capability-execution-receipt/v1" or doc.get("policy_sha256") != _policy_hash():
-            raise ValueError("receipt policy/catalog changed; rebuild")
-        rel = (root / config).resolve().relative_to(root).as_posix()
-        project = read(root / rel)
-        required_paths = [REQUEST, RESOLUTION, DISCOVERY, DECISIONS, "task/build-config.json", rel, "execution-policy.json"]
-        required_paths += _execution_copy_paths(root)
-        rr = project.get("reference_resolution") or {}
-        if rr.get("file"):
-            required_paths.append(rr["file"])
-        workflows = [project.get("video_workflow")] + [sc.get("video_workflow") for sc in project.get("scenes") or []]
-        if project.get("assets"):
-            workflows.append(project.get("image_workflow"))
-        for wf in workflows:
-            if wf:
-                required_paths.append((root / wf).resolve().relative_to(root).as_posix())
-        required_paths.extend(p.relative_to(root).as_posix() for p in _static_inputs(project, root)
-                              if p.is_relative_to(root) and p.is_file())
-        for required in required_paths:
-            if not files.get(required):
-                raise ValueError(f"receipt missing {required}")
-        for name, want in files.items():
-            path = root / name
-            if not path.resolve().is_relative_to(root) or file_hash(path) != want:
-                raise ValueError(f"receipt input/output changed: {name}; rediscover or rebuild")
-        return []
-    except Exception as exc:
-        return [f"E_CAPABILITY_EXECUTION_RECEIPT: {exc}"]
+        cat = ce.load_catalog()
+    except Exception:
+        cat = None
+
+    inventory = None
+    inv_exc = None
+    if cat is not None:
+        try:
+            inventory = discover(root, cat)
+        except Exception as exc:
+            inv_exc = exc
+
+    if inventory is None and inv_exc is not None:
+        text = str(inv_exc)
+        if "engines disagree" in text or "generation_strategy and model-plan disagree" in text:
+            errors.append(f"E_CAPABILITY_MODEL_ROUTE_CONFLICT: 引擎/模型路线声明互相冲突：{text}；"
+                          "请统一 generation_strategy.mode、模型方案 template_mode 与工作流绑定")
+
+    if doc is not None:
+        errors.extend(_hard_request_technical_errors(root, doc, cat, inventory))
+    if inventory is not None:
+        errors.extend(_inventory_technical_errors(root, inventory))
+    return list(dict.fromkeys(errors))

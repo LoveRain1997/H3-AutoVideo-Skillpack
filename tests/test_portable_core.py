@@ -296,6 +296,8 @@ class TestDirectorOpportunities(unittest.TestCase):
             self.assertEqual(result["recorded_requests"][0]["scope"], {"job_id": "S02"})
 
     def test_route_capabilities_come_from_catalog_metadata(self):
+        if str(REPO / "tools") not in sys.path:
+            sys.path.insert(0, str(REPO / "tools"))
         import capability_engine as ce
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
@@ -372,7 +374,13 @@ class TestAuditBasis(unittest.TestCase):
             self.assertNotEqual(second["basis_sha256"], third["basis_sha256"])
             (root / "project.json").write_text("{}", encoding="utf-8")
             self.assertEqual(third["basis_sha256"], cd.audit_basis(root, "drama")["basis_sha256"])
-            # A hand-written Markdown report is not independent review evidence.
+            # Default: independent review is opt-in only and N/A (non-blocking).
+            default_res = cd.Result()
+            cd._check_prompt_audit(root, default_res, route="drama")
+            self.assertEqual(default_res.errors, [])
+            # Opted-in independent review: a hand-written Markdown report is not evidence.
+            (root / "project.manifest.json").write_text(
+                '{"independent_prompt_review": true}', encoding="utf-8")
             (root / "task/prompt-audit.md").write_text("G2 结论：PASS\nG3 结论：PASS\n", encoding="utf-8")
             with patch.object(cd.reading_receipt, "verify_receipt", return_value=[]):
                 res = cd.Result()

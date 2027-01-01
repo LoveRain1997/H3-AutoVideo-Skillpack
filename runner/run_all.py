@@ -1691,7 +1691,6 @@ def tela_single_pass_problems(policy, scenes, fps=24):
     import tela_window_plan as tw
     out, args = [], tela_serve_args(policy)
     transport = str((policy or {}).get("tela_transport") or "cli").lower()
-    ordinary = tw.ordinary_single_pass_frames()
     sampling = tw.SINGLE_PASS_MAX_FRAMES
     singles = [sc for sc in (scenes or [])
                if str(sc.get("render_strategy") or "single_pass") == "single_pass"]
@@ -1703,12 +1702,11 @@ def tela_single_pass_problems(policy, scenes, fps=24):
             n = frames_from_seconds(sc.get("seconds", 0), fps)
         except (TypeError, ValueError, AttributeError):
             continue
-        if n > ordinary and not sc.get("extend_from"):
-            out.append(f"视频段 {sc.get('id', '?')}: single_pass 需要 {n} 帧，超过普通短片段生产窗口 "
-                       f"{ordinary} 帧；Skillpack 不支持单窗长视频，"
-                       "请改成 windowed_long_video 或跨 Job tela_extend")
-            if n > sampling:
-                out.append(f"single_pass 段需要 {n} 帧，超过上游单次能力点 {sampling} 帧")
+        # 15s ordinary 只是默认生产策略目标；导演显式 single_pass 只要不超过引擎单次采样
+        # 能力边界（sampling）就允许执行，不由生产窗口默认值反向截断或改写策略。
+        if n > sampling:
+            out.append(f"视频段 {sc.get('id', '?')}: single_pass 需要 {n} 帧，超过上游单次采样能力边界 "
+                       f"{sampling} 帧；请在导演母稿确认后改用 windowed_long_video 或跨 Job 续接")
     if transport != "server":
         return out
     frames, rope = tela_window_args(args)
@@ -6669,12 +6667,9 @@ def main():
                     wp, prompt=sc.get("prompt") or "", sampler=sampler, strategy=st,
                     transport=policy.get("tela_transport", "cli")))
             if st == "single_pass":
-                if total > ordinary_frames and not sc.get("extend_from"):
-                    pre.append(f"视频段 {sid}: single_pass 需要 {total} 帧，超过普通短片段生产窗口 "
-                               f"{ordinary_frames} 帧；不支持单窗长视频，改成 windowed_long_video")
-                elif total > sampling_frames:
-                    pre.append(f"视频段 {sid}: single_pass 需要 {total} 帧，超过上游单次能力点 "
-                               f"{sampling_frames} 帧；改成 windowed_long_video")
+                if total > sampling_frames:
+                    pre.append(f"视频段 {sid}: single_pass 需要 {total} 帧，超过引擎单次采样能力边界 "
+                               f"{sampling_frames} 帧；单窗无法一次采样，请由导演确认 windowed_long_video 或续接策略")
             elif st == "windowed_long_video":
                 wp = sc.get("window_plan") if isinstance(sc.get("window_plan"), dict) else {}
                 if str((policy or {}).get("tela_transport") or "cli") != "cli":
@@ -6696,7 +6691,7 @@ def main():
                     blocks = len([x for x in str(sc.get("prompt") or "").split("||") if x.strip()])
                     if blocks != want:
                         pre.append(f"视频段 {sid}: prompt 有 {blocks} 个 || 窗口块，应为 {want}；"
-                                   "必须一窗一块，禁止重复整段提示词")
+                                   "窗口块数需与窗口计划一致")
             elif st == "multi_shot":
                 pre.extend(f"{sid}: {e}" for e in tela_storyboard_errors(sc, BASE))
                 if str((policy or {}).get("tela_transport") or "cli") != "cli":
@@ -6733,11 +6728,11 @@ def main():
                         pre.append(f"视频段 {sid}: window_plan.total_frames 与实际时长不一致")
                     pre.extend(f"视频段 {sid}: {m}" for m in cw.validate_plan(
                         planned, engine="comfyui", seconds=float(sec or 0), fps=fps_pf, strategy=st))
-            elif float(sec or 0) > 15.0 + 1e-6:
+            elif float(sec or 0) > _el.limits_for("comfyui").limit_for("single_pass") + 1e-6:
                 pre.append(
-                    f"视频段 {sid}: {float(sec or 0):g}s 超过 ComfyUI 普通单窗口 15 s 能力；"
-                    "同一不中断长镜头请声明 render_strategy=windowed_long_video，"
-                    "或拆同一 Shot 的 ≤15s Job 并接通 addguide_chain")
+                    f"视频段 {sid}: {float(sec or 0):g}s 超过 ComfyUI 单次生成 15 s 能力边界；"
+                    "可在保持导演镜头不变的前提下声明 render_strategy=windowed_long_video（同 Job 技术窗口），"
+                    "或由导演显式选择跨 Job 的连续续接机制；不会自动改动镜头切分")
         import engine_request_evidence as ere
         budget = ere.picture_budget(sg(sc), engine, scene_map(sc),
                                     len(sc.get("ref_assets") or []) + len(sc.get("ref_files") or []))
@@ -6752,18 +6747,38 @@ def main():
         for rf in sc.get("ref_files") or []:
             if str(rf).replace(chr(92), "/").startswith(RUNTIME_REF_DIR_NAME + "/"):
                 continue  # check_reference_resolution verifies the pending slot below.
-            if not (BASE / rf).is_file():
-                pre.append(f"视频段 {sid} 参考图不存在：{rf}")
+            rp = Path(str(rf))
+            rp = rp if rp.is_absolute() else BASE / rp
+            if not rp.is_file() or rp.stat().st_size == 0:
+                pre.append(f"视频段 {sid} 参考图缺失或为空：{rf}（补齐已绑定的资产文件，或修改绑定/能力策略）")
         for key in ("first_frame", "last_frame"):
             fp = sc.get(key)
             if not fp:
                 continue
             p = Path(str(fp))
             p = p if p.is_absolute() else BASE / p
-            if not p.is_file():
-                pre.append(f"视频段 {sid} 的 {key} 不存在：{fp}")
+            if not p.is_file() or p.stat().st_size == 0:
+                pre.append(f"视频段 {sid} 的 {key} 缺失或为空：{fp}（补齐已绑定的资产文件，或修改绑定/能力策略）")
             elif engine == "tela":
                 tela_check_ext(str(fp), f"视频段 {sid} 的 {key}", TELA_IMAGE_EXTS, pre)
+        project_seg_ids = {str(s.get("id")) for s in all_scenes if isinstance(s, dict) and s.get("id")}
+        vref_src = sc.get("video_ref") or cfg.get("source_video")
+        if vref_src:
+            dep_id = dep_segment_id(vref_src)
+            if not (dep_id and dep_id in project_seg_ids):
+                vp = Path(str(vref_src))
+                vp = vp if vp.is_absolute() else BASE / vp
+                if not vp.is_file() or vp.stat().st_size == 0:
+                    pre.append(f"视频段 {sid} 绑定的参考/源视频缺失或为空：{vref_src}"
+                               "（补齐已绑定的资产文件，或修改绑定/能力策略）")
+        for k, vref_item in enumerate(sc.get("video_refs") or []):
+            if not vref_item:
+                continue
+            vp = Path(str(vref_item))
+            vp = vp if vp.is_absolute() else BASE / vp
+            if not vp.is_file() or vp.stat().st_size == 0:
+                pre.append(f"视频段 {sid} 的 video_refs[{k}] 缺失或为空：{vref_item}"
+                           "（补齐已绑定的资产文件，或修改绑定/能力策略）")
         if sc.get("audio_file") and not (BASE / sc["audio_file"]).is_file():
             pre.append(f"视频段 {sid} 音频不存在：{sc['audio_file']}")
         if sc.get("audio_driver_file"):
@@ -6787,9 +6802,9 @@ def main():
             gmode = str((scene_map(sc) or {}).get("guide_mode") or sc.get("guide_mode")
                         or cfg.get("guide_mode") or "single")
             if gmode not in ("concat", "slots"):
-                pre.append(f"视频段 {sc['id']}：配了 {len(vids)} 条参考视频，但单条参考只允许 1 条"
-                           f"（≤{CF_MAX_GUIDE_SECONDS:g} s）——只留 1 条、拆成多段，或显式设 "
-                           f"guide_mode=\"concat\"（合计 ≤{CF_MAX_GUIDE_SECONDS:g} s）")
+                pre.append(f"视频段 {sc['id']}：配了 {len(vids)} 条参考视频，当前 guide_mode 只接 1 条"
+                           f"（单条 ≤{CF_MAX_GUIDE_SECONDS:g} s）——多槽输入请显式设 guide_mode=\"slots\"，"
+                           f"连续片段拼接设 guide_mode=\"concat\"（合计 ≤{CF_MAX_GUIDE_SECONDS:g} s）；是否调整镜头由导演决定")
     if engine != "tela":
         # CF 侧引导视频：媒体约束 + 工作流到底接了几条 ref_videos 槽（autogrow 不连线就不存在）
         for sc in scenes:
@@ -7653,9 +7668,9 @@ def main():
                     # 单条参考视频硬上限 10 秒；多条仅在显式 slots / concat 选项下处理。
                     if len(guides) > 1 and gmode != "slots":
                         if gmode != "concat":
-                            fail(f"视频段 {sid}：配了 {len(guides)} 条参考视频，但单条参考只允许 1 条。"
-                                 "二选一：只留 1 条；或拆成多段各配 1 条。"
-                                 "要把同一动作的连续片段拼成 1 条时，显式设 guide_mode=\"concat\"")
+                            fail(f"视频段 {sid}：配了 {len(guides)} 条参考视频，当前 guide_mode={gmode!r} 只接 1 条。"
+                                 "这是输入槽配置而非拆镜理由：多条引导视频各占一个槽请显式设 guide_mode=\"slots\"（受实际槽数限制），"
+                                 "同一动作连续片段拼接请显式设 guide_mode=\"concat\"；是否调整镜头由导演决定")
 
                     try:
                         ver = client.version() if hasattr(client, "version") else ""
@@ -7727,14 +7742,13 @@ def main():
                 # 除非显式 guide_mode=concat 且合计 ≤10 s。
                 if len(extra_vids) > 1:
                     if gmode == "slots":
-                        fail(f"视频段 {sid}：guide_mode=slots 且配了 {len(extra_vids)} 条引导视频。"
-                             f"多条独立 guide 会显著吃显存（每条都进 conditioning + VAE），"
-                             f"按当前约束只允许 1 条；只留 1 条，或把段拆成多个单 guide 段")
+                        fail(f"视频段 {sid}：guide_mode=slots 且配了 {len(extra_vids)} 条引导视频；"
+                             f"当前 CF 工作流 slots 约束只接了 1 个引导槽。请在工作流确认可增加槽位后扩展，"
+                             f"或由导演决定是否保留多参考输入；启动器/Runner 不自动改动镜头结构")
                     if gmode != "concat":
-                        fail(f"视频段 {sid}：配了 {len(extra_vids)} 条参考视频，但单条参考只允许 1 条"
-                             f"（≤{CF_MAX_GUIDE_SECONDS:g} s）。二选一：只留 1 条；或拆成多段各配 1 条。"
-                             f"要把同一动作的连续片段拼成 1 条时，显式设 guide_mode=\"concat\""
-                             f"（合计 ≤{CF_MAX_GUIDE_SECONDS:g} s）")
+                        fail(f"视频段 {sid}：配了 {len(extra_vids)} 条参考视频，当前 guide_mode={gmode!r} 只接 1 条"
+                             f"（单条 ≤{CF_MAX_GUIDE_SECONDS:g} s）。多槽输入请设 guide_mode=\"slots\"（受实际工作流槽位限制），"
+                             f"连续片段拼接设 guide_mode=\"concat\"（合计 ≤{CF_MAX_GUIDE_SECONDS:g} s）")
                     total = guide_total_seconds(extra_vids)
                     if total is None or total > CF_MAX_GUIDE_SECONDS:
                         fail(f"视频段 {sid}：guide_mode=concat 但 {len(extra_vids)} 段参考合计"

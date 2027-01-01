@@ -31,7 +31,7 @@ Use the canonical physical-position source for full prompt blocks; this summary 
 - POSITION: know where the camera physically is.
 - RELATION FIRST: express real geometry; if angle/focal/distance numbers are used, pair them with an independently executable physical relation and keep them consistent, never as a standalone measurement.
 - OPTICAL AXIS: name what the lens is actually aimed at.
-- DISTANCE: distance changes only if the camera travels or focal length changes.
+- DISTANCE: subject and camera travel can change their separation. A zoom changes field of view without moving either one.
 - HEIGHT: height changes only if the camera rises/lowers.
 - SIDE CHANGE: moving from front to side or rear requires a physical path.
 - TRIGGER: movement responds to a dancer action, music event, spatial reveal, or a deliberate camera-only motivation; timing may lead, sync, trail, or deliberately hold.
@@ -61,13 +61,23 @@ A fixed viewpoint with constant focal length differs from optical zoom (focal le
 
 ## 物理机位与人物朝向
 
+> 适用问题：想让运镜更丰富，哪些信息要靠摄影机移动才看得见？先比较人物接近、机位绕行和换观看角度分别会改变的前后景关系。
+
 物理摄影机视角从观众必须看见的动作出发。写清起幅的摄影机高度、距离、光轴和人物朝向，分别走一遍身体路径与摄影机路径，用背景视差、画缘遮挡和落幅检验。镜头绕行、人物转身和画面横滚（roll）是三件事。若只看到脸变大，先找固定的窗格或墙角，不能凭比例断定推镜。相对位移试演见[双轨推演](../skills/h3-camera-director/references/trajectory-and-review.md)。
 
 角色朝向从正面、侧前（三分之二侧身）、正侧、侧背到背面。用脚尖、骨盆和肩线交代身体角度，转身回眸另记头眼相对胸口的转向。正上方说的是机位，腰部局部说的是裁切。入镜手、持机手和遮镜手分别归人。把选定关系写入该路线原有镜头设计，提示词用可见动作表达，不搬运编号。动作库 camera-catalog 只定位原文；[舞摄同步](dance-camera-synchronization.md)负责音乐与身体时位。下文按画面问题查竖屏运镜案例和光色连续性。
 
-试排同一动作的两种观看关系。比如交接手势时，侧移让前景的手先掠过舞伴，再露出回应；留在正面则同时读到两人的时间差。选择能讲清关系的一种，给下一镜留下接力点。自由机位可在远近、高低、弧线与静观之间形成对照。锁定一镜到底时把变化做在镜内；若还锁了机位，就靠人物进退、转面、遮挡与纵深改变观看距离，背景尺度保持稳定。任何案例都服从用户锁定项，避免每到 Job 开头重回正轴。
+### 运镜的丰富度与节奏反差
+
+> 适用问题：摄影机总在动，画面为什么仍然单调？试排同一动作的两种观看关系。
+
+先看相邻镜头让观众看到了什么。连续三次从全身推到脸，即使换了轨迹，观众也一直在等同一种结果。试一次让镜头提前越过人物，空出她将要进入的位置；再试一次落后半拍，留下她刚离开的空间。前者制造期待，后者让离开有分量。只有动作本身需要看完整时，保持距离，让一个完整舞句穿过画框。
+
+比如交接手势时，侧移让前景的手先掠过舞伴，再露出回应；留在正面则同时读到两人的时间差。选择能讲清关系的一种，给下一镜留下接力点。自由机位可在远近、高低、弧线与静观之间形成对照。锁定一镜到底时把变化做在镜内；若还锁了机位，就靠人物进退、转面、遮挡与纵深改变观看距离，背景尺度保持稳定。任何案例都服从用户锁定项，避免每到 Job 开头重回正轴。
 
 ## 竖屏运镜案例｜安全裤系列反推
+
+> 知识性质：候选
 
 来源为蓝发女仆系列 V01 / V02 / V03 的 9 / 3 / 8 条镜头记录。下列秒点是源片定位，机理是试拍选项，未经 H3 对照验证。借摄影关系时不继承人物、服装、场景或剪辑特效。
 
@@ -75,6 +85,8 @@ A fixed viewpoint with constant focal length differs from optical zoom (focal le
 V02 0.00、3.75、8.00 秒。贴脸广角自拍时，镜头略低于眼睛、约一臂远，侧前看脸。持机侧前臂留在下角，另一手抬起时机身小幅上仰；用背景竖线分辨横滚与歪头。近距广角会放大靠近镜头的手。
 
 ### 固定机位人物前倾与手掌遮镜收尾
+
+> 适用问题：手机手势舞限定原地一镜到底，怎样让演员两次走近的景别不同，又让背景尺度稳定、手势和脸各有空间？
 V03 0.71、1.83、4.79、6.04、12.75 秒。平视中距离，先看手势，再由人前倾扩大近景，背景尺度保持。近距微晃可以来自持机腕。掌心从下角靠近直至盖满画面，留出起手路径，避免凭空切黑。
 
 ### 正面略低开场与微推
@@ -93,6 +105,8 @@ V01 7.00、9.50、12.96 秒。若采用腰部180°环绕，保持半径绕行，
 V03 10.96 秒。腰高近距离聚焦手与织物的接触，随手离开慢慢上摇，保持手腕在画面内；轻侧倾只改变画面水平线。若目标是材质和动作，停在手离开的位置即可。
 
 ## 光色连续性与曝光漂移
+
+> 适用问题：相邻镜头为何突然一暗，远景里像换了张脸？先比较脸部主光方向、背景亮度和遮挡，再决定调光还是换机位。
 
 整片基准写在所属导演母稿，局部镜头只写变化及其触发、持续和恢复。把“暖”拆开，暖色窗光可以照在中性白衣上，木地板反光也不意味着整幅画面泛黄。
 

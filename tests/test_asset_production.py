@@ -101,20 +101,82 @@ class AssetProductionClosure(unittest.TestCase):
     def test_requirements_derived_from_plan_and_reused(self):
         doc = reqs.derive_requirements(self.root, self.plan)
         self.assertEqual(doc["status"], "NEEDS_PRODUCTION")
-        self.assertEqual(doc["summary"]["gaps"], 6)
+        self.assertEqual(doc["summary"]["gaps"], 5)
         by_id = {r["requirement_id"]: r for r in doc["requirements"]}
         self.assertEqual(set(by_id), {
             "character_identity:CHAR-A",
             "character_identity:CHAR-B",
             "character_state:CHAR-A:AST-A-HURT",
-            "scene:SC01:environment:master",
             "prop:PROP-SWORD:visual",
             "prop_state:PROP-SWORD:AST-SWORD-BROKEN",
         })
+        self.assertFalse(any(r["kind"] == "scene_environment" for r in doc["requirements"]))
         self.assertEqual(by_id["character_state:CHAR-A:AST-A-HURT"]["jobs"], ["S01", "S02"])
         self.assertEqual(by_id["prop_state:PROP-SWORD:AST-SWORD-BROKEN"]["jobs"], ["S02"])
         self.assertEqual(by_id["character_identity:CHAR-A"]["asset_role"], "character_sheet")
         self.assertEqual(by_id["character_state:CHAR-A:AST-A-HURT"]["reference_images"], [])
+
+    def test_scene_views_declared_explicitly_produce_declared_roles(self):
+        plan = json.loads(json.dumps(self.plan))
+        plan["scenes"][0]["shots"][0]["scene_views"] = ["master", "reverse"]
+        doc = reqs.derive_requirements(self.root, plan)
+        by_id = {r["requirement_id"]: r for r in doc["requirements"]}
+        self.assertIn("scene:SC01:environment:master", by_id)
+        self.assertIn("scene:SC01:environment:reverse", by_id)
+        self.assertNotIn("scene:SC01:environment:supplement:x", by_id)
+        self.assertEqual(by_id["scene:SC01:environment:reverse"]["view_role"], "reverse")
+        self.assertFalse(reqs.production_authorized_by_default("scene_environment", "master"))
+        self.assertFalse(reqs.production_authorized_by_default("scene_environment", "reverse"))
+
+    def test_declarations_do_not_expand_into_other_art_assets(self):
+        # Only prop_states / state_timeline mentions without frame_subjects or scene_views:
+        # no scene environment, no character identity, no prop identity auto-projection.
+        bare = {
+            "schema_version": "drama-director-plan/v2",
+            "scenes": [{
+                "scene_id": "SC09",
+                "location_asset_id": "SCN-SC09",
+                "blocking": {
+                    "prop_states": [{"asset_id": "PROP-ORBIT", "holder": "CHAR-X"}],
+                    "state_timeline": [{
+                        "at": 0,
+                        "characters": [{"character_id": "CHAR-X", "appearance_state_asset_ids": ["AST-X-WET"]}],
+                    }],
+                },
+                "shots": [{"shot_id": "SH91"}],
+                "jobs": [{"job_id": "J91", "shot_refs": ["SH91"], "scene_time_range": [0, 4]}],
+            }],
+        }
+        doc = reqs.derive_requirements(self.root, bare)
+        kinds = {r["kind"] for r in doc["requirements"]}
+        self.assertNotIn("scene_environment", kinds)
+        self.assertNotIn("character_identity", kinds)
+        self.assertNotIn("prop", kinds)
+        self.assertEqual(kinds, {"character_state"})
+
+        # Explicitly declaring a single keyframe request expands into nothing else.
+        (self.root / "task/drama/drama-plan.json").write_text(json.dumps(bare), encoding="utf-8")
+        (self.root / "task/common/asset-registry.json").write_text(json.dumps({
+            "schema_version": "asset-registry/v1", "assets": [],
+            "requests": [{"kind": "keyframe", "asset_id": "KF-ONLY", "shot_id": "SH91",
+                          "keyframe_order": 1, "temporal_role": "opening_keyframe",
+                          "keyframe_control": "native_keyframe"}],
+        }), encoding="utf-8")
+        kdoc = reqs.derive_requirements(self.root, bare)
+        self.assertEqual({r["kind"] for r in kdoc["requirements"]}, {"character_state", "keyframe"})
+
+        # A single declared character identity gap does not expand into scene views or props.
+        (self.root / "task/common/asset-registry.json").write_text(json.dumps({
+            "schema_version": "asset-registry/v1", "assets": [], "requests": [],
+        }), encoding="utf-8")
+        only_char = json.loads(json.dumps(bare))
+        only_char["scenes"][0]["shots"][0]["composition"] = {"frame_subjects": ["CHAR-ONLY"]}
+        only_char["scenes"][0]["jobs"][0]["shot_refs"] = ["SH91"]
+        odoc = reqs.derive_requirements(self.root, only_char)
+        okinds = sorted(r["kind"] for r in odoc["requirements"])
+        self.assertEqual(okinds, ["character_identity", "character_state"])
+        job_refs = reqs.derive_job_reference_ids(only_char, {"assets": [], "references": []})
+        self.assertEqual(job_refs["J91"], [])
 
     def test_storyboard_and_action_assets_use_generic_asset_lane_without_preview_artifacts(self):
         plan = json.loads(json.dumps(_plan()))
@@ -274,19 +336,28 @@ class AssetProductionClosure(unittest.TestCase):
     def test_reference_ids_derived_without_handwritten_job_field(self):
         self.fulfill_all(approve=True)
         refmap = json.loads((self.root / "task/reference-map.json").read_text(encoding="utf-8"))
+        # Without scene_views, no scene master environment image is auto-injected.
         derived = reqs.derive_job_reference_ids(self.plan, refmap)
         self.assertTrue(derived["S01"])
         self.assertTrue(derived["S02"])
         refs = {r["id"]: r for r in refmap["references"]}
-        # Scene, base prop, both characters and the active state appear in S01;
-        # the broken prop state only appears after its state time in S02.
         self.assertNotIn("REF-AST-SWORD-BROKEN", derived["S01"])
         self.assertIn("REF-AST-SWORD-BROKEN", derived["S02"])
         self.assertIn("REF-AST-A-HURT", derived["S01"])
-        self.assertIn("REF-SCN-SC01", derived["S01"])
+        self.assertNotIn("REF-SCN-SC01", derived["S01"])
+        self.assertNotIn("REF-SCN-SC01", derived["S02"])
         for jid in ("S01", "S02"):
             self.assertTrue(all(rid in refs for rid in derived[jid]))
-        slots, errors = binding.preview(self.root, self.plan)
+
+        # Explicit scene_views declaration binds the declared view only for that Job.
+        plan = json.loads(json.dumps(self.plan))
+        plan["scenes"][0]["shots"][0]["scene_views"] = ["master"]
+        (self.root / "task/drama/drama-plan.json").write_text(
+            json.dumps(plan, ensure_ascii=False), encoding="utf-8")
+        derived_declared = reqs.derive_job_reference_ids(plan, refmap)
+        self.assertIn("REF-SCN-SC01", derived_declared["S01"])
+        self.assertNotIn("REF-SCN-SC01", derived_declared["S02"])
+        slots, errors = binding.preview(self.root, plan)
         self.assertEqual(errors, [])
         s01_files = [row["file"] for row in slots["S01"]]
         s02_files = [row["file"] for row in slots["S02"]]
@@ -296,7 +367,11 @@ class AssetProductionClosure(unittest.TestCase):
         self.assertIn("assets/images/sword_broken.png", s02_files)
 
     def test_asset_production_probe_and_stop_reason(self):
-        probe = project_cli._asset_production_probe(self.root, plan_doc=self.plan)
+        plan = json.loads(json.dumps(self.plan))
+        plan["scenes"][0]["shots"][0]["scene_views"] = ["master"]
+        (self.root / "task/drama/drama-plan.json").write_text(
+            json.dumps(plan, ensure_ascii=False), encoding="utf-8")
+        probe = project_cli._asset_production_probe(self.root, plan_doc=plan)
         self.assertEqual(probe["status"], "NEEDS_PRODUCTION")
         self.assertEqual(probe["summary"]["gaps"], 6)
         self.assertIn('knowledge context --project', probe["commands"]["job_context"])
@@ -307,8 +382,8 @@ class AssetProductionClosure(unittest.TestCase):
         self.assertIn("assets produce", first["produce_command"])
         self.assertNotIn("--authorized", first["produce_command"])
         scene = next(r for r in probe["requirements"] if r["kind"] == "scene_environment")
-        self.assertTrue(scene["auto_produce"])
-        self.assertNotIn("--authorized", scene["produce_command"])
+        self.assertFalse(scene["auto_produce"])
+        self.assertIn("--authorized", scene["produce_command"])
         self.assertIn("--view-role master", scene["fulfill_command"])
         self.assertIn("assets fulfill", first["fulfill_command"])
         self.assertEqual(first["prompt_file"], f"assets/prompts/{reqs.prompt_slug(first['requirement_id'])}.txt")
@@ -363,12 +438,32 @@ class AssetProductionClosure(unittest.TestCase):
         self.assertEqual(calls[0][calls[0].index("--asset-role") + 1], "character_sheet")
         self.assertFalse(reqs.production_authorized_by_default("scene_environment"))
         self.assertFalse(reqs.production_authorized_by_default("scene_environment", None))
-        self.assertTrue(reqs.production_authorized_by_default("scene_environment", "master"))
-        self.assertTrue(reqs.production_authorized_by_default("scene_environment", "reverse"))
+        self.assertFalse(reqs.production_authorized_by_default("scene_environment", "master"))
+        self.assertFalse(reqs.production_authorized_by_default("scene_environment", "reverse"))
         self.assertFalse(reqs.production_authorized_by_default("scene_environment", "supplement"))
         self.assertFalse(reqs.production_authorized_by_default("scene_state", "master"))
         self.assertFalse(reqs.production_authorized_by_default("prop"))
         self.assertTrue(reqs.production_authorized_by_default("character_identity"))
+
+    def test_produce_scene_environment_requires_explicit_authorized(self):
+        plan = json.loads(json.dumps(self.plan))
+        plan["scenes"][0]["shots"][0]["scene_views"] = ["master", "reverse"]
+        (self.root / "task/drama/drama-plan.json").write_text(
+            json.dumps(plan, ensure_ascii=False), encoding="utf-8")
+        probe = project_cli._asset_production_probe(self.root, plan_doc=plan)
+        scene = next(r for r in probe["requirements"]
+                     if r["kind"] == "scene_environment" and r.get("view_role") == "master")
+        prompt = self.root / scene["prompt_file"]
+        prompt.parent.mkdir(parents=True, exist_ok=True)
+        prompt.write_text("场景主视角参考，空镜", encoding="utf-8")
+        with patch("gen_image.main", return_value=0) as gen_main, patch("builtins.print"):
+            with self.assertRaises(ValueError):
+                project_cli.cmd_assets(self._produce_ns(
+                    scene["requirement_id"], prompt, dry_run=False))
+            gen_main.assert_not_called()
+            self.assertEqual(project_cli.cmd_assets(self._produce_ns(
+                scene["requirement_id"], prompt, dry_run=False, authorized=True)), 0)
+            gen_main.assert_called_once()
 
     def test_produce_character_identity_dry_run_hint_uses_auto_authorization(self):
         probe = project_cli._asset_production_probe(self.root, plan_doc=self.plan)
@@ -385,8 +480,9 @@ class AssetProductionClosure(unittest.TestCase):
         self.assertNotIn("确认用户授权后加 --authorized", text)
 
     def test_reverse_view_requirement_derivation_binding_and_derived_from(self):
-        """Shot 声明 reverse → 需求派生只认 master 参考、fulfill 自动记 derived_from；Job 注入按视角过滤。"""
+        """Shot 声明 master/reverse → 需求派生只认声明视角、fulfill 记 derived_from；Job 注入按视角过滤。"""
         plan = _plan()
+        plan["scenes"][0]["shots"][0]["scene_views"] = ["master"]
         plan["scenes"][0]["shots"][1]["scene_views"] = ["reverse"]
         (self.root / "task/drama/drama-plan.json").write_text(
             json.dumps(plan, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -452,6 +548,9 @@ class AssetProductionClosure(unittest.TestCase):
         self.assertEqual(doc3["status"], "READY")
 
     def test_reclassify_view_is_explicit_and_fulfill_does_not_silently_change_role(self):
+        self.plan["scenes"][0]["shots"][0]["scene_views"] = ["master"]
+        (self.root / "task/drama/drama-plan.json").write_text(
+            json.dumps(self.plan, ensure_ascii=False), encoding="utf-8")
         self.fulfill_all(approve=True)
         manifest_path = self.root / "assets/manifest.json"
         before = next(a for a in json.loads(manifest_path.read_text(encoding="utf-8"))["assets"]
@@ -486,6 +585,7 @@ class AssetProductionClosure(unittest.TestCase):
 
     def test_fulfill_rejects_view_role_that_contradicts_requirement(self):
         plan = _plan()
+        plan["scenes"][0]["shots"][0]["scene_views"] = ["master"]
         plan["scenes"][0]["shots"][1]["scene_views"] = ["reverse"]
         (self.root / "task/drama/drama-plan.json").write_text(
             json.dumps(plan, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -509,9 +609,8 @@ class AssetProductionClosure(unittest.TestCase):
         self.assertEqual(res["asset"]["view_role"], "reverse")
         self.assertEqual(reqs.derive_requirements(self.root, plan)["status"], "READY")
 
-    def test_gate_blocks_character_identity_gaps_for_build_and_run(self):
+    def test_gate_reports_character_identity_gaps_non_blocking(self):
         import gate
-        import describe_generation
         allowed = {"allowed": True}
         with patch.object(gate, "_execution_scope_issues", return_value=[]), \
              patch.object(gate, "engine_policy_guard", return_value=allowed), \
@@ -519,35 +618,31 @@ class AssetProductionClosure(unittest.TestCase):
              patch.object(gate, "_gate_contract_check",
                           return_value=("PASS", [], [], None)):
             built = gate.build_project(self.root, route="drama", preflight_only=True)
-        self.assertEqual(built["status"], "BLOCKED")
-        codes = [i.get("code") for i in built.get("issues", [])]
-        self.assertIn("E_ASSET_IDENTITY_GAP", codes)
-        self.assertTrue(any("BUILD_REFUSED" in x for x in built.get("hints", [])))
+            prompted = gate.check_stage(self.root, "prompts", route="drama")
+        issues, advisories = gate._drama_asset_gate(self.root, "drama")
+        self.assertEqual(issues, [])
+        self.assertTrue(any("非阻断" in a and "视觉资产缺口" in a for a in advisories))
+        for res in (built, prompted):
+            codes = [i.get("code") for i in res.get("issues", [])]
+            self.assertNotIn("E_ASSET_IDENTITY_GAP", codes)
 
-        with patch.object(gate, "_execution_scope_issues", return_value=[]), \
-             patch.object(gate, "engine_policy_guard", return_value=allowed), \
-             patch.object(describe_generation, "default_config", return_value="project.json"), \
-             patch.object(gate, "capability_gate", return_value=[]):
-            ran = gate.run_project(self.root, route="drama")
-        self.assertEqual(ran["status"], "BLOCKED")
-        codes = [i.get("code") for i in ran.get("issues", [])]
-        self.assertIn("E_ASSET_IDENTITY_GAP", codes)
-        self.assertTrue(any("RUN_REFUSED" in x for x in ran.get("hints", [])))
-
-    def test_task_advance_stops_before_compile_on_asset_gaps(self):
+    def test_task_advance_does_not_stop_on_unrequested_asset_gaps(self):
         import gate
+        self.plan["scenes"][0]["shots"][0]["scene_views"] = ["master"]
+        (self.root / "task/drama/drama-plan.json").write_text(
+            json.dumps(self.plan, ensure_ascii=False), encoding="utf-8")
         (self.root / "project.manifest.json").write_text(
             json.dumps({"delivery_scope": "prompts"}), encoding="utf-8")
         with patch.object(gate, "gate_detect_route", return_value=("drama", "test")), \
              patch.object(gate, "check_stage", return_value={"status": "PASS", "issues": []}), \
              patch.object(project_cli, "_design_transaction", return_value={}), \
-             patch("artifact_compiler.compile_target") as compile_target:
+             patch("artifact_compiler.compile_target",
+                   return_value={"status": "COMPILED", "generated_from": {"changed": []}}) as compile_target:
             doc = project_cli._walk(
                 self.root, write=True, requested_scope="prompts")
-            self.assertEqual(doc["action"], "PRODUCE_ASSETS")
-            self.assertEqual(doc["stage"], "design")
-            self.assertEqual(doc["asset_production"]["summary"]["gaps"], 6)
-            compile_target.assert_not_called()
+            self.assertNotEqual(doc["action"], "PRODUCE_ASSETS", doc)
+            self.assertGreaterEqual(compile_target.call_count, 1,
+                                    "unrequested asset gaps must not block compile/advance")
 
         self.fulfill_all(approve=True)
         with patch.object(gate, "gate_detect_route", return_value=("drama", "test")), \
@@ -557,7 +652,7 @@ class AssetProductionClosure(unittest.TestCase):
                    return_value={"status": "COMPILED", "generated_from": {"changed": []}}) as compile_target:
             doc = project_cli._walk(
                 self.root, write=True, requested_scope="prompts")
-            self.assertEqual(compile_target.call_count, 1)
+            self.assertGreaterEqual(compile_target.call_count, 1)
             self.assertEqual(doc["action"], "DELIVER")
             self.assertEqual(doc["stage"], "prompts")
 

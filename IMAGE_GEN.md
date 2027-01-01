@@ -4,7 +4,7 @@
 
 **图片只用于导演确定的视觉控制目的，不设预览、画布、拼版或用户确认阶段。**
 
-1. **按需生成**：普通镜头直接用导演文字设计与 H3 提示词推进，不生成任何图片；已有合格资产直接复用。导演根据控制问题主动决定需要哪些正式视觉资产：身份/场景/道具资产、首尾帧、中间关键帧、Opening Hero Keyframe、多格专业导演分镜（`storyboard_lineart`）、动作分解宫格（`action_storyboard`）。
+1. **按需生成、资产按需生产**：普通镜头直接用导演文字设计与 H3 提示词推进，不生成任何图片；已有合格资产直接复用。导演根据控制问题主动决定需要哪些正式视觉资产：身份/场景/道具资产、首尾帧、中间关键帧、Opening Hero Keyframe、多格专业导演分镜（`storyboard_lineart`）、动作分解宫格（`action_storyboard`）。**场景环境图未在镜头 `scene_views` 显式声明视角时不自动派生需求**（场景文字描述即可支撑创作），且 `scene_environment` 默认不自动授权生产；出场角色身份图缺口本身由导演权衡（可在文字提示词中描述身份特征，不强制生图阻断）。
 2. **不互相冒充**：身份设定板不能冒充分镜；多格分镜不能冒充真实开场、首尾帧或动作分解；动作分解宫格不能作为原生首帧或时间码关键帧。四类机制分工见 [Opening Hero](references/film-directing-knowledge/OPENING-HERO-KEYFRAME.md)、[关键帧导演](references/film-directing-knowledge/KEYFRAME-DIRECTING.md) 与 [参考权责](core/quality/reference-authority.md)。
 3. **多格分镜是最终资产**：`storyboard_lineart` 与 `action_storyboard` 是完整视觉规划资产，生成为正式图片后直接登记与绑定，不二次拼版、不生成总览板或展示版。
 4. **唯一图片生产路线**：导演设计 → `assets needs` 推导需求 → 导演/IMAGE_GEN 写生图提示词 → `assets produce`（通用 `gen_image` 能力）→ AI 对真实候选图做艺术判断 → `assets fulfill` 登记并绑定参考 → H3 直接生成。普通镜头无图片需求时跳过整条图片链，直接写 H3 提示词并生成。
@@ -31,9 +31,9 @@ IMAGE_GEN 是导演意图到静帧图像的专业转译层（Director-to-Image T
 
 | 视觉能力 | 必须解决的问题 | 什么时候不需要 | 正式资产登记与绑定 |
 |---|---|---|---|
-| 身份参考图 | 人物外观与身份（脸、发型、体型、基础服装识别） | 已有身份图直接复用；无人物镜头不需要 | `identity_costume`，经 reference-map 编译为软参考 `<Picture N>` |
-| 多视角参考图 | 特殊视角下身份和结构；场景反打/补充视角 | 常规机位已有参考时不补 | 角色/场景视角资产，场景带 `view_role`/`view_id` |
-| 场景参考图 | 环境与空间（结构、材质与光向锚点） | 已有 `master` 且机位未超出信息时不重复生成 | `scene_environment` 软参考注入对应 Job |
+| 身份参考图 | 人物外观与身份（脸、发型、体型、基础服装识别） | 已有身份图直接复用；无人物镜头不需要；导演选择以文字描述身份而不绑定身份图时也可不生成 | `identity_costume`，经 reference-map 编译为软参考 `<Picture N>` |
+| 多视角参考图 | 特殊视角下身份和结构；按需声明的场景反打/补充视角 | 常规机位已有参考时不补；未在 `scene_views` 声明时不产生场景视角需求 | 角色/场景视角资产，场景带 `view_role`/`view_id` |
+| 场景参考图 | 环境与空间（结构、材质与光向锚点） | 默认不生：只有镜头显式声明 `scene_views` 对应视角才派生需求；即使派生，场景环境图默认也不自动授权生产（需 `--authorized` 或用户授权范围） | `scene_environment` 软参考注入对应 Job |
 | 首尾帧 / 中间关键帧 | 明确起始、结束或中间视觉状态 | 普通软参考足够、无精确控制需求时不生成 | 真实关键帧经通用资产请求登记，构建期绑定 `first_frame`/`last_frame`/timed pins |
 | Opening Hero Keyframe | 精确开场第一瞬间构图与状态 | 开场可自然进入、普通参考已够时不生成 | `opening_hero_keyframe` + `temporal_role=opening_keyframe` + `keyframe_control=native_keyframe`，构建期自动接首帧 |
 | 多格专业导演分镜（`storyboard_lineart`） | 复杂调度与画面关系（多人换位、交错遮挡、运镜路线、跨格空间承接） | 普通镜头、普通对白/推拉跟拍、已有参考解决同一问题时 | 正式资产 `LINEART-<keyframe_id>`，显式绑定后仅作 `camera_composition` 软参考；**不是首帧** |
@@ -88,13 +88,13 @@ python scripts/h3av.py assets produce P --requirement <ID> --prompt-file <FILE>
 python scripts/h3av.py assets fulfill P --requirement <ID> --file <选定图> --approve
 ```
 
-- **`assets needs`**：从导演计划与 `task/common/asset-registry.json` 的 `requests` 推导正式资产需求、匹配已有 manifest/资产登记/reference-map，输出 covered 或 gap。普通镜头无需求时不产生图片任务。
-- **`assets produce`**：按需求调用通用 `gen_image` 能力生成本地候选到 `assets/candidates/<requirement>/`。出镜角色身份、场景主视角/反打、导演显式声明的时间关键帧/多格分镜/动作分解宫格默认授权生产；场景补充视角、道具与状态图带 `--authorized`。`--dry-run` 只输出命令。
+- **`assets needs`**：从导演计划与 `task/common/asset-registry.json` 的 `requests` 推导正式资产需求、匹配已有 manifest/资产登记/reference-map，输出 covered 或 gap。普通镜头无需求、或场景未声明 `scene_views` 时不产生对应图片任务。日常 `task advance` 会把需求摘要带出供导演判断，**不自动生成图片、不因未声明资产阻断设计到提示词**。
+- **`assets produce`**：按需求调用通用 `gen_image` 能力生成本地候选到 `assets/candidates/<requirement>/`。默认授权唯一权威是 `tools/asset_requirements.py` 的 `production_authorized_by_default`：`character_identity`（在显式投影为需求时）、`keyframe` / `storyboard_lineart` / `action_storyboard`（导演显式声明即授权）默认返回 True；`scene_environment`（`master` / `reverse` / `supplement` 全部视角）默认返回 False，场景补充视角、道具与状态图同样默认 False——这些都需显式传 `--authorized`（在用户已授权范围内由 AI 加上，或取得用户授权后执行）才会实际生图。`--dry-run` 只输出命令。
 - **选图与 `assets fulfill`**：AI 查看候选后选定符合设计的图；`fulfill` 自动登记 `assets/manifest.json`、`task/common/asset-registry.json`、`task/reference-map.json` 并分配 `<Picture N>`。已有角色身份资产跨集复用，不重复生成。只有用户明确要求亲自挑图时才等待用户选定。
-- **无法补齐时报告真实阻塞**：列出缺哪项 `requirement`/`asset_id`、服务哪个 Shot/Job 的哪项能力、为什么文字或已有素材替代不了、解除条件。不用占位图、删参考或手改回执放行，也不谎报完成。
-- **不因能补图而滥补**：只为导演已选能力必需的缺口补齐；普通镜头不自动补关键帧、分镜或多视角图。
+- **区分真实媒体阻断与导演权衡项**：只有导演显式声明、且被绑定为该 Job 必需输入槽（如已选定的 `derived_keyframe` 正式派生图、原生首尾帧/关键帧、声明的 `lineart_keyframes` 等）的真实媒体资产缺失，才构成构建阻断，此时列出缺哪项 `requirement`/`asset_id`、服务哪个 Shot/Job 的哪项能力、解除条件。**出场角色身份图缺口本身由导演权衡**：可以选用已有身份图、补齐身份图，也可以在文字提示词中描述身份特征而不生成身份图，不因身份图缺口强制阻断生图或设计推进。不用占位图、删参考或手改回执放行，也不谎报完成。
+- **不因能补图而滥补**：只为导演已选能力必需的缺口补齐；普通镜头不自动补关键帧、分镜、场景环境图或多视角图。
 
-场景环境资产按视角职责登记 `view_role`（`master` / `reverse` / `supplement`+`view_id`）并可带 `viewpoint`；反打/补充视角从同场景主视角派生，`fulfill` 自动记录 `derived_from`。Shot 在 `scene_views` 声明本镜视角（省略=默认 `master`）。纠正视角用 `assets reclassify-view P --asset-id <ID> --view-role reverse [--view-id v1] [--viewpoint '<JSON>']`。手动登记本地已有图片用 `assets add --help`。
+场景环境资产按视角职责登记 `view_role`（`master` / `reverse` / `supplement`+`view_id`）并可带 `viewpoint`。**Shot 在 `scene_views` 显式声明本镜需要的场景视角**（如 `["master"]`、`["master","reverse"]` 或 `["supplement:side"]`）：只有显式声明了哪个视角，才派生对应视角的需求；未声明 `scene_views`（省略或空数组）时不默认 `master`、不派生任何场景环境图需求。若同一镜头同时声明了 `master` 与 `reverse`/`supplement`，反打/补充需求记录 `depends_on_requirement_id` 指向主视角：主视角尚未 `fulfill` 前需先生产并登记主视角（提供 `reference_images` 后 `produce` 才可执行派生），`fulfill` 自动记录 `derived_from`；若只声明 `reverse` 而未声明 `master`，则直接派生该反打需求（已有同场景主视角图时自动作为参考，没有也不强制补主视角）。纠正视角用 `assets reclassify-view P --asset-id <ID> --view-role reverse [--view-id v1] [--viewpoint '<JSON>']`。手动登记本地已有图片用 `assets add --help`。
 
 ### 通用资产请求：时间关键帧 / 多格分镜 / 动作分解宫格
 

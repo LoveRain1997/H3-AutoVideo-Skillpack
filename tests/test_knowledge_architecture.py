@@ -544,8 +544,11 @@ class FilmAestheticsKnowledge(unittest.TestCase):
         self.assertNotIn("visual_motif", thesis.get("required", []))
         storyboard = json.loads((REPO / "dance-quality-system/schemas/storyboard.schema.json").read_text(encoding="utf-8"))
         sb_shot = storyboard["$defs"]["shot"]
-        self.assertIn("still_design", sb_shot["properties"])
-        self.assertNotIn("still_design", sb_shot.get("required", []))
+        # Minimal execution contract (v2): artistic still design lives in the director manuscript.
+        self.assertNotIn("still_design", sb_shot["properties"])
+        legacy = json.loads((REPO / "dance-quality-system/schemas/storyboard.v1.schema.json").read_text(encoding="utf-8"))
+        self.assertIn("still_design", legacy["$defs"]["shot"]["properties"])
+        self.assertNotIn("still_design", legacy["$defs"]["shot"].get("required", []))
 
 class KnowledgeCli(unittest.TestCase):
     def _run(self, *args):

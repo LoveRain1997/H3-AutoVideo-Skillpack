@@ -22,7 +22,7 @@
 
 ## 视频阶段与交付边界
 
-创作与恢复统一按 [SKILL.md](SKILL.md#阶段恢复与执行) 的 `task advance` 主入口推进，路线内艺术判断与产物由各业务 Skill 负责。审核按 [审核政策](REVIEW_POLICY.md) 与 [艺术评审标准](core/quality/art-director-review.md)；工程准备、恢复与检查沿用 `project prepare` / `reconcile` / `run --preflight-only` / `check --stage final`，操作细节见 [使用教程](USAGE.md#批量设计与阶段推进)。阶段报告区分计划、编译、真实执行、机器检查与成片验收。
+创作与恢复统一按 [SKILL.md](SKILL.md#阶段恢复与执行) 的 `task advance` 主入口推进，路线内艺术判断与产物由各业务 Skill 负责。日常提示词质量由导演创作闭环自检负责（见 `core/quality/prompt-self-audit.md`）；独立提示词/艺术审核按需执行（仅用户明确要求或明确开启时），审核口径按 [审核政策](REVIEW_POLICY.md) 与 [艺术评审标准](core/quality/art-director-review.md)。工程准备、恢复与检查日常由 `task advance` 自动推进，单独诊断用 `project prepare` / `reconcile` / `run --preflight-only` / `check --stage final`，操作细节见 [使用教程](USAGE.md#批量设计与阶段推进)。阶段报告区分 Prompts PASS、Build PASS、Capability satisfied、Render success、Review completed 与用户验收，互不替代。
 
 ### 执行范围与图片生产边界
 

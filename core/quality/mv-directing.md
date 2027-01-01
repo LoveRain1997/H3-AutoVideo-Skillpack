@@ -9,9 +9,9 @@
 先读音乐事实与音乐解释，再定整片意图，再选生成路线，最后写 storyboard：
 
 1. **音乐事实与解释**：真实音频测得的 BPM/首拍/拍点/切分/留白/乐句/能量/高潮/歌词事件是事实；在此基础上写出这首歌在整片里的情绪弧线、段落功能与表演命题，是解释。`cuts_manifest.json` 只提供时间与切片事实，不代替音乐解释。
-2. **整片意图**：先形成全片视觉命题、观众体验、表演/摄影/剪辑语法与声音策略，写入现有 `task/art-direction.json`（含 `director_intent`）；不在分段阶段边写提示词边找方向。
+2. **整片意图**：先形成全片视觉命题、观众体验、表演/摄影/剪辑语法与声音策略，写进唯一艺术权威 `task/director-manuscript.md`（结构化 `director_intent` 块仍可写在 `task/art-direction.json`）；不在分段阶段边写提示词边找方向。
 3. **能力与实际约束**：按当前工程快照与能力事实确定可执行的生成路线、时长、参考与窗口边界；不按模型名硬编码创作规则，不凭空承诺未验证能力。
-4. **分镜与母稿**：基于整片意图写现有 `task/storyboard.json` 的 Shot Timeline，并与 `task/dance-composition.json` 一起完成母稿。Segment、Shot、Generation Unit、Job 分层：Segment 是音乐/音频切段与整段镜头时间轴，Shot 是导演镜头（身份与剪辑单位），Shot 可在 `generation_units[]` 声明镜头内动作阶段，Job 是引擎执行容器；默认一段一 Job，需要更细执行时可在 `jobs[]` 用 `unit_refs` 把同一 Shot 的多个生成单元映射到 Job，或整镜保留在一个 Job，**不改变 Shot 身份、音乐段划分和全局时间轴，不把窗口边界写成新剪辑镜头**。导演设计层不设固定秒数上限或下限：按内容、音乐、动作与剪辑需要，1 秒、3 秒、30 秒、60 秒或更长单元都可成立；执行层普通短片段用单次生成，长镜头统一选择同 Job 窗口化、跨 Job Extend / AddGuide 或多 Job 连续拼接，不把整条长镜头单次直出；AI 不手填窗口帧数/重叠参数，也不因秒数机械拆镜头。**不新建平行文件。**
+4. **分镜与母稿**：基于整片意图，把镜头设计、编舞与入出态写进 `task/director-manuscript.md`（唯一艺术权威），`task/storyboard.json` 只保留最小执行字段（镜头时间轴/生成单元/生成策略/承接引用/资产依赖；旧 `task/dance-composition.json` 仅 legacy 兼容）。Segment、Shot、Generation Unit、Job 分层：Segment 是音乐/音频切段与整段镜头时间轴，Shot 是导演镜头（身份与剪辑单位），Shot 可在 `generation_units[]` 声明镜头内动作阶段，Job 是引擎执行容器；默认一段一 Job，需要更细执行时可在 `jobs[]` 用 `unit_refs` 把同一 Shot 的多个生成单元映射到 Job，或整镜保留在一个 Job，**不改变 Shot 身份、音乐段划分和全局时间轴，不把窗口边界写成新剪辑镜头**。导演设计层不设固定秒数上限或下限：按内容、音乐、动作与剪辑需要，1 秒、3 秒、30 秒、60 秒或更长单元都可成立；执行层普通短片段用单次生成，长镜头统一选择同 Job 窗口化、跨 Job Extend / AddGuide 或多 Job 连续拼接，不把整条长镜头单次直出；AI 不手填窗口帧数/重叠参数，也不因秒数机械拆镜头。**不新建平行文件。**
 5. **按需正式视觉资产（普通镜头不生图，分镜只用于复杂镜头调度）**：按 [IMAGE_GEN.md](../../IMAGE_GEN.md) 执行，普通镜头与纯文字可表达的镜头直接写导演设计与 H3 提示词，不要求生成线稿或静帧；普通单人动作、普通运镜、普通切换和重要叙事时刻不自动等于视觉资产需求。先分清机制：普通动作/运镜/构图直接写提示词；真实特殊开场画面优先复用合适参考，确需设计真实画面才走 Opening Hero Keyframe/真实关键帧；复杂多人/双人调度、队形变化、镜头切换、运镜路线、长镜头/追逐才用 Cinematic Storyboard Lineart；复杂动作过程/接触/受力状态变化用 `action_previsualization` 声明动作分解宫格。只有确实存在文字和已有参考难以表达的复杂镜头调度难点，且生成能明显改善 H3 遵循度时，导演才在 `task/storyboard.json` 根级 `lineart_keyframes` 登记多格 **Cinematic Storyboard** 序列（`id`/锚点 `shot_id`/`purpose`/`why_text_insufficient`/`subject`/`scene`/同一 Job 至少 2 个有序 `panels[]`，逐格写 `shot_id`/`time_start`/`time_end`/`shot_size`/`camera_position`/`camera_movement`/`characters`/`blocking`/`action`/`continuity`），按 [storyboard-lineart](../../skills/storyboard-lineart/SKILL.md) 写成生图提示词，经通用 `assets needs → assets produce → assets fulfill` 生成正式 `storyboard_lineart` 资产并登记绑定（中性人体代理多格专业导演分镜，红色实线/箭头摄影机路径方向、蓝色箭头人物路径、绿色目标站位、虚线遮挡/视线；不画服装/发型/鞋履/时装稿或单张姿势图）；多格分镜就是最终视觉规划资产，不二次拼版，不设每镜/每段/整片数量或覆盖率，同一问题已有参考可解决时不重复生成，同一问题不得同时生成真实开场图和白盒分镜；不默认绑定 H3。首尾帧/中间关键帧/动作分解宫格由导演按需在通用资产请求车道声明并经同一能力链路生成绑定；只有显式写入 `reference-map.json` 的分镜才进入 H3 参考槽，并按固定写法声明 `cinematic multi-panel storyboard and camera-blocking reference only`（仅取跨格空间关系、镜头顺序/构图变化、摄影机运动方向/意图、调度与承接），不是首帧、分格/箭头/标注色不进成片；实际时间轴、镜头边界、运镜与动作复用导演 `panels[]` 与 Shot 时间轴编译进正式提示词，不另写冲突设计，不宣称按宫格精确切镜。没有显式需求时不生成图片，不存在预览、拼版或用户确认阶段。禁止为证明视觉规划或补数量生图，禁止云端生图/远程 API/子代理绕过/本地不可用自动回退。
 6. **镜头执行对账**：需要诊断时用 `task reconcile P [--write]` 构建 `director-map` 并写入 `task/director-map.json`；把计划 Shot 映射到 Generation Unit、Job、提示词镜号与生成输出，核对时间相邻、跨 Job 延续链接、结构化 handoff 与视觉依赖；同一 Shot 的多个生成单元保持同一 `shot_id` 与全局时钟，对账时不把内部单元边界当成新镜头切点；舞句用 `dance_phrase_id` 保护，优先一个连续 Job；确需跨 Job/跨 Segment 拆分必须声明真实连续性承接（Tela Extend 优先于拆成新镜头；CF 要核对 AddGuide 真实接线），由 `entry_preparation` 校验实际状态输入，无声明承接才阻断。锁定引擎后运行 `capability compile-plan --project P` 读取统一编译结果：它按真实能力与工作流接线给出 single_pass / windowed / Extend / AddGuide 候选、自动计算窗口/桥接参数并列出不支持原因；导演只需确认高层连续性选择，不手填 Tela 底层帧参数。硬切只认结构化 `transition_kind: hard_cut`，不按自由文本猜。复用旧段必须通过生成时设计指纹（完成记录 `design_digest`）与产物字节校验，不绕过视觉设计。
 7. **分段提示词**：视觉分镜与导演决策成立后才编译分段提示词。成片后用 `film-review --project --route dance` 把声明硬切/时长与检测候选对账，软转场与未声明边界单列，结果只作结构证据，不替代人工看片与艺术评审。
@@ -20,7 +20,7 @@
 
 ### 1A. 先定谁的时间轴，再做素材驱动的创意强化
 
-在 `task/art-direction.json` 的 `director_intent.creative_mode` 选择。无参考自主编舞用 `original`，单纯借鉴用 `reference_assisted`，围绕目标音乐重组参考与原创表演用 `fusion`。要保持原片动作与剪辑时间轴时交给 motion_transfer。视频数量、画风和是否直传都不能替代这一判断。
+在 `director_intent.creative_mode` 选择（写进母稿意图；结构化块可放 legacy `task/art-direction.json`）。无参考自主编舞用 `original`，单纯借鉴用 `reference_assisted`，围绕目标音乐重组参考与原创表演用 `fusion`。要保持原片动作与剪辑时间轴时交给 motion_transfer。视频数量、画风和是否直传都不能替代这一判断。
 
 **设计前**　从用户明确要保留的体验出发，核对授权内的原片、目标音乐、人物与空间。先确定可发展的关系、转化手法、优先级和未决问题，再细化舞句与分镜。没有授权观看的图像只用用户提供的事实，不按文件名推断。参考自带音轨不自动成为母带。未定曲、缺证据或只拿到候选时可提方向，不能把设想写成实测结论。
 
@@ -40,6 +40,8 @@
 
 ### 1C. 多源素材与参考视频融合翻拍
 
+> 适用问题：几段参考各有价值，怎样把故事互动变成原创舞蹈？先找人物想完成的动作，再试着让它在新乐句里发展，同时区分风格借鉴和实际视频输入。
+
 同时存在多首/多段音乐素材、参考视频与目标画面时，先用 `skills/music-director/SKILL.md`「多源翻拍：先定音乐策略与时间轴」选音乐策略并分清三种时间轴，再用 `skills/music-director/references/media-scoring.md` §2A 联合设计音乐事件与动作、摄影、灯光、剪辑，最后按本节 §1A 把源视频中的动作母题（提取与发展见 `skills/dance-choreography/SKILL.md`「源视频动作母题：提取与发展」）落到目标舞句。本节只定共同设计方法与权责，不重复各权威正文。
 
 **先做整片融合，再做批量翻拍**：先回答四个来源在整片里各自贡献什么、哪些素材需要舍弃或重组、统一音乐母带如何建成（例如 ACE Cover 或重编曲，而不是把四首原曲直接拼接）、跨素材要建立哪些镜头/视觉母题/动作母题呼应，再决定镜头序列与 Job。逐个来源分别反推、分别换角色、最后按源数量拼接只是批量翻拍，不是融合式翻拍；素材数与 Job 数没有一一对应关系。所有这些判断写进现有 `art-direction.json` / `storyboard.json` / `dance-composition.json`，不另建融合 JSON。
@@ -52,17 +54,19 @@
 
 ## 2. 音乐驱动不止鼓点
 
+> 适用问题：慢歌里哪些拍子适合让动作延伸？对照人声换气、旋律走向和乐器进出，找出值得留空的地方。
+
 旋律走向、切分音、长音、留白、和声/配器变化、乐句重复或回归、动态弧线、歌词情绪都可以触发导演响应。导演决定每一个音乐事件在画面里对应什么：一个身体动机的发展、一次呼吸与停顿、一次视点或距离变化、一次调度、一次切入或一次“有意不切”。
 
 - 不建立“拍点 → 切镜”的固定映射，不要求每个拍点都切、每个重音都换动作。
 - 有实测重音时，重要落点优先与真实重音协调；没有实测支持的位置如实标记为未对齐的艺术决定，不伪造证据。
-- 段落/乐句/动态/配器与表演能量、镜头长度、材料选择之间的关系写入现有 `art-direction.json` 与 `music-analysis` 产物；不另建第二套音乐时间线。
+- 段落/乐句/动态/配器与表演能量、镜头长度、材料选择之间的关系写入 `task/director-manuscript.md` 与 `music-analysis` 产物；不另建第二套音乐时间线。
 - 音乐只驱动节奏、动作、表情和表演（口型按项目策略），不自动把歌词意象变成场景、服装或道具变化；需要变化时须有明确导演授权与连续性交代。
 - **从音乐事件反推关键帧，而不是按固定秒数抽帧**：前奏、主歌、鼓点、重音、停顿、乐句结束、副歌、桥段、尾奏都可能对应需要精确控制的视觉状态（初始世界、标志性舞姿、构图/光效落点、静止眼神剪影、收束、母题、风格变化、余韵）。先设计完整舞句，再只把真正需要精确约束、且模型能力接得住的状态落实为首帧/尾帧/中间关键帧；慢歌、持续运动、反高潮与母题重复同样合法，不强制每段有爆发或每句出图。选择方法见 `references/film-directing-knowledge/KEYFRAME-DIRECTING.md`。
 
 ## 2A. 叙事推进（可选策略，不是舞蹈 MV 的必选项）
 
-舞蹈 MV 可以走叙事、命题推进或母题发展，也可以纯粹呈现身体、音乐、空间或观看关系；是否采用叙事弧由导演在现有 `art-direction.json` 的 `visual_thesis`、`development`、`choreographic_arc`、`hero_visuals` 与 `dance-composition.json` / `storyboard.json` 的段落说明中声明，不新建剧情文件。
+舞蹈 MV 可以走叙事、命题推进或母题发展，也可以纯粹呈现身体、音乐、空间或观看关系；是否采用叙事弧由导演在 `task/director-manuscript.md` 中声明（legacy 项目可在 `art-direction.json` / `dance-composition.json` / v1 `storyboard.json`），不新建剧情文件。
 
 - 如果导演选择叙事/命题发展：可写清观众经历什么变化、表演者想得到、守住或摆脱什么，以及结尾与开场哪里不同。这只是可选写法，不要求每支 MV 都有“开场—加压—高潮—余韵”。
 - 不强制每段承担不可互换的功能，不要求每段至少改变一项状态，不要求母题发展或“后段不能泄气”。纯舞、母题重复、慢板、静止、长镜头、反高潮、回环结构都可以成立。
@@ -83,7 +87,7 @@
 - **个体差异与双人/多人关系**：每个 performer 有独立职责、动作时间线与收尾；差异化不是把单人动作复制给所有人。
 - **风格适配**：风格是“怎样表演”，不是动作库分类或统一套路；同一表演命题可跨动作族实现，同时服从人物设定、授权与安全边界。
 
-以上全部落到现有 `dance-composition.json` 的 `motions / sections / segments`，以及 `storyboard.json` 的 `start_state / end_state / handoff_point`（含现有 `entry_preparation` / `transition_in` / `transition_out`）。**不新建 Performance Timeline 文件或平行字段。**
+以上全部写进 `task/director-manuscript.md`（动作与入出态设计）；最小执行事实（`entry_preparation` / `transition_kind` 等）写进 `storyboard/v2` 的对应字段。**不新建 Performance Timeline 文件或平行字段。**
 
 ## 4. 摄影层
 
@@ -95,7 +99,7 @@
 - **触发时刻**：由动作相位、视线、接触、音乐事件或空间揭示触发，而不是固定时间填充；同一镜头内后一个摄影行为要有新的触发。
 - **剪辑关系**：镜头长度、切换点与镜头组合是导演决定；剪辑应增加信息、改变观看关系或制造节奏，不把切镜当作补救生成窗口的手段。
 
-设计写入现有 `storyboard.json` 的 `camera` / `still_design` 等现有字段及 `art-direction.json` 的镜头/剪辑语法；机位自洽问题按 `h3-camera-director` 的摄影方法处理。
+设计写入 `task/director-manuscript.md`（镜头/剪辑语法）；机位自洽问题按 `h3-camera-director` 的摄影方法处理。
 
 ## 4A. 生成友好设计：把稳定条件写进方案，不留给补救
 

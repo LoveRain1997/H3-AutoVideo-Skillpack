@@ -5,7 +5,7 @@
 > 规则：中文分析 + 英文 H3；每段自包含（重复参考层级/角色定义/外观环境锁/相机规则）；
 > 段内时钟从 00:00 重新计时；段长按已锁定引擎；K/D 编号不进 H3 正文；动作写 mechanics 不写标签。
 >
-> **字段族**：动作迁移走 **Ref2VA**，正文只能是六段（`subject_definitions` → `summary` → `retention_analysis` → `detailed_description` → `overall_soundscape` → `non_diegetic_music`）。这是本 Skill 唯一字段族；`tools/final_format.py` 只校验 Ref2VA。
+> **字段族（本示例案例）**：当某段动作迁移显式采用 **Ref2VA**（绑定人物参考图与源动作参考视频）时，正文使用 Ref2VA 六段结构（`subject_definitions` → `summary` → `retention_analysis` → `detailed_description` → `overall_soundscape` → `non_diegetic_music`）。这是创作案例而非全工程固定模式——实际每个 Job 的 `h3_mode` 与字段族由导演按参考绑定与锁定引擎能力决定（若选 I2VA/FL2VA 等则写对应字段族），不把 Ref2VA 强行套到所有模式。
 
 ## SEG01｜源 00:00–00:0X｜中文小标题
 

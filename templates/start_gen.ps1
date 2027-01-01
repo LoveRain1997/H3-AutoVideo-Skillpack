@@ -2,12 +2,30 @@
 # Engine: project-locked ComfyUI or Tela (project.json.engine is the only authority).
 #   --engine is compatibility only and must match project.json.engine; no prompt, no default, no fallback.
 #   ComfyUI -> pure SERVER mode: main.py --disable-auto-launch --port 8188 --disable-fast-disk (no UI)
-#   Tela    -> tela serve on the address the Runner would use (or no server when tela_transport = cli)
-# The launcher hands the locked engine to the Runner; it never re-selects or switches it.
-# The launcher always starts its OWN server (never reuses one found online): server lifetime is bound to this window.
+#   Tela    -> tela serve on the resolved address (or no resident server when tela_transport = cli)
+# The launcher hands the locked engine to the Runner; it never re-selects or switches it, and never edits
+# project.json / execution-policy.json on port fallback (port/base-url changes apply to this run only).
+#
+# Four distinct modes (mutually exclusive intent; launcher flags are never forwarded to the Runner):
+#   1. Start service ONLY (no generation task submitted):
+#        powershell -File start_gen.ps1 --serve-only      (aliases: --service-only, --no-generate)
+#      Starts ComfyUI (or tela serve when transport=server), writes server.pid, prints stop command and exits 0.
+#      For Tela tela_transport=cli (no resident server), prints status and exits 0 without submitting generation.
+#   2. Submit generation (default / continue unfinished work):
+#        powershell -File start_gen.ps1                   (aliases: --submit, --resume)
+#      Default behavior = continue/resume: completed valid segments are skipped, unfinished/failed ones run.
+#      To force regeneration of selected/all segments, pass --regenerate (adds Runner --force-rerun; pair with
+#      --segments S01,S03 to scope it). Starts its own server unless an existing healthy Tela serve is reused;
+#      server lifetime in this mode is bound to this window / process.
+#   3. Stop managed processes:
+#        powershell -File start_gen.ps1 --stop
+#      Stops PIDs recorded in run.pid / server.pid (process trees), removes stale pid files, exits without
+#      reading engine menus, starting any service or submitting any generation.
+#   4. Preview configuration only (no service started, no generation):
+#        powershell -File start_gen.ps1 --preview        (alias: --dry-run)
 # ComfyUI dir / python exe / model paths / tela binary are DISCOVERED, never hardcoded.
-# Close window / Ctrl+C = stop both server and runner.
-# Extra arguments are passed through to run_all.py, e.g.
+# Close window / Ctrl+C in default submit mode = stop bound server and runner.
+# Extra arguments are passed through to the Runner, e.g.:
 #   powershell -File start_gen.ps1 --config project_s01_preview.json
 #   start.bat --silent        (silent mode is for an agent running it; never the default for a double-click)
 $ErrorActionPreference = 'Continue'
@@ -43,6 +61,34 @@ $root = if ($env:H3AV_PROJECT_ROOT) {
   (Get-Location).Path
 }
 Set-Location $root
+
+# ---- early --stop: never touches engine config, menus, service startup or generation ----
+if ($args -contains '--stop') {
+  $stoppedAny = $false
+  foreach ($pidName in @('run.pid', 'server.pid')) {
+    $pidFile = Join-Path $root $pidName
+    if (Test-Path -LiteralPath $pidFile) {
+      $rawPid = ''
+      try { $rawPid = ([string](Get-Content -Raw -LiteralPath $pidFile -ErrorAction Stop)).Trim() } catch { }
+      $targetPid = 0
+      if ([int]::TryParse($rawPid, [ref]$targetPid) -and $targetPid -gt 0 -and $targetPid -ne $PID) {
+        $p = Get-Process -Id $targetPid -ErrorAction SilentlyContinue
+        if ($p) {
+          Write-Host "停止 $pidName 记录的进程树 PID=$targetPid ($($p.ProcessName))…"
+          cmd /c "taskkill /PID $targetPid /T /F" 2>$null | Out-Null
+          $stoppedAny = $true
+        } else {
+          Write-Host "$pidName 中的 PID=$targetPid 已不在运行，清理残留 pid 文件。"
+        }
+      }
+      Remove-Item -LiteralPath $pidFile -Force -ErrorAction SilentlyContinue
+    }
+  }
+  if (-not $stoppedAny) { Write-Host '没有找到正在运行的受管启动器/服务进程。' }
+  Write-Host '已处理停止请求；未启动任何服务，也未提交任何生成任务。'
+  exit 0
+}
+
 $h3ControlPython = $env:H3AV_PYTHON
 if (-not $h3ControlPython) { $h3ControlPython = (Get-Command python -ErrorAction SilentlyContinue).Source }
 if (-not $h3ControlPython) { Write-Host '未找到控制层 Python。请设置 H3AV_PYTHON。'; exit 3 }
@@ -80,6 +126,8 @@ for ($i = 0; $i -lt $args.Count; $i++) {
   if ($args[$i] -eq '--detach') { $detach = $true }
   if ($args[$i] -eq '--verbose' -or $args[$i] -eq '-v') { $verbose = $true }
 }
+$serveOnly = ($args -contains '--serve-only') -or ($args -contains '--service-only') -or ($args -contains '--no-generate')
+if ($serveOnly) { $silent = $true }
 # Agent 代跑跨轮次长任务：--detach 让启动器自己拉起系统级 detached 进程并立即返回。
 # 进程不挂在本轮工具会话上，工具轮次结束/超时都不会回收；日志写入任务根 run.log。
 # 用户双击入口不带 --detach，仍保持“服务与 Runner 绑定当前窗口”。
@@ -144,7 +192,7 @@ if (-not (Test-Flag $args '--config')) {
   }
   if ($runnable.Count -eq 0) {
     Write-Host "引擎前置确认缺失：$root 下没有可运行的工程配置（需要 project*.json 且 engine=comfyui|tela）。"
-    Write-Host 'project.manifest.json 是包清单，不是工程配置；请先完成 P1 能力确认并重建 project.json。'
+    Write-Host 'project.manifest.json 是包清单，不是工程配置；请先完成引擎锁定 / 能力确认（见 SKILL.md 与 project.json engine_lock）并生成 project.json。'
     exit 2
   }
   if ($runnable.Count -gt 1) {
@@ -179,12 +227,12 @@ if (Test-Path $cfgPath) {
   } catch { }
 }
 if (-not $proj) {
-  Write-Host "引擎前置确认缺失：读不到 $cfgFile。先在 P1 完成能力确认并重建工程，启动器不猜引擎。"
+  Write-Host "引擎前置确认缺失：读不到 $cfgFile。先完成引擎锁定 / 能力确认（见 SKILL.md 与 project.json engine_lock）并生成工程配置，启动器不猜引擎。"
   exit 2
 }
 $projEngine = ([string]$proj.engine).Trim().ToLower()
 if (-not $projEngine -or $projEngine -eq 'auto') {
-  Write-Host "引擎前置确认缺失：$cfgFile 的 engine 为空或 auto。请回到 P1 确认具体引擎并写入 engine_lock；构建/运行阶段不接受 auto。"
+  Write-Host "引擎前置确认缺失：$cfgFile 的 engine 为空或 auto。请先依据能力事实确认具体引擎并写入 engine_lock（见 SKILL.md 与 project.json engine_lock）；构建/运行阶段不接受 auto。"
   exit 2
 }
 if ($projEngine -ne 'comfyui' -and $projEngine -ne 'tela') {
@@ -234,7 +282,7 @@ $preview = (Test-Flag $args '--preview') -or (Test-Flag $args '--dry-run')
 $describeTool = Join-Path $repo 'tools\describe_generation.py'
 Write-Host "工程配置：$cfgFile ｜ 分支：$engine"
 if (Test-Path $describeTool) {
-  $previewOptions = @($args | Where-Object { $_ -notin @('--preview','--dry-run','--verbose','-v') })
+  $previewOptions = @($args | Where-Object { $_ -notin @('--preview','--dry-run','--verbose','-v','--serve-only','--service-only','--no-generate','--submit','--resume','--regenerate','--stop') })
   & $h3ControlPython $describeTool $root --config $cfgFile --preview '--' @previewOptions
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 } else {
@@ -272,17 +320,6 @@ function Test-TelaServeReady([string]$baseUrl) {
   } catch { return $false }
 }
 
-function Set-JsonField($path, [string]$field, [string]$value) {
-  if (-not (Test-Path $path)) { return $false }
-  try { $obj = Get-Content -Raw -Encoding UTF8 $path | ConvertFrom-Json } catch { return $false }
-  if ($obj.PSObject.Properties.Name -contains $field) { $obj.$field = $value }
-  else { $obj | Add-Member -NotePropertyName $field -NotePropertyValue $value }
-  try {
-    $json = $obj | ConvertTo-Json -Depth 8
-    [System.IO.File]::WriteAllText($path, $json, (New-Object System.Text.UTF8Encoding($false)))
-    return $true
-  } catch { return $false }
-}
 # ---- 运行参数菜单：交互选择 = 启动参数最高优先级；全部回车 = 跟随工程配置/包默认 ----
 # AI 引导阶段只负责把默认值写进 project.json / execution-policy.json；
 # 这里把用户选择转成 Runner 的 CLI 旗标（优先级：启动参数 > project.json runtime > 包默认）。
@@ -390,18 +427,20 @@ if (-not $silent) {
   }
 }
 
-$runOptions = @($menuArgs) + @($args | Where-Object { $_ -notin @('--verbose','-v') })
+$runOptions = @($menuArgs) + @($args | Where-Object { $_ -notin @('--verbose','-v','--serve-only','--service-only','--no-generate','--submit','--resume','--regenerate','--stop') })
 # 一键启动每次都自动恢复：给 Runner 注入 --retry-failed（不依赖用户记住恢复参数）。
 # 已完成且有效的段仍按断点续跑跳过；失败 / 中断的段在本次启动后自动重试。
+# 因此默认 / --submit / --resume 均为“继续生成（断点续跑）”；--regenerate 追加 --force-rerun 强制重跑所选段。
 $runnerOptions = @($runOptions)
 if ($runnerOptions -notcontains '--retry-failed') { $runnerOptions += '--retry-failed' }
-if (Test-Path $describeTool) {
+if ((Test-Flag $args '--regenerate') -and $runnerOptions -notcontains '--force-rerun') { $runnerOptions += '--force-rerun' }
+if ((Test-Path $describeTool) -and -not $serveOnly) {
   Write-Host '本次执行方案（含菜单与命令行覆盖）'
   & $h3ControlPython $describeTool $root --config $cfgFile --summary '--' @runOptions
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
-if ((Test-Path 'project.manifest.json') -or (Test-Path 'task/reading-receipt.json') -or
-    (Test-Path 'task/capability-requests.json')) {
+if (-not $serveOnly -and ((Test-Path 'project.manifest.json') -or (Test-Path 'task/reading-receipt.json') -or
+    (Test-Path 'task/capability-requests.json'))) {
   $skillEntry = Join-Path $repo 'scripts\h3av.py'
   & $h3ControlPython $skillEntry run --project $root --prepare-only '--' @runOptions
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -435,6 +474,11 @@ if ($engine -eq 'tela') {
     if ($policy.tela_text_quant)  { $textQuant  = [string]$policy.tela_text_quant }
     if ($policy.tela_text_encoder) { $textEncoder = [string]$policy.tela_text_encoder }
     if ($policy.tela_autostart -eq $false) { $autostart = $false }   # user runs / reaches tela serve elsewhere
+  }
+  if ($serveOnly -and $transport -eq 'cli') {
+    Write-Host 'tela_transport=cli：每次生成由 Runner 直接调用 tela render，无需常驻服务，本次未提交任何生成任务。'
+    Write-Host '如需常驻 HTTP 服务，可将 execution-policy.json 的 tela_transport 设为 server 后再执行 --serve-only。'
+    exit 0
   }
   if (-not $telaBin) { $telaBin = (Get-Command tela -ErrorAction SilentlyContinue).Source }
   if (-not $telaBin) {
@@ -648,7 +692,7 @@ if ($engine -eq 'tela') {
       Write-Host '警告：Tela 解析到 ComfyUI 的 8188。ComfyUI 在跑时会端口冲突，建议 tela_base_url 用 8791。'
     }
 
-    # ---- 端口预检 + 自动修复：被占用或落在 Windows 保留段，就换一个空闲端口并写回配置 ----
+    # ---- 端口预检 + 自动修复：被占用或落在 Windows 保留段，就换一个空闲端口（仅本次生效，不写回配置）----
     $hp = $telaBase -replace '^https?://', ''
     $lastColon = $hp.LastIndexOf(':')
     $tport = if ($lastColon -ge 0) { $hp.Substring($lastColon + 1) } else { '80' }
@@ -684,33 +728,10 @@ if ($engine -eq 'tela') {
           exit 1
         }
         $newBase = $telaBase -replace ":$portNum$", ":$chosen"
-        # 写回真正的来源，否则下次启动仍读到旧值：工程级 tela_server / 旧 server / policy。
-        $targetFile = $null
-        $targetField = $null
-        switch ($telaBaseSource) {
-          'project.tela_server' {
-            $targetFile = $cfgPath
-            $targetField = 'tela_server'
-          }
-          'project.server' { $targetFile = Join-Path $root $cfgFile; $targetField = 'server' }
-          'policy.base_url' { $targetFile = $policyPath; $targetField = 'tela_base_url' }
-          'policy.tela_base_url' { $targetFile = $policyPath; $targetField = 'tela_base_url' }
-          default { $targetFile = $policyPath; $targetField = 'tela_base_url' }
-        }
-        $saved = $false
-        if ($telaBaseSource -ne 'env' -and $telaBaseSource -ne 'cli' -and $targetFile) {
-          $saved = Set-JsonField $targetFile $targetField $newBase
-        }
+        # 端口回退只对本次启动与 Runner --base-url 生效，不改写 execution-policy.json / project.json。
         $telaBase = $newBase
         $portNum = $chosen
-        $where = if ($telaBaseSource -eq 'env' -or $telaBaseSource -eq 'cli') {
-          "本次生效（地址来自 $telaBaseSource，不改配置文件）"
-        } elseif ($saved) {
-          "已写回 $([System.IO.Path]::GetFileName($targetFile)) 的 $targetField（下次启动沿用）"
-        } else {
-          '本次生效，但写回配置失败——请手动改地址'
-        }
-        Write-Host "已自动改用 $newBase：$where"
+        Write-Host "已自动改用 $newBase（仅本次生效，不修改任何配置文件；地址来源原为 $telaBaseSource）"
       }
     }
 
@@ -750,13 +771,13 @@ if ($engine -eq 'tela') {
       }
     }
     if ($maxFrames -gt 651) {
-      Write-Host "Tela 单段 $maxFrames 帧，超过 single_pass 上限 651 帧；请改成 windowed_long_video 并由构建期生成逐窗 prompt。"
+      Write-Host "Tela 单段 $maxFrames 帧，超过 single_pass 上限 651 帧；请导演确认 windowed_long_video 策略与传输通道，启动器不改动镜头切分。"
       exit 1
     }
     if ($transport -eq 'server') {
       if ($hasWindowed) {
         Write-Host 'Tela server 通道不支持 windowed_long_video：请求级 window_* 会被 serve 忽略。'
-        Write-Host '把 execution-policy.json 的 tela_transport 改成 cli，或把该段拆成 single_pass。'
+        Write-Host '请导演确认 windowed_long_video 策略与传输通道（例如将 tela_transport 设为 cli 并核对 window_plan），启动器不改动镜头切分。'
         exit 1
       }
       if ($maxFrames -gt 0) {
@@ -787,10 +808,7 @@ if ($engine -eq 'tela') {
           $serveArgs = "$serveArgs --window-rope global"
         }
         $serveArgs = ($serveArgs -replace '\s+', ' ').Trim()
-        if ($policyPath -and (Set-JsonField $policyPath 'tela_serve_args' $serveArgs)) {
-          Write-Host "Tela serve：已把 `"$serveArgs`" 写回 execution-policy.json 的 tela_serve_args"
-        }
-        Write-Host "Tela serve：--window-frames $maxFrames / --window-rope global（本工程最长段）"
+        Write-Host "Tela serve：本次使用 --window-frames $maxFrames / --window-rope global（本工程最长段，仅本次生效，不改写 execution-policy.json）"
       }
       if (-not $autostart) {
         Write-Host '  外接服务（tela_autostart=false）：窗口参数只写策略；Runner 会按日志 windows=N 对照 expected_windows。'
@@ -874,8 +892,24 @@ if ($engine -eq 'tela') {
       if ($serverProc -and -not $serverProc.HasExited) { cmd /c "taskkill /T /F /PID $($serverProc.Id)" 2>$null | Out-Null }
       exit 1
     }
+    if ($serveOnly) {
+      $serverPidFile = Join-Path $root 'server.pid'
+      if ($serverProc -and -not $serverProc.HasExited) {
+        try { Set-Content -LiteralPath $serverPidFile -Value ([string]$serverProc.Id) -Encoding ASCII } catch { }
+        Write-Host "仅启动服务（未提交任何生成任务）：tela serve 保持运行，pid=$($serverProc.Id)，地址：$telaBase"
+        Write-Host "server.pid 已写入 $serverPidFile"
+      } elseif ($reuseServe) {
+        Write-Host "仅启动服务（未提交任何生成任务）：复用已在运行的 tela serve，地址：$telaBase（非本启动器拉起，未写 server.pid）"
+      }
+      Write-Host "停止受管服务命令：powershell -NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" --stop --project-root `"$root`""
+      exit 0
+    }
     & $h3ControlPython (Join-Path $repo 'runner\run_all.py') --_h3av-preflighted --project-root $root --base-url $telaBase @runnerOptions --engine $engine
   } else {
+    if ($serveOnly) {
+      Write-Host 'tela_transport=cli：每次生成由 Runner 直接调用 tela render，无需常驻服务，本次未提交任何生成任务。'
+      exit 0
+    }
     Write-Host 'tela 通道：cli（不起服务进程）'
     if ((Test-Path $probe) -and $effCkpt) {
       $chkArgs = @($probe, 'check', '--json', '--checkpoint', $effCkpt)
@@ -1017,6 +1051,17 @@ if ($engine -eq 'tela') {
   $shownBudget = if ($vramBudget) { $vramBudget } else { 'auto' }
   $shownText = if ($textQuant) { $textQuant } else { 'default' }
   Write-Host "Tela 生效配置：transport=$transport / budget=$shownBudget / text=$shownText"
+}
+
+if ($serveOnly) {
+  $serverPidFile = Join-Path $root 'server.pid'
+  if ($serverProc -and -not $serverProc.HasExited) {
+    try { Set-Content -LiteralPath $serverPidFile -Value ([string]$serverProc.Id) -Encoding ASCII } catch { }
+    Write-Host "仅启动服务（未提交任何生成任务）：ComfyUI 保持运行，pid=$($serverProc.Id)，地址：$base"
+    Write-Host "server.pid 已写入 $serverPidFile"
+  }
+  Write-Host "停止受管服务命令：powershell -NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" --stop --project-root `"$root`""
+  exit 0
 }
 
 # Arguments given after -File (e.g. --config <file>, --silent) arrive in $args and go straight to the Runner.

@@ -29,11 +29,17 @@ class PlanDerivationTests(unittest.TestCase):
             root = Path(d)
             sb = root / "task/storyboard.json"
             write_json(sb, {"segments": [{"id": "SEG01", "seconds": 10}]})
-            for cid, change in [("SEG03", {}), ("SEG01", {"length": 14}),
+            # Stale extra choreography entry must not invent phantom jobs over storyboard/cuts.
+            write_json(root / "task/dance-composition.json", {"segments": [{"id": "SEG03"}]})
+            (root / "a.mp3").write_bytes(b"audio")
+            write_json(root / "task/cuts_manifest.json", {"segments": [{"file": "a.mp3"}]})
+            derived = gbc.derive_dance_segments(root, sb)[0]["segments"]
+            self.assertEqual([row["id"] for row in derived], ["SEG01"])
+
+            for cid, change in [("SEG01", {"length": 14}),
                                 ("SEG01", {"start": 1, "end": 11}),
                                 ("SEG01", {"seg": 2}), ("SEG01", {"file": "missing.mp3"})]:
                 write_json(root / "task/dance-composition.json", {"segments": [{"id": cid}]})
-                (root / "a.mp3").write_bytes(b"audio")
                 write_json(root / "task/cuts_manifest.json", {"segments": [{"file": "a.mp3", **change}]})
                 with self.subTest(cid=cid, change=change), self.assertRaises(gbc.GenError):
                     gbc.derive_dance_segments(root, sb)

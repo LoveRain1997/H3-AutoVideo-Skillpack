@@ -27,7 +27,7 @@
 | 路线 | 权威母稿 | 契约位置 |
 |---|---|---|
 | 短剧 | `task/drama/drama-plan.json` | 顶层 `director_intent`（兼容旧 `episode_engine.rhythm_preference` / `style_brief`） |
-| 舞蹈 | `task/art-direction.json` | 顶层 `director_intent`（兼容旧艺术构思字段） |
+| 舞蹈 | `task/art-direction.json`（结构化意图承载文件；艺术设计正文在 `task/director-manuscript.md`） | 顶层 `director_intent`（兼容旧艺术构思字段） |
 | 动作迁移 | `master/transfer-plan.json`（或 `master/motion-sequence.json`） | 顶层 `director_intent`（兼容旧 `motion-sequence.authority/mode` 与 `transfer-plan.segments[].claim`） |
 | Galgame | `task/galgame/story-master.json` | 顶层 `director_intent`（兼容旧画风/改编策略字段） |
 | 音乐 | `music-plan.json`（独立音乐工作区）或 `task/music/music-plan.json`（工程内） | 顶层 `director_intent`（兼容旧的 `creative_goal/goal/brief`、`style/genre/mood/instrumentation/vocal/bpm/tempo/key/...` 与 `sections/form/arrangement/production/mix_intent` 等已声明字段）；不强制新文件，只要词/设计/提示词时也可只在设计文本中声明 |

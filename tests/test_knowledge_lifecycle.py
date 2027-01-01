@@ -140,6 +140,65 @@ class LifecycleTests(unittest.TestCase):
         return ks.semantic_search(queries, contract=self.contract, index_path=self.idir,
                                   corpus_root=self.corpus, embedder=self.emb, **kw)
 
+    def test_snapshot_identity_changes_with_encoder_and_catalog(self):
+        sem = ks.semantic_cfg(self.contract)
+        with mock.patch.dict("os.environ", {"H3AV_KNOWLEDGE_MODEL_DIR": str(self.base)}):
+            model = self.base / "model.onnx"
+            model.write_bytes(b"version1")
+            self.build()
+            model.write_bytes(b"version-two")
+            self.assertEqual(self.search("a", auto_refresh=False)["status"], "INDEX_INCOMPATIBLE")
+            self.assertTrue(self.search("a")["auto_refreshed"])
+            sem["embedding"]["max_seq_length"] = 512
+            self.assertEqual(self.search("a", auto_refresh=False)["status"], "INDEX_INCOMPATIBLE")
+            self.build()
+            sem["domain_assignments"][0]["domains"] = ["camera"]
+            self.assertEqual(self.search("a", auto_refresh=False)["status"], "INDEX_STALE")
+
+    def test_one_snapshot_per_search_and_independent_questions(self):
+        self.build()
+        questions = ["舞蹈动作通过重心控制与惯性余势形成制动", "摄影机跟随舞者移动时保持惯性余韵"]
+        expected = [self.search(q, limit=1)["results"][0]["unit_id"] for q in questions]
+        self.assertEqual(len(set(expected)), 2)
+        with mock.patch.object(ks.HNSWIndex, "load", wraps=ks.HNSWIndex.load) as load:
+            result = self.search(questions, limit=2, mmr=True)
+            self.assertEqual(load.call_count, 1)
+        self.assertEqual(result["retrieval_backend"], "exact_cosine")
+        self.assertEqual([x["unit_id"] for x in result["results"]], expected)
+        less = self.search(questions, limit=1, exact=False)
+        self.assertEqual(less["retrieval_backend"], "hnsw")
+        self.assertEqual(less["queries_without_top_hit"], questions[1:])
+
+    def test_parent_budget_and_repeated_heading_scope(self):
+        path = self.paths[0]
+        set_corpus_paths(self.contract, [path])
+        write_md(self.corpus, path,
+                 "# 方法\n## 第一组\n### 重复标题\n第一段具体正文文字\n"
+                 "### 相邻标题\n第二段具体正文文字\n## 第二组\n### 重复标题\n第三段具体正文文字\n")
+        self.build()
+        r = self.search("正文", detail="l3")["results"]
+        self.assertEqual(len(r), 3)
+        self.assertEqual(sum("text" in x for x in r), 2)
+        delivered = {x["unit_id"] for x in r if "text" in x}
+        self.assertIn(next(x["text_ref"] for x in r if "text_ref" in x), delivered)
+        ks.semantic_cfg(self.contract)["retrieval"]["parent_max_chars"] = 12
+        small = self.search("正文", detail="l3")["results"]
+        self.assertTrue(all(x["parent_skipped"] == "size" for x in small))
+        self.assertEqual(len({x["text"] for x in small}), 3)
+        self.assertTrue(all(x["locator"] in x["chapter_command"] for x in small))
+
+    def test_editorial_evidence_scope_and_retirement(self):
+        path = self.paths[0]
+        set_corpus_paths(self.contract, [path])
+        write_md(self.corpus, path, "# 资料\n## 样例\n> 知识性质：实测案例\n\n样例正文保留独立来源\n"
+                 "### 过期\n> 知识性质：已淘汰\n\n禁止泄漏的旧原文\n"
+                 "## 归因\n> 知识性质：失败观察\n\n仍需实际验证归因\n")
+        self.build()
+        rows = self.search("样例", detail="l3")["results"]
+        self.assertEqual({x["authority"] for x in rows}, {"case_evidence", "failure_observation"})
+        self.assertTrue(all("禁止泄漏" not in x["text"] for x in rows))
+        self.assertTrue(all(x["parent_skipped"] == "retired_section" for x in rows))
+
     def test_k01_new_markdown_knowledge_auto_indexed(self):
         self.build()
         self.assertEqual(ks.index_status(self.contract, index_path=self.idir, corpus_root=self.corpus)["status"], "ready")

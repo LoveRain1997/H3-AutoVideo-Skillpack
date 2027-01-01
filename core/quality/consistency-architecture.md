@@ -25,7 +25,7 @@
 |---|---|---|---|
 | 用户（L0） | 创作目标、人物与素材授权、改编范围、最终采纳 | 被脚本或下层导演替代 | 对话/用户合同 |
 | 总导演 | 风格、节奏、情绪曲线、表演与声音策略、取舍 | 不把每个专业细节复制进所有 Skill | 各路线母稿的 `director_intent/v1`（或兼容旧字段） |
-| 业务导演 | 把总导演意图落成该路线的专业设计：剧情调度、编舞、交互、动作迁移、音乐设计 | 不静默改风格、不替其他业务路线做专业决定 | 路线母稿：`drama-plan.json` / `art-direction.json` + `storyboard.json` / `transfer-plan.json` / `story-master.json` / `music-plan.json` |
+| 业务导演 | 把总导演意图落成该路线的专业设计：剧情调度、编舞、交互、动作迁移、音乐设计 | 不静默改风格、不替其他业务路线做专业决定 | 艺术设计：`task/director-manuscript.md`（唯一艺术权威）；最小执行事实：`drama-plan.json` / `storyboard.json` / `transfer-plan.json` / `story-master.json` / `music-plan.json`（legacy `art-direction.json` 仅兼容） |
 | 专业导演/知识层 | 在业务导演的权威设计内提供摄影、编舞、连续性、声音、参考映射等专业实现与检查 | 不各自产生互相冲突的第二份导演意图 | 对应 Skill 的规则与 references |
 | `creative-orchestrator` | 多领域协调、依赖、实际产物与版本失效管理 | 不替代领域导演创作，不建平行账本 | Core 生命周期记录 |
 | 编译器/规则脚本（L3） | 编号、时间码、字段、引用、哈希、状态投影、槽位和能力绑定 | 不判断好不好看、不默认选择快/慢或风格、不写创作正文 | `tools/`、`schemas/` |

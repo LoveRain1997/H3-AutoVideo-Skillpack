@@ -377,12 +377,13 @@ class DramaCompilationFlow(unittest.TestCase):
         last.write_text(last.read_text(encoding="utf8").replace(
             "[Shot 1] She waits.", "[Shot 1] At 00:00.000, She waits."), encoding="utf8")
         last_before = last.read_bytes()
+        derived_last = self.root / "task/generation/compiled-prompts/job03.md"
         original = self.first.read_bytes()
         replace = self.compiler.os.replace
 
         def interrupted(source, target):
-            # Windows CI temp directories may use a DOS short name before compilation resolves the root.
-            if Path(target).resolve() == last.resolve():
+            # Source prompts are never written; interruption is simulated on a derived copy.
+            if Path(target).resolve() == derived_last.resolve():
                 raise OSError("simulated write interruption")
             return replace(source, target)
 
@@ -732,16 +733,19 @@ non_diegetic_music: N/A
             }
             for name, body in bodies.items():
                 (root / "prompts" / name).write_text("## H3 BODY\n" + body, encoding="utf-8")
+            sources_before = {name: (root / "prompts" / name).read_bytes() for name in bodies}
             result = binding.compile_project_prompts(root)
             self.assertEqual(result["jobs"], 3)
-            self.assertEqual(result["changed"], ["S01", "S02"])
+            self.assertEqual(result["changed"], ["S01", "S02", "S03"])
             expected = {
                 "job01.md": ([1, 2], [None, 4000], ["She waits.", "He keeps the folder closed."]),
                 "job02.md": ([1], [None], ["She listens."]),
                 "job03.md": ([1], [None], ["She looks away."]),
             }
             for name, (numbers, times, prose) in expected.items():
-                text = (root / "prompts" / name).read_text(encoding="utf-8")
+                self.assertEqual((root / "prompts" / name).read_bytes(), sources_before[name],
+                                 f"source prompt must not be modified: {name}")
+                text = (root / "task/generation/compiled-prompts" / name).read_text(encoding="utf-8")
                 body = text.split("## H3 BODY", 1)[1].strip("\n")
                 parsed = syntax.parse_shots(syntax.shot_field_text(body))
                 self.assertEqual(parsed.errors, [], name)
@@ -769,9 +773,11 @@ non_diegetic_music: N/A
                               "She waits: (S1) speaks: <d>[Chinese] 你从哪里拿到的？</d>\n"
                               "overall_soundscape: tone\nnon_diegetic_music: N/A\n",
                               encoding="utf-8")
+            source_before = target.read_text(encoding="utf-8")
             result = binding.compile_project_prompts(root)
             self.assertEqual(result["changed"], ["S01"])
-            text = target.read_text(encoding="utf-8")
+            self.assertEqual(target.read_text(encoding="utf-8"), source_before)
+            text = (root / "task/generation/compiled-prompts/job01.md").read_text(encoding="utf-8")
             self.assertTrue(text.startswith("## H3 BODY\nsubject_definitions:"))
             # Authored dialogue is preserved exactly; the compiler removes only
             # the illegal Shot-1 timecode and never writes a line into the prompt.

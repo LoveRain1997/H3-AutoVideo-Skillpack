@@ -769,8 +769,10 @@ def dance_local_design(root, *, with_references=False):
     import dance_jobs
     storyboard = _json_doc(root, "task/storyboard.json")
     composition = _json_doc(root, "task/dance-composition.json")
-    if not isinstance(storyboard, dict) or not isinstance(composition, dict):
+    if not isinstance(storyboard, dict):
         return {}
+    # director-manuscript.md + storyboard are sufficient; legacy choreography JSON is optional.
+    composition = composition if isinstance(composition, dict) else {}
     try:
         jobs = dance_jobs.jobs_for_storyboard(storyboard)
     except dance_jobs.DanceJobsError:
@@ -839,6 +841,14 @@ def _shared_design(root, route, targets, included, basis, *, required=None, bodi
         art = _json_doc(Path(root).resolve(), "task/art-direction.json")
         if isinstance(art, dict) and (whole := ka._dance_whole_work(art, _artistic_brief(basis, route))):
             shared["whole_work"] = _artistic_text(whole)
+        manuscript_path = Path(root).resolve() / "task/director-manuscript.md"
+        if manuscript_path.is_file():
+            try:
+                text = manuscript_path.read_text(encoding="utf-8-sig").strip()
+            except OSError:
+                text = ""
+            if text:
+                shared["director_manuscript"] = text
         if required and len(required) < len(targets):
             if edges := _outside_dance_edges(Path(root).resolve(), set(required), bodies or {}):
                 shared["neighbors"] = edges

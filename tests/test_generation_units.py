@@ -207,18 +207,29 @@ class SchemaTests(unittest.TestCase):
         schema = json.loads((REPO / "dance-quality-system/schemas/storyboard.schema.json")
                             .read_text(encoding="utf-8"))
         sid = "SEG01-SH01"
-        doc = {"schema": "storyboard/v1", "segments": [{
+        units = [
+            {"id": f"{sid}-U01", "start": 0, "end": 5, "action_phase": "起势"},
+            {"id": f"{sid}-U02", "start": 5, "end": 10, "action_phase": "收势"},
+        ]
+        # Minimal execution contract v2 carries generation units without artistic fields.
+        doc = {"schema": "storyboard/v2", "segments": [{
             "id": "SEG01", "seconds": 10,
-            "shots": [schema_shot(sid, 0, 10, generation_units=[
-                {"id": f"{sid}-U01", "start": 0, "end": 5, "action_phase": "起势"},
-                {"id": f"{sid}-U02", "start": 5, "end": 10, "action_phase": "收势"},
-            ])],
+            "shots": [{"id": sid, "start": 0, "end": 10, "motion_refs": ["M01"],
+                       "generation_units": units}],
             "jobs": [
                 {"id": "SEG01-J01", "shots": [sid], "unit_refs": [f"{sid}-U01"]},
                 {"id": "SEG01-J02", "shots": [sid], "unit_refs": [f"{sid}-U02"]},
             ],
         }]}
         jsonschema.Draft202012Validator(schema).validate(doc)
+        legacy_schema = json.loads((REPO / "dance-quality-system/schemas/storyboard.v1.schema.json")
+                                   .read_text(encoding="utf-8"))
+        legacy = {"schema": "storyboard/v1", "segments": [{
+            "id": "SEG01", "seconds": 10,
+            "shots": [schema_shot(sid, 0, 10, generation_units=units)],
+            "jobs": doc["segments"][0]["jobs"],
+        }]}
+        jsonschema.Draft202012Validator(legacy_schema).validate(legacy)
 
         drama_schema = json.loads((REPO / "schemas/drama-plan-v2.schema.json")
                                   .read_text(encoding="utf-8"))
