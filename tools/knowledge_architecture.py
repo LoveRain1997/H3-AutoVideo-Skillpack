@@ -1047,18 +1047,20 @@ def _music_facts(root, *, segment_id=None, start=None, end=None):
     Returns tempo/meter/character, overview and only the section/phrase readings whose
     existing manifest_ranges touch this Job's segment/time. When no Segment/time filter is
     available, readings are not dumped wholesale (avoid repeating the full analysis per Job).
-    Music facts are reference material for understanding and directing, never a per-beat
-    mapping or mandatory timestamp instruction: beat-sync LoRA handles default rhythm
-    adaptation where the active engine/route supports it; the director selects only key
-    musical events with artistic value. No Python choreography is performed.
+    Music facts are reference material for understanding and directing, never a mandatory
+    timestamp instruction or a substitute for the director's rhythm design: the director
+    completes choreography, pacing, camera and edit design regardless of any optional LoRA;
+    time precision is chosen by the design (beat-level, phrase-level or mixed). No Python
+    choreography is performed.
     """
     path = Path(root) / "task/music-analysis.json"
     out = {"source": "task/music-analysis.json", "available": False,
            "usage": "director_reference_only",
-           "note": ("音乐分析只帮助导演理解风格/情绪、乐句与演唱、节奏动力和段落反差，不是逐项写入提示词的执行指令；"
-                    "默认卡点由当前支持的卡点 LoRA 承担（配置与兼容性查能力层/工程配置），提示词聚焦舞蹈、表演、摄影、"
-                    "美术、灯光、剪辑与必要关键事件，不写密集时间戳、逐拍动作表或逐拍摄影表；少数有艺术价值的关键重音、"
-                    "骤停、唱句或反拍由导演主动选择。精确切点/歌词时间以原音乐权威清单为准。")}
+           "note": ("音乐分析只帮助导演理解风格/律动、乐句与演唱、节奏动力和段落反差，不是逐项写入提示词的执行指令；"
+                    "舞蹈、节奏、重音响应与时间精度由导演按作品设计（可逐拍写明，也可乐句级或混合），"
+                    "提示词须把导演设计的舞蹈、表演、摄影、美术、灯光、剪辑与相应音乐事件表达完整，"
+                    "不无取舍地搬运分析表；LoRA 是生成阶段辅助能力，不改变导演与提示词职责。"
+                    "精确切点/歌词时间以原音乐权威清单为准。")}
     if not path.is_file():
         return out
     try:

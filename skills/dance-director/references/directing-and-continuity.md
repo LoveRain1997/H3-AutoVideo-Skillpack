@@ -187,7 +187,7 @@ python -I -X utf8 -B dance-quality-system/selfcheck.py
 `task/director-manuscript.md`（艺术唯一源）、`task/storyboard.json`（`storyboard/v2` 最小执行时间轴唯一源）、`task/reference-map.json`（机器可读创作方向、表演事件与参考权责）、独立审核证据（`task/reviews/prompt-review-calls/`，G1 自检留在会话）、`knowledge_trace.json`（来源证据）。提示词格式与合同看 `python scripts/h3av.py check`（ERROR 自带 Path/Reason/Action）；作品是否成立看主导演自检、独立审核与用户判断，不写 `prompt_audit.json` 或 `art-review.md`。
 
 **创意决策直接体现在艺术母稿、提示词和实际执行绑定里，不要求另写决策账本。** 段间转场、普通参考图 / AddGuide 的路线选择、视觉特效、LoRA 与工作流能力匹配，在母稿与提示词写明艺术理由，执行事实落 `storyboard.json`、`reference-map.json`、`lora_decision.json` 与构建/能力配置。没有决策 JSON 不代表导演没有想过，评审直接看设计、提示词和真实绑定。
-其中 LoRA 的强度与写入授权只在 `task/lora_decision.json`（`LORA_DECISION.md`）。
+其中 LoRA 在完整导演设计之后按能力决策判断是否选用，强度、范围与写入依据记录在 `task/lora_decision.json`（`LORA_DECISION.md`）；LoRA 是生成阶段辅助能力，不改变导演设计与提示词职责。
 下游 `segment-plan.json` 必须由 `gen_build_config.py derive_dance_segments()` 从 `task/storyboard.json` 派生，不得让 AI 手工维护第二套时间轴或编舞真相。
 
 **切段与节拍的唯一依据是 `task/cuts_manifest.json`（audio-lyric-splitter 的产物），舞蹈提示词逐段从它生成。** 格式与真实样例一致：`meta` 写 `bpm / beat_sec / bar_sec / phrase_sec / first_downbeat_sec / min_sec / max_sec / target_sec / total_duration / segment_count / accent_legend`，`segments[]` 每段带 `id / seg / start / end / length / file / lyrics / lyric_events / beats[]`（`beats[].local` 是段内相对秒，`global` 是原曲秒，`k` 是拍序号，`accent` 取 `phrase / downbeat / onbeat / offbeat`）。写 `prompts/segNN.md` 时只从这份文件取事实：段时长取 `length`、拍点取 `beats[].local`、唱句与字位取 `lyric_events`；`segment-plan.json` 是它的下游适配（补 handoff、机位摘要、prompt_file），不得另造时间轴，也不另写 `time_contract.json`——总时长只看 `cuts_manifest.json` 的 `meta.total_duration`。

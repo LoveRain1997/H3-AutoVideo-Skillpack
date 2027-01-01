@@ -24,11 +24,11 @@ MV 摄影的独立艺术表达、摄影与音乐/剪辑关系及合法变化边�
 7. **静帧构图（正式关键帧/多格分镜）**：静帧由摄影与视觉导演单独设计一次构图，不是从视频提示词截帧。写清主视觉焦点（第一眼读到什么）、第二阅读点与背景秩序；用前景遮挡/残骸/栏杆/雨幕/衣角形成纵深与尺度参照，中景给主体动作与接触，远景交代环境/巨物；主体轮廓必须可读。把机位、透视、主/辅/轮廓光与暗部预算写进静帧提示词，特效只照亮邻近材质；画面为后续 H3 动作提供可读起点与交接状态，不做无信息海报。三层画面意图：事实一致性 / 摄影构图（视觉中心、前中后景、遮挡、视线、负空间、几何、光影层次）/ 电影叙事（前后镜关系、母题、情绪变化、尺度递进、高潮位置）；可写进母稿对应 Shot（声明生成该静帧时由 `director_still_context` 或提示词传入）。构图与视觉叙事按需读 `COMPOSITION.md`、`VISUAL-NARRATIVE.md`（L2，先项目 `knowledge_policy.select`）。静帧不覆盖既有权责，原始身份/服装/场景图优先。
 8. **动作与视点、光源方向**：状态跨镜延续（世界位置、装备手握、战损、光向），机位改变不改变世界状态与整片光色/曝光基准；过轴时画面左右互换但世界坐标不变；不能为构图把持续光源或战损方向翻转。光色基准第 3 项，跨镜连续性见 `references/generation-continuity-policy.md` §0。静帧构图与动作 DAG 上游继承维度一致（`pose/blocking/equipment/damage/environment/camera`），不把上游构图裁切当世界状态。
 
-舞蹈视角原文可查动作库 I/E 章；短剧与动作迁移用共享 physical-camera-and-movement、CAMERA-EDIT-SOUND、BLOCKING 等适用原文，不为摄影强制加载整份舞蹈动作库；实际选用回读完整条目。已知章节直接读；替代方案按 [知识协议](../../references/agent-knowledge-use-protocol.md) 分开查观看关系、光线或运动，核对案例机位自由度与当前约束。构图、母题、尺度与色彩叙事按需读 `COMPOSITION.md`、`VISUAL-NARRATIVE.md`；舞蹈 MV 每镜全身、镜头远离、缺近距/选择性构图/摄影机编舞时读 `CHOREOCINEMATOGRAPHY.md`；需快推/环绕后减速精准落幅、Hero 抵达不突兀或分层收势时读 `DAMPED-KINETIC-CHOREOGRAPHY.md`；武打/特效再查 L2 动作链、冲击摄影边界与特效层次（L3 风格包默认隔离，须显式 `knowledge_policy.select`，普通镜头不加载）。动作库 I 章视角以原文为权威，不用搜索排序代替机位判断。
+舞蹈视角原文可查动作库 I/E 章；短剧与动作迁移用共享 physical-camera-and-movement、CAMERA-EDIT-SOUND、BLOCKING 等适用原文，不为摄影强制加载整份舞蹈动作库；实际选用回读完整条目。已知章节直接读；替代方案按 [知识协议](../../references/agent-knowledge-use-protocol.md) 分开查观看关系、光线或运动，核对案例机位自由度与当前约束。构图、母题、尺度与色彩叙事按需读 `COMPOSITION.md`、`VISUAL-NARRATIVE.md`；舞蹈 MV 每镜全身、镜头远离、缺近距/选择性构图/摄影机编舞时读 `CHOREOCINEMATOGRAPHY.md`；需快推/环绕后减速精准落幅、Hero 抵达不突兀或分层收势时读 `DAMPED-KINETIC-CHOREOGRAPHY.md`；武打/特效再查 L2 动作链、冲击摄影边界与特效层次（L3 风格包默认隔离，须显式 `knowledge_policy.select`，普通镜头不加载）。动作库 I 章视角以原文为权威，不用搜索排序代替机位判断。表达威胁压迫的贴地低仰与前景剪影、气息/情绪气场的造境、或把赛车式贴身/对冲/穿越/峰值微距机位迁到人物与舞蹈时，读 [生成式导演思维](../../references/film-directing-knowledge/GENERATIVE-DIRECTING.md) 第 04/07/10 节。
 
 ## 音乐事件作为摄影与剪辑的触发
 
-有音乐时，导演可选择少量真正服务观看关系的运镜启动、落幅与切点，用具体音乐事件触发（机制示例见 `skills/music-director/references/media-scoring.md` §2A）；固定机位与有意不响应同样成立，不需要每个拍点都有摄影响应。当前支持时默认由卡点 LoRA 承担节奏适配（`core/quality/mv-directing.md` §2B），只把被选中的关键触发按母带实测秒点写清，不堆密集时间戳或“卡着重拍推一下”这类不可执行描述。
+有音乐时，导演可选择少量真正服务观看关系的运镜启动、落幅与切点，用具体音乐事件触发（机制示例见 `skills/music-director/references/media-scoring.md` §2A）；固定机位与有意不响应同样成立，不需要每个拍点都有摄影响应。节奏与镜头设计由导演完整负责，时间精度按镜头需要决定（可精确到拍或乐句级），LoRA 是否启用不影响摄影设计与节奏表达（`core/quality/mv-directing.md` §2B）。不堆“卡着重拍推一下”这类不可执行描述，也不把写出准确触发当成违规。
 
 ## 多源素材的摄影语言继承与统一
 

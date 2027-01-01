@@ -78,16 +78,12 @@ Single-Input Creative Upgrade。所有创作共享的入口行为，不是新业
 
 ## 关键规则
 
-- 有实质歧义只确认会改变方向的高影响问题，其余可自决项给推荐默认值；无人值守可记假设并自决；不拆成 4–7 个并列问题追问。`user_confirmation` 不得伪造。新建工程目录命名按 [工作区](../../PROJECT_WORKSPACE.md) 由 AI 自选告知，不单设路径命名确认。
-- 音乐是独立业务路线：不写 `project.json`、不判视频引擎、不建视频工程；需要落导演意图写 `music-plan.json`。纯歌词、纯设计、纯提示词不启动模型或音频服务。
-- 路线隔离只是默认加载顺序，不是能力隔离：舞蹈/短剧/Galgame 工程需要原创音乐或配乐时读 [music-director](../music-director/SKILL.md)，跨域发现不改变主业务路线。
-- 只有完整小说/剧本原文才触发 `novel-to-assets`；只有参考视频才触发 `video-reverse`。故事层不列 Scene/Shot/Job 或写 H3。
-- 视频工程按现有入口登记 mode 与交付范围 `design_only/prompts/build/generate`；已有工程先 inspect，不重建或切引擎。纯设计/提示词/反推报告/图片/Galgame 纯文本不判视频引擎、不探测、不安装。真正视频执行前确定 ComfyUI 或 Tela 并锁引擎；不因权重缺失自动切引擎；试跑与真实验收分开。
-- 连续剧集用同一 `drama` 工程，创建时可传 `--episodes N`，先定共享人物造型、场景布局、道具来源与跨集知情状态；每集时长只约束交付，不预设生成任务数量。
-- 正式视觉资产按 [IMAGE_GEN](../../IMAGE_GEN.md) 与 [AGENT_ROUTE_GUIDE](../../AGENT_ROUTE_GUIDE.md) 的 scope 边界：只有显式 `lineart_keyframes` / 关键帧请求 / `action_previsualization.required` 才经通用 `assets needs → produce → fulfill` 触发本地图片能力；没有显式需求不生成图片、不产生资产需求、不要求预览产物。禁止宿主云端生图、远程 API、子代理绕过与本地不可用自动回退；用户许可图片生产不等于视频生成授权。
-- 按需分镜流程：默认只用导演文字设计与 H3 提示词；普通镜头不声明图片需求；复杂开场/调度锚点/动作分解宫格由导演显式声明并按 [storyboard-lineart](../storyboard-lineart/SKILL.md)、[IMAGE_GEN](../../IMAGE_GEN.md) 与 [h3-multimodal-prompt](../h3-multimodal-prompt/SKILL.md) 执行；图片不自动用于视频输入或首帧。
+- 有实质歧义只确认会改变方向的高影响问题，其余给推荐默认值；无人值守可记假设自决，`user_confirmation` 不得伪造；交互细节见[创作访谈协议](../../references/creator-interview-protocol.md)。
+- 音乐是独立业务路线：纯歌词/设计/提示词不启动模型、不建视频工程，需要落导演意图写 `music-plan.json`；舞蹈/短剧/Galgame 需要配乐或原创音乐时按需读 [music-director](../music-director/SKILL.md)，跨域发现不改变主业务路线。
+- 工程与引擎：纯设计/提示词/反推报告/图片/Galgame 纯文本不判视频引擎、不探测、不安装；真正视频执行前锁定 ComfyUI 或 Tela，已有工程先 inspect 不重建、不因权重缺失自动切引擎。正式视觉资产只在导演显式声明需求时生成（[IMAGE_GEN](../../IMAGE_GEN.md)、[AGENT_ROUTE_GUIDE](../../AGENT_ROUTE_GUIDE.md)）；复杂开场/调度锚点/动作分解宫格才按 [storyboard-lineart](../storyboard-lineart/SKILL.md) 声明，图片不自动成为视频输入或首帧。
+- 连续剧集用同一 `drama` 工程（`--episodes N`）：先定共享人物造型、场景布局、道具来源与跨集知情状态；每集时长只约束交付，不预设生成任务数量。
 - 短剧交接前核对用户原句：用户明确要求的交锋/因果特效归入 `user_requirements`，不把导演推测记作用户要求。
-- 导演设计时以 `reading plan` / `task next` 的 `knowledge_navigation`（或 `knowledge browse --route R [--project P]`）作索引入口：L1 导演判断、L2 技法按需、L3 风格/案例默认隔离（须 `knowledge_policy.select` 显式选择）。先按 [知识使用协议](../../references/agent-knowledge-use-protocol.md) 用具体问题检索，再由 AI 写回母稿；`cross_domain_navigation` 用于执行能力候选，知识协同用 `related`；不生成知识图 JSON。
+- 知识按[知识使用协议](../../references/agent-knowledge-use-protocol.md)按需检索：L1 判断、L2 技法、L3 风格/案例默认隔离（须 `knowledge_policy.select`）；`knowledge_navigation` 与 `cross_domain_navigation` 只是索引入口，不替代创作取舍，不生成知识图 JSON。故事预路由、故事包与硬规则见 [routing-and-interaction.md](references/routing-and-interaction.md)。
 
 ## 详细原文
 

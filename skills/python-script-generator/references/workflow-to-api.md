@@ -30,7 +30,7 @@ python tools/analyze_workflow.py <工作流.json> --out task/workflow-draft.md
 |---|---|---|
 | 输入槽 | `LoadImage` / `LoadAudio` / `VHS_LoadVideo` | widget 值、是否可被 Runner 覆盖（→ project.json 映射） |
 | bool 开关 | `Fast Groups Bypasser` 等 | 逐个标注意图：加速 / 特效 / 对口型；bool 开关必须列意图清单 |
-| LoRA | `LoraLoader` 系列 | 未修改的 Provider 默认加速/兼容 LoRA（匹配 `config/project-defaults.json` 或 Tela `profiles.json`）自动保留，不逐次询问；创作型（DANCE/style/卡点/人物/运镜等）与未知来源问用户是否关闭 |
+| LoRA | `LoraLoader` 系列 | 未修改的 Provider 默认加速/兼容 LoRA（匹配 `config/project-defaults.json` 或 Tela `profiles.json`）自动保留，不逐次询问；创作型（DANCE/style/卡点/人物/运镜等）与未知来源按 `task/lora_decision.json` 的导演决策执行，不在此处临时改选；未决策项不自动写入 |
 | 输出节点 | `SaveVideo` / `SaveImage` / `VHS_VideoCombine` / `Save Image (LoraManager)` | 输出节点号；API 格式下产物在 `outputs[node]["images"]` 且 `metadata.kind=video` |
 
 UI→API 的三个真机口径（2026-12-07 用 LoraManager 0.8.30 示例校准）：
@@ -75,7 +75,7 @@ UI→API 的三个真机口径（2026-12-07 用 LoraManager 0.8.30 示例校准�
 | 开续接链 | 复刻 rgthree 组开关：`--group 续接` | `tools/enable_continue_chain.py` |
 | 加图片槽 | 给 Ref2VA 接新 LoadImage（上限 9） | `tools/expand_workflow_image_slots.py` |
 | 补视频/音频参考槽 | 给 Ref2VA 补 `ref_videos.ref_video_k`（挂 VHS_LoadVideo）和 `ref_audios.ref_audio_k`（挂 LoadAudio），上限各 3 槽；已有槽保留 | `tools/expand_workflow_ref_slots.py` |
-| 加新 LoRA | 读已批准的 `task/lora_decision.json` 写进目标节点：`python tools/add_lora.py <api.json> --decision task/lora_decision.json --node <id> --out <new>.json` | `tools/add_lora.py`（rgthree 多槽 / LoraLoaderModelOnly / LoraManager Loader·Stacker·WanVideo Select；**写入器自己校验用户确认门**，不再靠提示） |
+| 加新 LoRA | 读已批准的 `task/lora_decision.json` 写进目标节点：`python tools/add_lora.py <api.json> --decision task/lora_decision.json --node <id> --out <new>.json` | `tools/add_lora.py`（rgthree 多槽 / LoraLoaderModelOnly / LoraManager Loader·Stacker·WanVideo Select；**写入器自己校验决策记录门**：`status=approved` + `decision=enable` + 文件与 sha256，不再靠提示） |
 | 开/关 LoRA | 改 `PrimitiveBoolean`（节点161）的 value 或 switch 分支 | 直接改 API JSON |
 | 改参数 | 改对应 Primitive 节点输入值 | 直接改 API JSON |
 

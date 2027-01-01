@@ -1,20 +1,19 @@
 #!/usr/bin/env python3
-"""校验 `task/lora_decision.json`：它是写入工作流的**唯一授权来源**。
+"""校验 `task/lora_decision.json`：导演在设计完成后记录 LoRA 选择的唯一产物。
 
-规则（契约见 LORA_DECISION.md §四）:
-- 只有 `status=approved` + `decision=enable` + `user_confirmed=true` 的条目可写入；
+规则（契约见 LORA_DECISION.md）:
+- 只有 `status=approved` + `decision=enable` 的条目可写入执行图；
 - `final_strength` 必须是数字（`"0.3-0.8"` 这种文本一律拒绝）；
 - `final_clip_strength` 可为空，空表示跟随模型强度；
 - `lora_file` 必须能定位真实文件；缺文件身份的旧格式不猜，直接报错；
-- `recommendation` 只读留痕，用户改最终值不得覆盖推荐依据。
+- `recommendation` 只读留痕，最终值不得覆盖推荐依据；
+- 候选发现走 `brief`：扫描目录、解析元数据并返回摘要，AI 不需要逐个手读元数据。
 
 用法:
   python tools/lora_decision.py check task/lora_decision.json [--loras-dir D:/ComfyUI/models/loras]
   python tools/lora_decision.py check task/lora_decision.json --require-files   # 正式写入前的口径
+  python tools/lora_decision.py brief --loras-dir D:/ComfyUI/models/loras --query "舞蹈 卡点" --json
 退出码: 0 可写入；1 不可写入（列出原因）；2 文件读不了 / JSON 坏了。
-
-`--loras-dir` 缺省时用决策文件里的 `source_dir`；两者都没有时默认口径只看决策本身，
-`--require-files` 则直接报 `DECISION_MODEL_DIR_MISSING`（正式写入链用这个）。
 """
 from __future__ import annotations
 
@@ -23,6 +22,7 @@ import hashlib
 import json
 import math
 import os
+import re
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -425,9 +425,6 @@ def validate(dec: Decision, loras_dir: Path | None = None,
                                     f"decision={decision!r}，未决定不得写入", eid))
             continue
         enabled += 1
-        if c.get("user_confirmed") is not True:
-            problems.append(Problem("DECISION_UNCONFIRMED",
-                                    "user_confirmed 不是 true", eid))
         strength = c.get("final_strength")
         if isinstance(strength, bool) or not isinstance(strength, (int, float)):
             problems.append(Problem(
@@ -469,20 +466,97 @@ def validate(dec: Decision, loras_dir: Path | None = None,
         if isinstance(want, str) and want and _sha256(target) != want:
             problems.append(Problem("DECISION_HASH_MISMATCH",
                                     f"{target} 的 sha256 与决策文件不符", eid))
-    if enabled == 0:
+    if enabled == 0 and not any(
+            isinstance(c, dict) and c.get("decision") == "disable"
+            for c in dec.candidates):
         problems.append(Problem("DECISION_NO_ENABLED", "没有任何 decision=enable 的条目"))
     return problems
+
+
+def brief_candidates(loras_dir: Path, *, query: str | None = None, limit: int = 40,
+                     metadata_root: Path | None = None) -> list[dict]:
+    """扫描本地 LoRA 并返回候选摘要；只调用现有元数据解析器，不猜用途或强度。"""
+    import lora_metadata as lm
+    root = Path(loras_dir)
+    tokens = [t for t in re.split(r"\s+", (query or "").strip().lower()) if t]
+    rows: list[dict] = []
+    for p in sorted(root.rglob("*.safetensors")):
+        if not p.is_file():
+            continue
+        rel = p.relative_to(root).as_posix()
+        meta = lm.read_lora(rel, root, metadata_root, want_hash=False).as_dict()
+        purpose = str(meta.get("purpose") or "").strip()
+        if len(purpose) > 400:
+            purpose = purpose[:400] + "…"
+        row = {
+            "file": rel,
+            "status": meta.get("status"),
+            "base_model": meta.get("base_model"),
+            "purpose": purpose,
+            "recommendation": meta.get("recommendation") or {},
+            "trigger_words": [str(w)[:120] for w in (meta.get("trigger_words") or [])[:8]],
+            "meta_file": meta.get("meta_file") or "",
+            "errors": meta.get("errors") or [],
+        }
+        if tokens:
+            hay = " ".join((rel.lower(), purpose.lower(),
+                            " ".join(row["trigger_words"]).lower(),
+                            str(row["base_model"] or "").lower()))
+            score = sum(1 for t in tokens if t in hay)
+            if score == 0:
+                continue
+            row["match_terms"] = score
+        rows.append(row)
+    rows.sort(key=lambda r: (-(r.get("match_terms", 0)),
+                             0 if r.get("status") == "ok" else 1,
+                             r["file"].lower()))
+    return rows[:max(1, int(limit))]
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("decision", nargs="+", help="task/lora_decision.json（可写成 check <file>）")
-    ap.add_argument("--loras-dir", help="用于核对 lora_file 是否存在、sha256 是否一致")
+    ap.add_argument("decision", nargs="+", help="task/lora_decision.json（可写成 check <file>）或 brief")
+    ap.add_argument("--loras-dir", help="用于核对 lora_file 是否存在、sha256 一致；brief 时指定扫描目录")
     ap.add_argument("--require-files", action="store_true",
                     help="正式写入口径：必须能定位 LoRA 目录并核对文件与 sha256")
+    ap.add_argument("--query", help="brief 的关键词过滤（用途/舞种/动作等）")
+    ap.add_argument("--limit", type=int, default=40, help="brief 返回的最大候选数")
+    ap.add_argument("--metadata-root", help="brief 的集中元数据目录（LoraManager 集中存储）")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args()
+
+    if a.decision and a.decision[0] == "brief":
+        if len(a.decision) > 1:
+            print("ERROR: brief 不接受位置参数；请用 --loras-dir 指定目录")
+            return 2
+        loras_dir = Path(a.loras_dir) if a.loras_dir else None
+        if loras_dir is None:
+            try:
+                from private_library import find_loras_dir
+                loras_dir = find_loras_dir(Path(os.environ.get("H3AV_HOME")
+                                                or (Path.home() / ".h3-autovideo")))
+            except Exception:
+                loras_dir = None
+        if loras_dir is None or not Path(loras_dir).is_dir():
+            print(f"ERROR: 未找到 LoRA 目录（{loras_dir or '未配置'}）；请传 --loras-dir")
+            return 2
+        rows = brief_candidates(Path(loras_dir), query=a.query, limit=a.limit,
+                                metadata_root=Path(a.metadata_root) if a.metadata_root else None)
+        if a.json:
+            print(json.dumps({"loras_dir": str(loras_dir), "query": a.query or "",
+                              "count": len(rows), "candidates": rows},
+                             ensure_ascii=False, indent=2))
+        else:
+            print(f"{loras_dir}: {len(rows)} 个候选")
+            for row in rows:
+                rec = row.get("recommendation") or {}
+                strength = rec.get("model_strength")
+                if strength is None and rec.get("strength_range"):
+                    strength = f"{rec['strength_range']}"
+                purpose = (row.get("purpose") or "").splitlines()[0][:120]
+                print(f"  {row['file']} [{row['status']}] strength={strength}  {purpose}")
+        return 0
 
     rest = [x for x in a.decision if x != "check"]
     if len(rest) != 1:

@@ -546,10 +546,10 @@ def _lora_entries(graph, engine, video_map):
 def _lora_errors(root, entries, engine, *, decision_only=False):
     # Provider default acceleration LoRAs and model compatibility adapters are
     # Provider model-profile configuration, not creative/effect choices. They
-    # match the Provider config unchanged and skip the user approval gate; when
+    # match the Provider config unchanged and skip task/lora_decision.json; when
     # known engine LoRA dirs exist, full build checks still verify weight presence.
-    # Every other active LoRA needs an explicit user-confirmed entry in
-    # task/lora_decision.json.
+    # Every other active LoRA needs an enabled entry recorded by the director
+    # decision in task/lora_decision.json (no separate user-confirmation flag).
     import lora_decision as ld
     provider_defaults, needed = [], []
     for entry in entries:
@@ -565,13 +565,11 @@ def _lora_errors(root, entries, engine, *, decision_only=False):
     try:
         decision = ld.load_decision(Path(root) / "task/lora_decision.json")
         if decision_only:
-            # No weight I/O during discovery. Reuse the exact matching below,
-            # but do not accept any unconfirmed row as approved.
+            # No weight I/O during discovery. Reuse the exact matching below.
             if not decision.approved:
                 return errors + ["E_LORA_NOT_APPROVED: decision status is not approved"]
             approved = [row for row in decision.requests() if any(
                 isinstance(c, dict) and c.get("decision") == "enable"
-                and c.get("user_confirmed") is True
                 and str(c.get("id") or c.get("lora_file") or "") == row.entry_id
                 and c.get("lora_file") == row.lora_file
                 and c.get("final_strength") == row.model_strength
@@ -863,7 +861,7 @@ def _inventory_technical_errors(root, inventory):
 
         lora_review = job.get("lora_review") or {}
         for err in lora_review.get("authorization_errors") or []:
-            errors.append(f"{jid}: {err}（请在 task/lora_decision.json 中确认 LoRA 权重与强度，或移除未授权 LoRA）")
+            errors.append(f"{jid}: {err}（请在 task/lora_decision.json 中记录所选 LoRA 权重与强度，或移除未登记 LoRA）")
 
         strategy_cfg = job.get("strategy") if isinstance(job.get("strategy"), dict) else {}
         declared_mode = (strategy_cfg.get("mode") or job.get("h3_mode")

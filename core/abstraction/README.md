@@ -11,7 +11,7 @@ DICI 是领域导演、功能 Skill、Resolver 与执行脚本之间的**统一�
 
 ## AI 执行入口
 
-实际视频决策使用 `python scripts/h3av.py capability context --project P` 得到 Job 索引，再加 `--job JOB_ID` 读取单段。首屏 `agent_head` 提供当前发现哈希、必须比较的真实候选及分区查询命令。工具输出截断时分别查 `--section model`、`sampling`、`conditions`、`requests`；这些是同一完整发现与解析的只读视图，不是新增审批或决策文件。每段用同一 discovery_sha256 比较模型、采样及条件的真实组合，再写现有八轴决策并 `capability decisions-check`。决策模板会预填 discovery 已证明的引擎/工作流/参考/音频事实；未修改的 Provider 默认加速 LoRA 自动预填 retain，创作型/未知 LoRA 仍保持空白等待用户确认；continuity、postprocess 等创意轴保持空白。不要把 expected 值当作艺术推荐；目录候选只表达 Provider 支持与能力边界，第三方支持即默认可用。
+实际视频决策使用 `python scripts/h3av.py capability context --project P` 得到 Job 索引，再加 `--job JOB_ID` 读取单段。首屏 `agent_head` 提供当前发现哈希、必须比较的真实候选及分区查询命令。工具输出截断时分别查 `--section model`、`sampling`、`conditions`、`requests`；这些是同一完整发现与解析的只读视图，不是新增审批或决策文件。每段用同一 discovery_sha256 比较模型、采样及条件的真实组合，再写现有八轴决策并 `capability decisions-check`。决策模板会预填 discovery 已证明的引擎/工作流/参考/音频事实；未修改的 Provider 默认加速 LoRA 自动预填 retain，创作型/未知 LoRA 由导演在完整设计后按现有能力决策记录（`task/lora_decision.json`），不要求用户逐项审批；continuity、postprocess 等创意轴保持空白。不要把 expected 值当作艺术推荐；目录候选只表达 Provider 支持与能力边界，第三方支持即默认可用。
 
 ### 能力导航语义
 
@@ -178,11 +178,12 @@ Unknown custom CF frame/timecode paths need specialized evidence. `video.continu
    retain or not_applicable, with reasons and concrete bindings. Provider default acceleration
    and compatibility LoRAs declared by Provider config (Tela Pika Flex @1.0, CF turbo 4-step)
    are model-profile configuration: when all active LoRAs are unchanged Provider defaults,
-   the lora axis is prefilled as retain and needs no task/lora_decision.json user approval;
-   CLI validates weight existence, sampling compatibility and no acceleration stacking. Every
-   creative/custom/unknown active LoRA still needs an approved, user-confirmed entry in
-   task/lora_decision.json; discovery facts are not authorization. Do not use not_applicable
-   to discard existing audio/references. Example structure:
+   the lora axis is prefilled as retain and needs no task/lora_decision.json entry; CLI
+   validates weight existence, sampling compatibility and no acceleration stacking. Every
+   creative/custom/unknown active LoRA needs an enabled entry recorded by the director
+   decision in task/lora_decision.json (the decision is made after the complete director
+   design; no separate user-confirmation flag); discovery facts are not authorization.
+   Do not use not_applicable to discard existing audio/references. Example structure:
 
 ```json
 {

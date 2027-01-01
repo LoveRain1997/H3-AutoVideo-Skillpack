@@ -1,4 +1,4 @@
-# 业务路线与阶段边界
+# 业务路线表
 
 先由 [意图路由](skills/intent-router/SKILL.md) 识别输入成熟度、业务与当前阶段；单输入按 [单输入创作升级入口](skills/intent-router/SKILL.md#单输入创作升级入口) 先给方案。路线表只帮助选择起点，不是能力上限或固定流程：AI 按用户目标、素材与问题主动判断还需要哪些专业能力和知识，不因表里没有单列就忽略，也不强制每项都调用。所有路线默认停在提案或提示词稿，只有用户明确要求生成/继续时才推进到生成。
 
@@ -22,17 +22,6 @@
 | 通用 H3 提示词 | 已有明确镜头/参考/声音后写原生提示词 → `skills/h3-multimodal-prompt/SKILL.md` | 原生 H3 提示词 | 导演母稿、参考图/视频、Audio |
 | 学习与反推 | 从参考视频/优秀片段提取方法 → `skills/video-reverse/SKILL.md` | 反推报告或方法笔记 | 实际参考视频与抽帧证据 |
 
-## 阶段与退出边界
+## 阶段边界与工具入口
 
-1. **发现/定方向**：读用户材料与现有工程，识别实际需求、输入缺口与可延展方向；不因缺工程停在空白追问。可提出创意机会，但不擅自生成或扩图。
-2. **设计与分镜**：导演用自然语言确定整片结构、镜头职责、动作/摄影/声音取舍；按当前阶段读对应 business Skill 与按需知识，不跨路线加载无关长文。
-3. **提示词**：把导演决定写成 H3 可执行的原生提示词；结构与参考绑定按提示词 Skill；不以模板句替代导演判断。
-4. **工程准备/生成**：需要真实生成时，由公共 CLI 做确定性准备：`capability render-plan --project P`、`project.manifest` 与 `task` 流程；外部 ComfyUI/Tela 接入按 [使用教程](USAGE.md) 与对应配置文档。
-5. **验收**：按 [审核政策](REVIEW_POLICY.md) 做实际成片审查；未观看/未听取的部分标注未验证，不能把提案、提示词或工程 PASS 当成片验收。
-
-## 工具与知识入口
-
-- 阅读路径以 [阅读合同](core/quality/route-reading-contract.json) 为准：`task next P --json --section sources` 给出当前阶段来源；长文按需读取。
-- 创意问题先 `knowledge search --semantic "<完整问题>"` 或按 `knowledge browse` 查找；精确术语用 `knowledge search`；能力事实用 `capability list`。
-- [知识使用协议](references/agent-knowledge-use-protocol.md) 说明四态、L1/L2/L3 与按需读取；[导演主权](core/quality/director-sovereignty.md) 说明导演与工程的权限边界。
-- 配置、安装、排障：`SKILL_OPERATIONS.md`、`USAGE.md`、`TELA_SETUP_GUIDE.md`、`COMFYUI_SETUP_GUIDE.md`、`TROUBLESHOOTING.md`。这些是操作参考，不被默认加载进创作上下文。
+阶段怎么走、读什么、找能力与知识的命令，统一见 [根入口](SKILL.md) 的「从一句话到怎么拍」与「阶段恢复与执行」、[知识使用协议](references/agent-knowledge-use-protocol.md)、[导演主权](core/quality/director-sovereignty.md)；成片验收见 [审核政策](REVIEW_POLICY.md)；配置、安装与排障见 [操作手册](SKILL_OPERATIONS.md) 与 [使用教程](USAGE.md)，不进入默认创作上下文。

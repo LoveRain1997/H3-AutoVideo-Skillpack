@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""LoRA 写入器：决策授权 → 目标节点适配 → 写入 → 回读闭环。
+"""LoRA 写入器：导演决策校验 → 目标节点适配 → 写入 → 回读闭环。
 
 两条入口:
 1. 正式路径（Skill 默认）：`--decision task/lora_decision.json`
@@ -737,7 +737,7 @@ def main() -> int:
             print(f"[VERIFY] 回读一致：{len(entries)} 条 LoRA，"
                   f"{len(actual_state)} 个 LoRA 节点状态未漂移；无新增悬空引用")
             print(f"     -> {out}")
-            print("提醒：LoRA 选用与强度必须来自用户已确认的 task/lora_decision.json；"
+            print("提醒：LoRA 选用与强度必须来自导演在设计完成后记录的 task/lora_decision.json；"
                   "触发词由提示词阶段处理，本工具不自动注入")
         return 0
     except WriteError as e:

@@ -62,28 +62,26 @@
 |---|---|---|
 | 图片/音频/视频槽 | `LoadImage` / `LoadAudio` / `ref_videos` 槽 | 数槽位，声明每段传几张/哪张；关闭的槽要从图里摘掉连线，不能填占位图 |
 | bool 开关 | `PrimitiveBoolean`、`ComfySwitchNode`、任何 BOOLEAN 输入 | 顺着连线读 `on_true`/`on_false` 目标，翻译成用户能懂的意图（如"开启高清细节""使用加速 LoRA""启用特效层"），逐个问用户开/关；不要按标题猜 |
-| LoRA 加载器 | `LoraLoaderModelOnly` 等 | 按 Provider 配置分类（见 §3），列出名称与 strength；Provider 默认加速 LoRA 自动保留，创作型/未知 LoRA 提示用户是否保留/关闭 |
+| LoRA 加载器 | `LoraLoaderModelOnly` 等 | 按 Provider 配置分类（见 §3），列出名称与 strength；Provider 默认加速 LoRA 自动保留，创作型/未知 LoRA 按 `task/lora_decision.json` 已记录的导演决策保留或关闭，不在此处临时改选 |
 | 分组 / 旁路组 / 注释 | UI 格式的 `groups[].title`、`mode:4` 的整组节点、`MarkdownNote` | 列出被旁路的完整链及其用途（续接/后处理/备选采样）；注释里的参数区间与后期约定要写进方案 |
 | 特殊流程 | 续接/衔接节点、多输出、条件分支 | 说明用途，问本段是否需要；优先复用工作流内建链，不要自己另造一套 |
 
 ## 3. LoRA 分类：Provider 默认加速 ≠ 创作型 LoRA
 
-**禁止因为名字带 LoRA 就一律关闭，也不按文件名关键词直接豁免。** 先查 Provider 权威配置（`LORA_DECISION.md §三·A`），并在摘要里明确标注：
+**禁止因为名字带 LoRA 就一律关闭，也不按文件名关键词直接豁免。** 先查 Provider 权威配置（`LORA_DECISION.md §四`），并在摘要里明确标注：
 
 - **Provider 默认加速/兼容 LoRA**（自动保留，不逐次询问用户）：文件名与强度匹配 ComfyUI `config/project-defaults.json` 的 `cf_video.loras`（`role=turbo` 或 `kind=acceleration`）或 Tela `templates/tela/profiles.json` 的 `official_defaults.ref2va` / `profiles.*.checkpoints.*.lora`（如 `pika_h3_flex_ref2va_v1_bf16.safetensors @ 1.0`，配套 lcm / 6 步 / cfg 1.0）。CLI 校验权重存在性与采样兼容；修改强度、模式或采样参数后不再自动豁免。
-- **创作型 LoRA**（询问用户是否关闭）：人物身份、艺术风格、动作/运镜/光影等专项，含 `DANCE` / `style` / `cinema` / `film` / `卡点` / `enhance` / `detail` / `beauty` / `anime` 等，或由用户提供语义说明；即使 project-defaults 标 `required=false` 也不自动豁免。
-- **未知来源/无法判定**：不要猜，先核实来源与能力，再问用户是否保留。
+- **创作型 LoRA**（导演在完整设计后通过能力决策选定并记录在 `task/lora_decision.json`）：人物身份、艺术风格、动作/运镜/光影等专项，含 `DANCE` / `style` / `cinema` / `film` / `卡点` / `enhance` / `detail` / `beauty` / `anime` 等，或由用户提供语义说明；即使 project-defaults 标 `required=false` 也只是候选，不自动启用。工作流分析阶段只核对是否与决策一致，不临时加入新 LoRA，也不要求用户逐次确认日常创作选择；未记录在决策中的 LoRA 不得写入执行图。
+- **未知来源/无法判定**：不要猜，先核实来源与能力；不能在不记录决策的情况下保留。
 
-询问模板（只针对创作型/未知 LoRA；Provider 默认项自动保留）：
+摘要模板（列出实际活动项与决策状态，不要求用户逐项答复；只有修改既有工作流引入未登记的额外 LoRA 时才需说明并补记决策）：
 
 ```
-【LoRA 开关】
+【LoRA 清单】
 本段 API 含 3 个 LoRA：
 - A（Provider 默认加速，已保留）：xxx_turbo_4step.safetensors
-- B（创作型，建议确认）：DANCE-minimax-h3.safetensors，strength 0.65
-- C（创作型，建议确认）：舞蹈卡点滑块.safetensors，strength 1.5
-
-B/C 是否关闭？关闭后动作风格/卡点会变化，生成速度基本不变。
+- B（创作型，task/lora_decision.json 已记录）：example_dance_style.safetensors，strength 0.65
+- C（创作型，task/lora_decision.json 已记录）：example_rhythm_lora.safetensors，strength 1.2
 ```
 
 ## 4. 关闭节点/开关的正确做法

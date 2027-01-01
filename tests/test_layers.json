@@ -7,6 +7,7 @@
     "test_drama_state.py",
     "test_slot_adaptation.py",
     "test_private_library.py",
+    "test_lora_decision.py",
     "test_dance_singing.py",
     "test_drama_binding.py",
     "test_runtime_sync_task_state.py::TaskSegmentStateTests",

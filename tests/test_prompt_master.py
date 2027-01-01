@@ -269,7 +269,9 @@ class WritingContextFactsTests(unittest.TestCase):
             self.assertEqual([r["id"] for r in facts["section_readings"]], ["B"])
             self.assertEqual([r["id"] for r in facts["phrase_readings"]], ["P1"])
             self.assertEqual(facts["tempo"]["bpm"], 112)
-            self.assertIn("卡点 LoRA", facts["note"])
+            self.assertIn("导演", facts["note"])
+            self.assertIn("LoRA 是生成阶段辅助能力", facts["note"])
+            self.assertNotIn("默认卡点", facts["note"])
             self.assertEqual(facts["usage"], "director_reference_only")
             # Without Segment/time filter, never dump every reading into every Job.
             unfiltered = ka._music_facts(root)

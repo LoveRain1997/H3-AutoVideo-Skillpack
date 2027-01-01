@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """读取 LoRA 的 LoraManager 风格元数据（`.metadata.json`），产出结构化建议值。
 
-优先级（契约见 LORA_DECISION.md §二）:
+优先级（契约见 LORA_DECISION.md 候选发现与决策记录）:
 1. `usage_tips`（JSON 字符串）→ 明确数值与区间，最可信；
 2. `civitai.trainedWords` → 触发词；
 3. `base_model` / `civitai.baseModel` → 体系兼容判断；

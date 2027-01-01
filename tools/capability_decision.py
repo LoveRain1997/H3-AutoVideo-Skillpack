@@ -101,8 +101,9 @@ def _lora_review(root, graph, engine, vm):
     """Expose active loader identities early; full weight verification stays at build.
 
     Provider default acceleration LoRAs are model-profile configuration, not
-    creative effect choices: they are marked and need no lora_decision.json
-    approval. All other active LoRAs still require explicit user confirmation.
+    creative effect choices: they are marked and need no task/lora_decision.json
+    entry. All other active LoRAs must be recorded as enabled in the project's
+    director decision (task/lora_decision.json); no separate user approval flag.
     """
     import lora_decision as ld
     try:
@@ -130,7 +131,6 @@ def _lora_review(root, graph, engine, vm):
                 row.as_dict() for row in decision.requests()
                 if decision.approved and any(
                     isinstance(c, dict) and c.get("decision") == "enable"
-                    and c.get("user_confirmed") is True
                     and str(c.get("id") or c.get("lora_file") or "") == row.entry_id
                     for c in decision.candidates)]
             result["authorization_errors"] = _lora_errors(root, entries, engine, decision_only=True)
