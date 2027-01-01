@@ -903,7 +903,20 @@
         "files": [
           "references/film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md"
         ],
-        "purpose": "L2 条件专业知识：动态摄影、运动动力学与时间编舞（原阻尼式节奏编舞模块重构）；阻尼与停驻仅作可选技法，重点在运动独立语言、七维设计、多层协同与 H3 实测 A–F 完整提示词库；按作品需要选择运动语言，不设默认运动公式"
+        "purpose": "L2 条件专业知识：动态摄影、运动动力学与时间编舞（原阻尼式节奏编舞模块重构）；阻尼与停驻仅作可选技法，重点在运动独立语言、七维设计、多层协同与 H3 实测 A–F 完整提示词库；按作品需要选择运动语言，不设默认运动公式；短剧普通文戏、对白与日常持物不默认读取，不强制每镜写阻尼或动作链"
+      },
+      "choreocinematography": {
+        "layer": "L2",
+        "default_navigation": false,
+        "selection": "conditional",
+        "routes": [
+          "dance",
+          "motion_transfer"
+        ],
+        "files": [
+          "references/film-directing-knowledge/CHOREOCINEMATOGRAPHY.md"
+        ],
+        "purpose": "L2 条件技法：主体近距与选择性人体构图、动态构图、摄影机围绕舞者的运动短语、舞蹈设计不止摆姿势、音乐同步不止时间戳、失败诊断与启发式自检；解决每镜全身+重复推拉环绕+拍点硬切、画面像动作记录的问题；不设景别/运镜/切点配额"
       }
     },
     "knowledge_sources_shared": [
@@ -1517,6 +1530,15 @@
               "action",
               "time",
               "camera"
+            ]
+          },
+          {
+            "path": "references/film-directing-knowledge/CHOREOCINEMATOGRAPHY.md",
+            "domains": [
+              "camera",
+              "action",
+              "space",
+              "time"
             ]
           },
           {
@@ -2931,6 +2953,10 @@
             {
               "id": "L2.musical_phrasing",
               "note": "比较身体靠近与摄影机推进的节奏差"
+            },
+            {
+              "id": "L2.choreocinematography",
+              "note": "需要主体近距、选择性构图、让摄影机围绕舞者编舞或处理动态构图时，把摄影机从记录工具升级为舞蹈表达的一部分"
             }
           ],
           "alternatives": [
@@ -3211,6 +3237,10 @@
             {
               "id": "L2.h3_voice",
               "note": "分清原唱、现场开口和不动嘴的听者"
+            },
+            {
+              "id": "L2.choreocinematography",
+              "note": "把主体近距、选择性人体构图与摄影机编舞纳入舞蹈观看设计，避免每镜全身、镜头远离舞蹈或只做动作记录"
             }
           ],
           "alternatives": [
@@ -4795,6 +4825,75 @@
               "path": "references/film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md",
               "locator": "### 运动问题的多维诊断与解决方向",
               "note": "速度感、重量、摄影表现力、动作机械、忙乱、停驻僵硬、节奏平淡、翻拍与跨镜断裂的多路径诊断；附模型未实现设计的四类归因"
+            }
+          ]
+        }
+      },
+      "L2.choreocinematography": {
+        "layer": "L2",
+        "title": "舞蹈摄影机编舞、主体近距与选择性人体构图",
+        "capability": "主体近距优先于焦段替代、选择性人体构图与负空间、动态构图、摄影机围绕舞者的运动短语与密度控制、舞蹈设计不止姿态串、音乐同步不止时间戳、失败模式诊断与启发式导演自检",
+        "routes": [
+          "dance",
+          "motion_transfer"
+        ],
+        "status": "packaged",
+        "style": false,
+        "paths": [
+          {
+            "path": "references/film-directing-knowledge/CHOREOCINEMATOGRAPHY.md",
+            "locator": "## 01 主体近距与选择性人体构图"
+          }
+        ],
+        "load_when": [
+          "舞蹈 MV 每镜全身居中、人物很小、镜头很远很平，画面像动作记录而不是舞蹈影像",
+          "需要决定摄影机物理距离、选择性局部裁切、前景层次、动态构图，或摄影机如何围绕舞者运动",
+          "反复使用同一种推拉/横移/环绕、拍点硬切或每镜堆叠多种运镜，画面忙乱但说不清在看什么",
+          "去运镜后只剩站定—抬手—摆姿—收势，或每个短镜都重复完整起势与收势",
+          "动作落在拍点上但没有音乐质感，需要把真实音乐事件分配给身体、摄影机、剪辑、灯光或有意留白"
+        ],
+        "exclude_when": [
+          "用户明确要求远景全景记录、固定机位舞台记录或监控式纯观察且不需要舞蹈影像表达",
+          "非舞蹈/动作迁移路线且不涉及舞蹈影像或 MV 摄影设计"
+        ],
+        "requires": [],
+        "related": {
+          "synergy": [
+            {
+              "id": "L2.cinematic_composition",
+              "note": "视觉中心、层次、负空间与动态几何构图可叠加使用；本模块更专长舞蹈身体近距与摄影机参与编舞"
+            },
+            {
+              "id": "L2.damped_kinetic_choreography",
+              "note": "摄影机运动的速度变化、制动与落幅可结合阻尼与多层协同；本模块补充物理距离、选择性构图与围绕舞者的运动短语"
+            },
+            {
+              "id": "L2.complex_choreography",
+              "note": "双人或群舞时把每人移动通道、前后景层与摄影机路径一起设计，避免摄影机只能后退容纳"
+            },
+            {
+              "id": "L2.musical_phrasing",
+              "note": "把音乐事件分配给身体、摄影机、剪辑与有意留白，而不是只做时间戳对位"
+            }
+          ],
+          "alternatives": [
+            {
+              "id": "L1.camera_directing",
+              "note": "用户明确要固定机位、远景或舞台全景记录时，按机位与剪辑基本规则执行，不强行加近距与运镜"
+            }
+          ],
+          "tradeoffs": [
+            {
+              "path": "references/film-directing-knowledge/CHOREOCINEMATOGRAPHY.md",
+              "locator": "## 03 摄影机编舞（Choreocinematography）",
+              "note": "摄影机越贴近、越参与运动，越需要控制遮挡与复杂度；短镜保留一个主要摄影意图，固定机位与远景同样合法"
+            }
+          ],
+          "failures": [
+            {
+              "path": "references/film-directing-knowledge/CHOREOCINEMATOGRAPHY.md",
+              "locator": "## 06 失败模式与诊断",
+              "note": "每镜全身+重复推拉环绕+拍点硬切、镜头逃离舞蹈、脸部特写压过身体、短时间堆叠多种运镜、舞蹈退化成姿态串等问题的诊断与修复方向"
             }
           ]
         }

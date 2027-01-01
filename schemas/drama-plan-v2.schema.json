@@ -545,7 +545,7 @@
         },
         "combat_events": {
           "type": "array",
-          "description": "Optional Scene-clock action chain for complex fights (武打/群战/机甲/特摄等). Ordinary dialogue scenes omit it; the director declares complexity.",
+          "description": "Optional Scene-clock action chain only for specific sub-genre scenes (real martial-arts/close combat, group fights, mecha/tokusatsu spectacle). Ordinary drama, dialogue, daily prop handling (setting down a bowl/cup, passing objects) and blocking must omit it; the director declares complexity and writes prop contact/release state in screenplay-level action prose instead of an action chain.",
           "items": {
             "$ref": "#/definitions/combatEvent"
           }
@@ -1164,7 +1164,7 @@
         "action_previsualization": {
           "type": "object",
           "additionalProperties": false,
-          "description": "复杂动作镜头的关键状态动作分镜决策（可选）。显式三态：status=required 时写 reason、moments 非空并写 delivery（required_model_input=true）；status=not_required 时可不写 reason，不写 moments/delivery；status=unresolved 表示尚未决定，阻断正式编译/生成。缺失字段表示导演未声明该字段（普通镜头，不预演），不混同为 not_required。导演声明 required 后，storyboard preview 必须为该 Shot 的每个 moment 生成真实静态图并合成纯图动作宫格；delivery.required_model_input=true 时，该 Job 最终 build 必须把已批准的动作宫格登记为 action_storyboard 参考并进入实际 Picture 输入槽。普通文戏不写此字段，不设固定关键帧或宫格数量。",
+          "description": "复杂动作镜头的关键状态动作分镜决策（可选，仅限细分剧情：武打/近身对抗、舞台/舞蹈表演、特技、复杂多人肢体接触，且动作过程本身是观看对象）。显式三态：status=required 时写 reason、moments 非空并写 delivery（required_model_input=true）；status=not_required 时可不写 reason，不写 moments/delivery；status=unresolved 表示尚未决定，阻断正式编译/生成。缺失字段表示导演未声明该字段（普通镜头，不预演），不混同为 not_required。导演声明 required 后，assets needs → produce → fulfill 必须为该 Shot 的每个 moment 生成真实静态图并合成纯图动作宫格；delivery.required_model_input=true 时，该 Job 最终 build 必须把已批准的动作宫格登记为 action_storyboard 参考并进入实际 Picture 输入槽。普通文戏、对白、日常持物（端碗/放碗/递物）与普通走位不写此字段，靠剧本级动作 + 接触/落点连续性写明，不设固定关键帧或宫格数量。",
           "required": [
             "status"
           ],
@@ -1175,7 +1175,7 @@
                 "not_required",
                 "unresolved"
               ],
-              "description": "导演对动作预演的三态决策：required=需要最小充分动作预演并写 reason；not_required=明确判断不需要（可不写 reason，不得带 moments/delivery）；unresolved=尚未决定，必须在正式编译前解决，不得进入编译/生成。"
+              "description": "导演对动作预演的三态决策：required=需要最小充分动作预演并写 reason（仅细分剧情复杂动作过程）；not_required=明确判断不需要（可不写 reason，不得带 moments/delivery）；unresolved=尚未决定，必须在正式编译前解决，不得进入编译/生成。普通文戏与日常持物不声明动作预演。"
             },
             "reason": {
               "type": "string",

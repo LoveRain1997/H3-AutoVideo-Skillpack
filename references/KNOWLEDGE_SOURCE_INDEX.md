@@ -223,6 +223,7 @@ Boundary: community experimental tensor-selection merge, not an official MiniMax
 - `references/film-directing-knowledge/LIGHTING-REVEAL.md` — L2（`L2.lighting_reveal`）：按 §0 区分写实逆光无衣人体轮廓、保留服装暗影与实心剪影，给出切换时机、首帧衔接与硬切做法；实心剪影按硬切＋重绘首帧＋分任务＋时间轴卡点实现，另含术语边界、暗场原句、项目验收的无衣人体轮廓写法、保留服装暗影候选与未验证边界。
 - `references/film-directing-knowledge/SLOW-SONG-ACCENTS.md` — L2（`L2.slow_rhythm_accents`）：慢歌不匀速摆拍；动作/停顿/运镜/剪辑四类卡点、慢起快收、动静反差、局部/延迟/反拍、BPM 网格与真实重音边界、音乐层映射、卡点 LoRA 动作阶段词。
 - `references/film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md` — L2（`L2.damped_kinetic_choreography`）：动态摄影、运动动力学与时间编舞（重构为 01 专业认知 / 02 技法知识 / 03 创作方法 / 04 H3 实证知识与完整提示词库 / 05 创作诊断五部分，阻尼与停驻降为可选技法）；实证部分逐字恢复自 `BENCH_MOTION_15S_6SHOT` 实际运行脚本 `motion_benchmark_shots.py` 与 `prompt.txt` 拼接出的 A–F 六组完整提交提示词（含共同 STYLE 前缀、完整 TIME/ACTION/CAMERA 与实验尾句，含 D 未达预期案例与 F 未充分实现的 CAMERA 段），记录统一模型/LoRA/采样配置、实测可见效果、未实现部分与真人/跨题材迁移方法；另含 2026-12-31 对 8.02s 参考视频的抽帧观察原则（未做光流测量）。组合效果不等于单关键词因果，亚秒级控制尚未测试。
+- `references/film-directing-knowledge/CHOREOCINEMATOGRAPHY.md` — L2（`L2.choreocinematography`）：主体近距与选择性人体构图、动态构图、摄影机围绕舞者的运动短语与密度控制、舞蹈设计不止姿态串、音乐同步不止时间戳、失败模式诊断与启发式导演自检；用于舞蹈 MV 每镜全身+重复推拉环绕+拍点硬切、镜头远离舞蹈或画面像动作记录的问题。来自专业 MV/舞蹈影像通用导演方法与用户导演笔记整理，属判断层知识，未做 H3 出片 A/B 验证，不设景别/运镜/切点配额。
 
 **Role:** 判断层，只写进现有 `art-direction` / `dance-composition` / `storyboard` 与 H3 提示词，不新增 Schema、Gate、JSON 或固定灯光模板；同一人物在亮暗场保持身份、比例、姿态与空间关系连续。保留服装暗影时服装连续；明确选择“真实逆光无衣人体轮廓”时，暗场释放服装体积、只保留头饰、鞋型与鞋跟，属于导演显式选择的轮廓目标，不是亮场换装或衣料透明，也不默认套用到所有暗场。
 

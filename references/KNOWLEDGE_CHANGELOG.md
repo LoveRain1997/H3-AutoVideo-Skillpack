@@ -2,6 +2,13 @@
 
 > **历史记录**：本条以下按日期倒序记录当时的变化。文中出现的 `tools/…`、`scripts/…`、`schemas/…`、`skills/…` 路径均为**当次变更时的快照**，后来被删除或改名的文件仅作历史说明，不代表当前仓库仍存在该文件；现行文件以 `KNOWLEDGE_INDEX.md` 与仓库实际文件为准。
 
+## 舞蹈摄影机编舞与主体近距知识入库（2027-01-01）
+
+- **新增 L2 `L2.choreocinematography`**：`references/film-directing-knowledge/CHOREOCINEMATOGRAPHY.md` 收录舞蹈摄影机编舞（Choreocinematography）与主体近距/选择性人体构图九部分——核心判断、物理距离优先于焦段替代、人体像素优先不等于全身优先、局部裁切/前景身体层/负空间/动态几何、动态构图起幅—过程—落幅、摄影机围绕舞者的运动短语（近距弧线/反向环绕/侧向跟随/垂直升降/低位揭示/前景穿越/甩镜/急推/制动/领先滞后/交错通过）与密度控制、舞蹈设计不止姿态串（脚法/重心/反旋/流动/路径/高低/动力对比/音乐性/舞句）、音乐同步不止时间戳、失败模式诊断与 10 条启发式导演自检。
+- **接入现有导演与提示词入口**：`core/quality/mv-directing.md` §2/§3/§4 补主体近距、摄影机参与编舞、动态构图与舞蹈音乐性；`skills/dance-director`（总入口、阶段卡、directing-and-continuity §2.2A）、`skills/dance-choreography`（核心卡、composition-workflow 舞句诊断表）、`skills/h3-camera-director`（核心卡、viewpoint-and-coverage §0C）、`core/quality/prompt-self-audit.md`（舞蹈 MV 影像表达自检）、`skills/h3-multimodal-prompt`（SKILL 索引与 dance.md 写作条款）按需指向新模块；明确不默认全身、不用长焦冒充物理近距、面部优先只限镜头职责、摄影机围绕舞者而非逃离舞蹈、短镜不必每镜重走完整起承转合、音画同步不止时间戳。
+- **注册与索引同步**：`core/quality/route-reading-contract.json` 新增 `knowledge_entries.L2.choreocinematography`、`knowledge_libraries.choreocinematography`、语义域映射（camera/action/space/time）与 L1 dance/camera 关联边；`references/KNOWLEDGE_INDEX.md`、`references/KNOWLEDGE_SOURCE_INDEX.md`、`references/film-directing-knowledge/README.md` 同步导航。不新增 Schema、JSON 字段、脚本、门禁或景别/运镜/切点配额。
+- **证据边界**：来自专业 MV/舞蹈影像通用导演方法与用户导演笔记的整理，属判断层知识；未做 H3 A/B 出片验证，不宣称模型已验证近距环绕、遮挡揭示或速度变化；成片精度仍需按实际素材、参考/关键帧/分段/后期验收。
+
 ## 连续生成能力按作用阶段分类重整与 Extend/AddGuide 认知纠偏（2027-01-01）
 
 - **按作用阶段而非技术新旧划分四类能力**（写入 `references/generation-continuity-policy.md` §1 作为单一权威，同步 `model-capability-artistic-guide.md` §2、`whole-work-first.md` 连续机制表、`director-sovereignty.md` 铁律 06 CAP01/CAP02 与运行时 CAP01/CAP02 题面）：① 生成过程中的连续性（Single Pass、Tela Sliding Window、CF Context Windows，服务 Plan-first 预规划整镜，窗口非剪辑点）；② 已有媒体条件下的后续生成（Tela Extend 默认媒体桥接 + `latent_extend: true` 走 `video.latent_extend` 视频潜空间直传、CF AddGuide，服务 Generate-and-refine 看前段实际出片再设计后段的跨任务迭代，视频条件引导≠跨任务 AV latent 整体延续）；③ 镜头状态约束（首尾帧/FL2VA/时间码 Pins，附与窗口/Extend 的真实组合互斥矩阵）；④ 独立镜头与影视剪辑（有真实导演切点时独立生成再剪辑，不强制视频续接）。

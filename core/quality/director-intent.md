@@ -178,13 +178,14 @@ Schema 见 `schemas/director-intent-v1.schema.json`。核心字段（都可描�
 | 战斗声音派生 | `scene_timeline.sound_events`（`trigger_ref` → `CBT-*`/`VFX-*`） | 对白清晰优先；H3 原生对白与拟音分轨按项目实际音频能力选择，不强制统一引擎 |
 
 - **权限不变**：动作复杂度、是否使用精确帧级效果、是否启用动作预演均由导演决定并留理由；不设固定动作数量、特效数量、顿帧帧数或速度倍率配额。
+- **动作链不是短剧默认语言**：`combat_events` 的攻防动作链、`action_previsualization` 的动作分解宫格只属于细分剧情（实质武打/近身对抗、舞台或舞蹈表演、特技、复杂多人肢体接触等以动作过程本身为观看对象的段落）。普通文戏、对白、日常持物（端碗、放碗、递杯、开门、坐下）按剧本级「人物做什么 + 表演/反应 + 分镜/运镜」写，不写动作链、不套舞蹈拍点或攻防六阶段；持物动作必须写清道具随手移动或落到支撑面/交接后松手，禁止手放下而道具悬空。
 - **脚本边界不变**：脚本只校验结构、Scene 时钟算术与引用存在性（`drama_timeline.py`）；动作好不好看、特效是否符合世界规则由独立 AI/导演评审判断。
 - **知识按需**：需要时用 `knowledge search --library combat` 检索武打动作链、特效层次与风格包，读原文后落实到现有母稿，不把术语或数值直接写进 H3 正文。
 ## 8. 全业务视觉状态与动作预演判断（v2 增量）
 
 - **三层分离**：专业知识是横向能力（按当前问题检索），业务路线是纵向任务所有者（dance / drama / motion_transfer / galgame），引擎能力是执行事实；三者不可混用。武打、特效、特摄、机甲只是专业导演路线，不另建平行 Runner、母稿或状态计划。
 - **业务适配**：Dance/MV 沿用唯一源链，MV 是 Dance 的复合导演意图（允许叙事、亮相、情绪段、道具与特效），歌词/音乐只驱动节奏与表演，不自动改场景昼夜或生成魔法；Drama 复杂动作事件关联既有 blocking/camera/sound 轨，场景母图与镜头构图分离；Motion Transfer 的源视频按源时间抽帧、保留源→目标时间映射，优先复用真实抽帧，不把抽帧宫格冒充精确姿态控制；Galgame 状态按事件/分支作用域登记，不把未选分支状态带进当前分支，静态立绘不强制动作分镜。
-- **Hero 与动作风险独立**：Hero 是叙事/表演记忆点，不等于高难动作，也不等于预演采样模式 `hero`；视觉重要性、动作风险、参考控制需求分别判断。动作时刻是否必须预演复用现有 `action_previsualization` 的显式三态：`status: "required"`（写 `reason`、最小充分 `moments[]` 与 `delivery`）、`status: "not_required"`（可不写 `reason`，不得带 `moments`/`delivery`）、`status: "unresolved"`（尚未决定，阻断正式编译/生成；必须先改成 required 或 not_required）。不写该字段表示导演未声明动作分解宫格，不等同于 `not_required`。不设固定关键帧或宫格数量；真实关键帧/尾帧/中间时刻由通用资产请求车道（`task/common/asset-registry.json` 的 `requests[]`，`kind=keyframe`，含 `temporal_role`/`keyframe_order`/`time_point`）独立声明并绑定。专业导演分镜是稀缺的可选调度工具，只由满足必要性判断的 `lineart_keyframes` 多格序列显式触发；没有被选中的普通 Shot 不生成分镜、不默认进入 H3，也不按图片数量或线稿覆盖率验收。
+- **Hero 与动作风险独立**：Hero 是叙事/表演记忆点，不等于高难动作，也不等于预演采样模式 `hero`；视觉重要性、动作风险、参考控制需求分别判断。动作时刻是否必须预演复用现有 `action_previsualization` 的显式三态：`status: "required"`（写 `reason`、最小充分 `moments[]` 与 `delivery`）、`status: "not_required"`（可不写 `reason`，不得带 `moments`/`delivery`）、`status: "unresolved"`（尚未决定，阻断正式编译/生成；必须先改成 required 或 not_required）。不写该字段表示导演未声明动作分解宫格，不等同于 `not_required`；普通文戏与日常持物/走位不声明该字段，只有细分剧情的复杂动作过程且动作本身是观看对象时才考虑 required。不设固定关键帧或宫格数量；真实关键帧/尾帧/中间时刻由通用资产请求车道（`task/common/asset-registry.json` 的 `requests[]`，`kind=keyframe`，含 `temporal_role`/`keyframe_order`/`time_point`）独立声明并绑定。专业导演分镜是稀缺的可选调度工具，只由满足必要性判断的 `lineart_keyframes` 多格序列显式触发；没有被选中的普通 Shot 不生成分镜、不默认进入 H3，也不按图片数量或线稿覆盖率验收。
 - **动作预演计划**：`action_previsualization.moments[]` 可含 `state_ref`（Scene 状态快照）、`camera_ref`（Scene 相机事件）与 `depends_on[{moment_id, inherit[]}]`。依赖拒绝循环/未来依赖/未知 ID；`inherit` 只列动态维度（pose / blocking / equipment / damage / environment / camera），永久身份锚点每次单独传入。景别与镜头运动由现有摄影导演负责；脚本只验结构、时间与引用，不按关键词判复杂度。
 - **失效传播按依赖**：上游选图或某节点状态变化只使依赖它的后继及相关 Job 失效，不要求整片重生成；已批准动作参考仍是软参考，不承诺模型逐格复现，精确帧级顿帧/冲击帧只在成片后编辑。
 

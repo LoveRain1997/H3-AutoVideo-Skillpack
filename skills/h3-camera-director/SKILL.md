@@ -17,7 +17,7 @@ description: Shared physical cinematography for dance, drama and motion transfer
 MV 摄影的独立艺术表达、摄影与音乐/剪辑关系及合法变化的边界见 [core/quality/mv-directing.md](../../core/quality/mv-directing.md) §4–§6；机位自洽检查仍按本 Skill 执行，不复制规则正文。
 
 1. 先决定摄影与人物的观看关系：观察、等待揭示、跟随、被人物主动接近、相向或反向运动等都是可选机制，不是动作菜单或必选类别。比较实际位移、透视/视差、可见身体及观众知情的变化；仅有摄影八要素不能证明有艺术意图。参见共享 DIRECTING §5A。从导演母稿的全片视觉语法、人物行动/编舞、声音、参考权责出发共同设计镜头，并把摄影取舍写进导演母稿与原生提示词。固定机位也需真实观察位置、构图和观看理由（也可有意保持极简观察，不强制每镜写满理由）。世界位置与画面左右分开，镜头改变不改变演员支撑/道具/世界状态。Job 与技术窗口是生成容器，不是剪辑权威。
-2. 每个镜头按需想清观看目的、可见人物/动作、景别、物理观察位置、空间构图、焦点和前景、起止时间与切点。以关系描述机位和距离，不虚构精确角度或距离数字；实际时间码和拍点仍精确。**先看动作必须读到哪些身体部位，再定景别**：脚步、落地、跳跃或全身位移落到全身/全景并写出地面接触线与脚下余量；构图用正向可见内容描述，不用否定词兜底。切镜与否由导演决定：相邻镜头若要读成清晰切换，通常设计可见的景别/角度/主体/空间变化；同机位同景别也允许有意硬切或跳切，不强制合并成连续镜头。
+2. 每个镜头按需想清观看目的、可见人物/动作、景别、物理观察位置、空间构图、焦点和前景、起止时间与切点。以关系描述机位和距离，不虚构精确角度或距离数字；实际时间码和拍点仍精确。**先看动作必须读到哪些身体部位，再定景别**：脚步、落地、跳跃或全身位移落到全身/全景并写出地面接触线与脚下余量；构图用正向可见内容描述，不用否定词兜底。景别按本镜职责选择：全身不是默认画质上限，局部也不必每镜切回全身；需要主体近距、选择性人体构图、让摄影机围绕舞者编舞或处理动态构图时，按需读[舞蹈摄影机编舞、主体近距与动态构图](../../references/film-directing-knowledge/CHOREOCINEMATOGRAPHY.md)。切镜与否由导演决定：相邻镜头若要读成清晰切换，通常设计可见的景别/角度/主体/空间变化；同机位同景别也允许有意硬切或跳切，不强制合并成连续镜头。
 3. [物理机位与人物朝向](../../references/physical-camera-and-movement.md)是共用机位入口。要求丰富运镜时先读其中的[观看关系与节奏反差](../../references/physical-camera-and-movement.md#运镜的丰富度与节奏反差)，拿相邻镜头试演，先判断要改变观众看见什么。人物移动不等于机位移动，推演相对运动见[轨迹 §5A](references/trajectory-and-review.md)。
 4. 动作和摄影共享同一时间轴。局部特写必须呈现具体动作或表演、承接支撑方向及身体状态，再按导演意图回到主体；Hero 峰值留出可读窗口。不开固定景别配额、运动次数或强制环绕。**音乐—表演—剪辑三时间轴**：音乐事实来自 `music-analysis`/`cuts_manifest`；身体动作与节奏事件来自导演母稿的编舞与镜头时间描述（及可选动作库映射）；镜头与切点来自 storyboard 的 Shot 最小时间轴并在原生提示词中展开。摄影机的启动、落幅与切镜优先绑定可读的身体事件/重音，而不是用运镜或切镜替代身体动作；这次切镜落在什么身体/音乐事件上、保留了哪段舞句，写在导演母稿和原生提示词里（storyboard v2 不写 `cut_reason_in/out` 字段）。镜面、POV、多人物与遮挡按实际空间推演。**武打/特摄镜头**：先定双方关系轴与接触点在画面里的可读性，再选观察位置；高速动作可用 Tracking Burst / Whip Pan / Impact Cut / Camera Lag / Reacquisition / Occlusion Reveal / Match on Action / Speed Contrast / Moving Hero 等共享技法，摄影运动由动作/接触/重新锁定触发，Moving Hero 运动中也需保留脸/接触点/剪影锚点；冲击摄影（接触瞬间镜头受震、短促跟随、被冲击物撞入前景、接触可读的短暂凝滞、慢后回速）是导演层选择，H3 正文可写可观察的物理观感，但模型不保证精确帧级；精确 2–3 帧顿帧与剪影反相冲击帧只在成片审核后走编辑路线，不默认与模型生成叠加，也不把固定帧数/速度倍率写成全局规则。
 5. 机位起始与开场可见状态一致；剪辑应增加视觉信息，镜头内景别变化可以由有动机的运镜实现。普通接缝与真实连续生成链分开。
@@ -27,7 +27,7 @@ MV 摄影的独立艺术表达、摄影与音乐/剪辑关系及合法变化的�
 
 舞蹈视角原文可查动作库 I 章、E 章；短剧与动作迁移直接使用共享 physical-camera-and-movement、CAMERA-EDIT-SOUND、BLOCKING 等适用原文，不为摄影强制加载整份舞蹈动作库。实际选用时回读完整适用条目。
 
-**知识查询**：已知章节直接读。需要替代方案时按[知识协议](../../references/agent-knowledge-use-protocol.md)把观看关系、光线或运动分开查，核对案例的机位自由度与当前约束；构图、视觉母题、跨镜尺度与色彩叙事按需读 `references/film-directing-knowledge/COMPOSITION.md`、`VISUAL-NARRATIVE.md`（L2，先项目 `knowledge_policy.select`）；需要快速推近/环绕后减速精准落幅、Hero/峰值抵达不突兀或与身体/头发分层收势时，按需读[阻尼式节奏编舞](../../references/film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md)与本文 §8A；按需核对接缝和资产状态；实际存在武打/特效时再查 L2 动作链、冲击摄影边界与特效层次（L3 风格包默认隔离，须项目 `knowledge_policy.select` 显式选择；普通镜头不加载）。真实动作库 I 章视角仍以原文为权威，不用搜索排序代替机位判断。
+**知识查询**：已知章节直接读。需要替代方案时按[知识协议](../../references/agent-knowledge-use-protocol.md)把观看关系、光线或运动分开查，核对案例的机位自由度与当前约束；构图、视觉母题、跨镜尺度与色彩叙事按需读 `references/film-directing-knowledge/COMPOSITION.md`、`VISUAL-NARRATIVE.md`（L2，先项目 `knowledge_policy.select`）；舞蹈 MV 每镜全身、镜头远离舞蹈、缺少主体近距/选择性构图/摄影机编舞时按需读 [CHOREOCINEMATOGRAPHY.md](../../references/film-directing-knowledge/CHOREOCINEMATOGRAPHY.md)（`L2.choreocinematography`）；需要快速推近/环绕后减速精准落幅、Hero/峰值抵达不突兀或与身体/头发分层收势时，按需读[阻尼式节奏编舞](../../references/film-directing-knowledge/DAMPED-KINETIC-CHOREOGRAPHY.md)与本文 §8A；按需核对接缝和资产状态；实际存在武打/特效时再查 L2 动作链、冲击摄影边界与特效层次（L3 风格包默认隔离，须项目 `knowledge_policy.select` 显式选择；普通镜头不加载）。真实动作库 I 章视角仍以原文为权威，不用搜索排序代替机位判断。
 
 ## 音乐事件作为摄影与剪辑的触发
 
