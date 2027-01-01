@@ -1133,9 +1133,75 @@ def _generated_media_facts(root, job_id, shot_ids=()):
     return found
 
 
-def _reference_media_facts(root, job_id, *, scope_tokens=()):
-    """Real reference-map / runtime media bindings with on-disk existence facts."""
-    import json as _json
+def _resolved_reference_rows(root, route, *, jobs=None):
+    """Resolve effective references through the same resolver the build uses (preview, no writes)."""
+    root = Path(root)
+    if route == "drama":
+        import drama_binding
+        plan = drama_binding.read_plan(root)
+        return drama_binding.preview(root, plan, include_frame_conditions=True)
+    if route == "dance":
+        import review_coverage as rc
+        if jobs is None:
+            board = rc._json_doc(root, "task/storyboard.json")
+            if not isinstance(board, dict):
+                return {}, []
+            import dance_jobs
+            jobs = dance_jobs.jobs_for_storyboard(board)
+        resolution, errors = rc.dance_reference_resolution(root, jobs)
+        rows = {jid: list(entries or [])
+                for jid, entries in (resolution.get("slots") or {}).items()}
+        for jid, entries in (resolution.get("frame_conditions") or {}).items():
+            rows.setdefault(jid, []).extend(entries or [])
+        return rows, errors
+    return {}, []
+
+
+def _reference_fact_row(root, entry):
+    raw = str(entry.get("file") or "").strip()
+    rel = raw.replace("\\", "/")
+    target = Path(raw) if raw else None
+    if target is not None:
+        if target.is_absolute():
+            try:
+                rel = target.resolve().relative_to(root.resolve()).as_posix()
+            except ValueError:
+                rel = target.as_posix()
+        else:
+            target = root / raw
+    exists = bool(target and target.is_file())
+    status = entry.get("status")
+    if entry.get("_preview_crop"):
+        status = "crop_pending"
+    elif not status:
+        status = "available" if exists else "missing"
+    row = {
+        "asset_id": str(entry.get("manifest_id") or entry.get("asset_id")
+                        or entry.get("picture_label") or ""),
+        "role": entry.get("role") or "",
+        "file": rel,
+        "file_exists": exists,
+        "status": status,
+    }
+    for key in ("picture_label", "character_id", "subject_binding", "state_key",
+                "view_role", "view_id", "source_job"):
+        if entry.get(key) not in (None, ""):
+            row[key] = entry[key]
+    for key in ("roles", "controls", "preserve", "forbid", "authority_dimensions",
+                "state_asset_ids", "authority"):
+        if entry.get(key):
+            row[key] = list(entry[key]) if isinstance(entry[key], list) else entry[key]
+    if isinstance(entry.get("capture"), dict):
+        row["capture"] = entry["capture"]
+    for key in ("inherit_camera", "pin_start", "required"):
+        if key in entry:
+            row[key] = bool(entry[key])
+    return row
+
+
+def _reference_media_facts(root, job_id, *, scope_tokens=(), route=None,
+                           resolved=None, jobs=None):
+    """Current effective reference slots via the build resolver, with on-disk facts."""
     root = Path(root)
     out = {
         "runtime_refs": [],
@@ -1143,54 +1209,37 @@ def _reference_media_facts(root, job_id, *, scope_tokens=()):
         "generated_media": _generated_media_facts(root, job_id, scope_tokens),
         "dependency_rule": ("前序 Job 的真实画面/截图媒体只有在其渲染落盘后才存在（media_exists / file_exists "
                             "如实报告磁盘现状）；文本提示词上下文不代表真实视觉连续性已建立。"),
-        "visual_read_rule": ("asset_files / runtime_refs / generated_media 只给位置与存在性，不等于已看图或看片。"
-                             "写当前 Job 前必须实际查看本镜参考图及关联已生成视频画面，不能只凭文件名、role 或 JSON "
-                             "声称看见；参考图的底色、景别、姿态等条件是否影响构图由导演判断（必要时选择软参考控制），"
-                             "不把某张参考图的特征写成全局禁令。"),
+        "visual_read_rule": ("asset_files / runtime_refs / generated_media 只给当前有效参考的位置与存在性，"
+                             "不等于已看图或看片。参考资产在整片设计阶段首次查看，建立人物、服装、场景、"
+                             "道具与视觉风格认知；后续 Job 使用相同且未变化的参考图默认继承已有视觉认知，"
+                             "不强制重复读取。新增、换绑、修改、特殊构图/身份服装冲突、细节设计或上下文中断时"
+                             "按需重看相关图片；实际生成视频按连续性、质量分析和创作反馈需要查看。不把图片读取"
+                             "次数当质量证据，不凭文件名、role 或 JSON 声称看见；参考图底色、景别、姿态等条件"
+                             "是否影响构图由导演判断（必要时选择软参考控制），不把某张参考图的特征写成全局禁令。"
+                             "AI 的视觉认知复用不改变 H3 每次生成按实际绑定传入参考资产。"),
     }
-    path = root / "task/reference-map.json"
-    if not path.is_file():
-        return out
-    try:
-        refmap = _json.loads(path.read_text(encoding="utf-8-sig"))
-    except (OSError, ValueError):
-        return out
-    if not isinstance(refmap, dict):
-        return out
-    tokens = {str(t) for t in scope_tokens if t} | {str(job_id), f"job:{job_id}"}
-    per_segment = refmap.get("per_segment") or {}
-    seg = per_segment.get(job_id) if isinstance(per_segment, dict) else None
-    if isinstance(seg, dict):
-        for n, spec in enumerate(seg.get("runtime_refs") or []):
-            if not isinstance(spec, dict):
-                continue
-            src = str(spec.get("source_job") or "")
-            rel = f"runtime_refs/{job_id}_{src}_{n + 1}.png"
-            candidates = [root / rel, root / "runs" / rel]
-            found = next((c for c in candidates if c.is_file()), None)
-            row = dict(spec)
-            row["media_path"] = found.resolve().relative_to(root.resolve()).as_posix() if found else rel
-            row["media_exists"] = found is not None
+    if resolved is None:
+        if route is None:
+            if (root / "task/drama/drama-plan.json").is_file():
+                route = "drama"
+            elif (root / "task/storyboard.json").is_file():
+                route = "dance"
+        if route:
+            try:
+                resolved, _ = _resolved_reference_rows(root, route, jobs=jobs)
+            except (OSError, ValueError, KeyError):
+                resolved = {}
+    rows = resolved.get(str(job_id), []) if isinstance(resolved, dict) else []
+    for entry in rows:
+        if not isinstance(entry, dict):
+            continue
+        row = _reference_fact_row(root, entry)
+        if entry.get("status") == "pending" or entry.get("source_job"):
+            row["media_path"] = row["file"]
+            row["media_exists"] = row["file_exists"]
             out["runtime_refs"].append(row)
-    for a in refmap.get("assets") or []:
-        if not isinstance(a, dict):
-            continue
-        eff = a.get("effective_scope") or a.get("scope") or []
-        vals = [str(x) for x in eff] if isinstance(eff, list) else [str(eff)]
-        vals = [v for v in vals if v]
-        scoped = not vals or any(v in tokens or (v.startswith("scene:") and v[6:] in tokens) for v in vals)
-        if not scoped:
-            continue
-        f = str(a.get("source") or a.get("path") or "").strip()
-        if not f:
-            continue
-        target = Path(f)
-        if not target.is_absolute():
-            target = root / f
-        out["asset_files"].append({
-            "asset_id": a.get("asset_id"), "role": a.get("role"),
-            "file": f.replace("\\", "/"), "file_exists": target.is_file(),
-        })
+        else:
+            out["asset_files"].append(row)
     return out
 
 
@@ -1404,6 +1453,10 @@ def _enrich_drama_writing_context(root, doc, job_id):
     lo, hi = max(0, index - before), min(len(flat), index + after + 1)
 
     ordered_rows = (doc.get("context_refs") or {}).get("ordered_jobs") or []
+    try:
+        resolved_refs, _ = _resolved_reference_rows(root, "drama")
+    except (OSError, ValueError, KeyError):
+        resolved_refs = {}
 
     def neighbor_entry(i):
         scene, item = flat[i]
@@ -1435,7 +1488,8 @@ def _enrich_drama_writing_context(root, doc, job_id):
             "scene": scene_info,
             "shot_designs": shot_designs,
             "reference_media": _reference_media_facts(
-                root, jid, scope_tokens=scope_tokens | {jid}),
+                root, jid, scope_tokens=scope_tokens | {jid}, route="drama",
+                resolved=resolved_refs),
         }
         if prompt_fact.get("prompt_source"):
             entry["prompt_source"] = prompt_fact["prompt_source"]
@@ -1663,6 +1717,10 @@ def dance_job_context(root, route, job_id, *, before=DEFAULT_CONTEXT_WINDOW,
     if refs.get("master_read_warning"):
         doc.setdefault("context_warnings", []).append(refs["master_read_warning"])
     master_blocks, _ = _master_prompt_blocks(root)
+    try:
+        resolved_refs, ref_errors = _resolved_reference_rows(root, "dance", jobs=jobs)
+    except (OSError, ValueError, KeyError):
+        resolved_refs, ref_errors = {}, []
     adjacent = {"previous": [], "next": []}
     for side, indices in (("previous", range(lo, index)), ("next", range(index + 1, hi))):
         for i in indices:
@@ -1682,7 +1740,8 @@ def dance_job_context(root, route, job_id, *, before=DEFAULT_CONTEXT_WINDOW,
                 "design": neighbor_design,
                 "reference_media": _reference_media_facts(
                     root, j["id"],
-                    scope_tokens={j["id"], j["segment_id"], *(j.get("shot_ids") or [])}),
+                    scope_tokens={j["id"], j["segment_id"], *(j.get("shot_ids") or [])},
+                    route="dance", resolved=resolved_refs),
             }
             if prompt_fact.get("prompt_source"):
                 row["prompt_source"] = prompt_fact["prompt_source"]
@@ -1693,7 +1752,8 @@ def dance_job_context(root, route, job_id, *, before=DEFAULT_CONTEXT_WINDOW,
             adjacent[side].append(row)
     doc["adjacent_prompts"] = adjacent
     doc["reference_media"] = _reference_media_facts(
-        root, job["id"], scope_tokens={job["id"], job["segment_id"], *(job.get("shot_ids") or [])})
+        root, job["id"], scope_tokens={job["id"], job["segment_id"], *(job.get("shot_ids") or [])},
+        route="dance", resolved=resolved_refs)
     doc["music_facts"] = _music_facts(
         root, segment_id=job.get("segment_id"), start=job.get("start"), end=job.get("end"))
     direction_view = dance_direction(root, jobs, [index], intent)[job["prompt_file"]]
@@ -1703,7 +1763,8 @@ def dance_job_context(root, route, job_id, *, before=DEFAULT_CONTEXT_WINDOW,
         "look_groups": groups, "design": design, "neighbors": neighbors,
         "questions": questions, "shot_direction": rc.shot_direction(route),
     })
-    slots_by_prompt, errors = rc.dance_reference_preview(root, jobs)
+    slots_by_prompt, errors = rc.dance_reference_preview(
+        root, jobs, resolved=resolved_refs, errors=ref_errors)
     if job["prompt_file"] in slots_by_prompt:
         local = doc["job"]["design"]
         if errors:

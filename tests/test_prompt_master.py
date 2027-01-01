@@ -181,20 +181,107 @@ class WritingContextFactsTests(unittest.TestCase):
     def test_reference_media_states_viewing_rule_and_generated_media(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            (root / "task").mkdir()
-            (root / "task/reference-map.json").write_text(json.dumps({
-                "per_segment": {}, "assets": [{"asset_id": "img_1", "role": "identity",
-                                               "source": "assets/a.png", "effective_scope": ["SEG01-J01"]}]}),
-                encoding="utf-8")
+            drama_root(root)
+            write_json(root / "task/reference-map.json", {
+                "references": [{"id": "img_1", "file": "assets/a.png", "role": "identity_costume",
+                                "scopes": ["all"]}],
+                "per_segment": {}, "assets": [{
+                    "label": "<Picture 1>", "asset_id": "img_1", "role": "identity_costume",
+                    "source": "assets/a.png", "effective_scope": ["all"]}]})
             (root / "output").mkdir()
-            (root / "output/SEG01-J01_take1.mp4").write_bytes(b"fake")
-            (root / "output/SEG02-J01_take1.mp4").write_bytes(b"fake")
-            facts = ka._reference_media_facts(root, "SEG01-J01", scope_tokens={"SEG01-J01"})
-            self.assertIn("实际查看", facts["visual_read_rule"])
+            (root / "output/J01_take1.mp4").write_bytes(b"fake")
+            (root / "output/J02_take1.mp4").write_bytes(b"fake")
+            facts = ka._reference_media_facts(root, "J01", scope_tokens={"J01"}, route="drama")
+            self.assertIn("首次查看", facts["visual_read_rule"])
+            self.assertIn("按需重看", facts["visual_read_rule"])
+            self.assertIn("只给当前有效参考的位置与存在性", facts["visual_read_rule"])
+            self.assertNotIn("写当前 Job 前必须实际查看", facts["visual_read_rule"])
             self.assertEqual([row["path"] for row in facts["generated_media"]],
-                             ["output/SEG01-J01_take1.mp4"])
+                             ["output/J01_take1.mp4"])
+            self.assertEqual([row["asset_id"] for row in facts["asset_files"]], ["img_1"])
             self.assertFalse(facts["asset_files"][0]["file_exists"])
-            self.assertIn("只给位置与存在性", facts["visual_read_rule"])
+            self.assertEqual(facts["asset_files"][0]["status"], "missing")
+
+    def test_reference_media_reuses_build_resolution_for_all_local_rebind_references_and_runtime(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            write_json(root / "task/drama/drama-plan.json", {"scenes": [
+                {"scene_id": "SC01", "jobs": [
+                    {"job_id": "SEG01-J01", "duration_seconds": 4},
+                    {"job_id": "SEG01-J02", "duration_seconds": 4}]},
+                {"scene_id": "SC02", "jobs": [
+                    {"job_id": "SEG02-J01", "duration_seconds": 4},
+                    {"job_id": "SEG02-J02", "duration_seconds": 4,
+                     "reference_ids": ["ref_extra"]}]}]})
+            for name in ("main", "local", "alt", "extra"):
+                path = root / f"assets/{name}.png"
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"fixture")
+            write_json(root / "task/reference-map.json", {
+                "references": [
+                    {"id": "huo_redgold", "file": "assets/main.png", "role": "identity_costume",
+                     "scopes": ["all"]},
+                    {"id": "ref_b", "file": "assets/local.png", "role": "pose_structure",
+                     "scopes": ["SEG01-J02"]},
+                    {"id": "alt_main", "file": "assets/alt.png", "role": "identity_costume",
+                     "scopes": ["SEG02-J01"]},
+                    {"id": "ref_extra", "file": "assets/extra.png", "role": "prop",
+                     "scopes": ["SEG02-J02"]}],
+                "assets": [
+                    {"label": "<Picture 1>", "asset_id": "huo_redgold", "character_id": "CHAR-A",
+                     "role": "identity_costume", "source": "assets/main.png",
+                     "controls": ["identity"], "preserve": ["face"], "forbid": ["scene_swap"],
+                     "scope": "全片", "effective_scope": ["all"],
+                     "authority_dimensions": ["identity"]},
+                    {"label": "<Picture 2>", "asset_id": "ref_b", "role": "pose_structure",
+                     "source": "assets/local.png", "controls": ["pose"],
+                     "preserve": ["silhouette"], "forbid": ["identity"],
+                     "scope": "SEG01-J02", "effective_scope": ["SEG01-J02"]},
+                    {"label": "<Picture 3>", "asset_id": "alt_main", "character_id": "CHAR-A",
+                     "role": "identity_costume", "source": "assets/alt.png",
+                     "controls": ["identity"], "preserve": ["hair"], "forbid": ["pose"],
+                     "scope": "SEG02-J01", "effective_scope": ["SEG02-J01"],
+                     "authority_dimensions": ["identity"]},
+                    {"label": "<Picture 4>", "asset_id": "ref_extra", "role": "prop",
+                     "source": "assets/extra.png", "controls": ["prop"],
+                     "preserve": ["shape"], "forbid": ["identity"], "scope": "legacy"}],
+                "per_segment": {
+                    "SEG02-J01": {
+                        "inherit_from": "SEG01-J01", "remove": ["<Picture 1>"],
+                        "add": ["<Picture 3>"],
+                        "runtime_refs": [{"source_job": "SEG01-J01", "capture": {"mode": "end"}}]},
+                    "SEG02-J02": {
+                        "inherit_from": "SEG02-J01", "remove": ["<Picture 3>"],
+                        "add": ["<Picture 1>"]}}})
+
+            def facts(job_id):
+                return ka._reference_media_facts(root, job_id, route="drama",
+                                                 scope_tokens={job_id})
+
+            first = facts("SEG01-J01")
+            self.assertEqual([r["asset_id"] for r in first["asset_files"]], ["huo_redgold"])
+            self.assertEqual(first["asset_files"][0]["file"], "assets/main.png")
+            self.assertEqual(first["asset_files"][0]["status"], "available")
+            self.assertEqual(first["asset_files"][0]["controls"], ["identity"])
+            self.assertEqual(first["asset_files"][0]["preserve"], ["face"])
+            self.assertEqual(first["runtime_refs"], [])
+
+            local = facts("SEG01-J02")
+            self.assertEqual([r["asset_id"] for r in local["asset_files"]],
+                             ["huo_redgold", "ref_b"])
+
+            rebound = facts("SEG02-J01")
+            self.assertEqual([r["asset_id"] for r in rebound["asset_files"]], ["alt_main"])
+            self.assertEqual(len(rebound["runtime_refs"]), 1)
+            self.assertEqual(rebound["runtime_refs"][0]["source_job"], "SEG01-J01")
+            self.assertEqual(rebound["runtime_refs"][0]["status"], "pending")
+            self.assertFalse(rebound["runtime_refs"][0]["media_exists"])
+            self.assertIn("runtime_refs/SEG02-J01_SEG01-J01_1.png",
+                          rebound["runtime_refs"][0]["media_path"])
+
+            inherited_reference = facts("SEG02-J02")
+            self.assertEqual([r["asset_id"] for r in inherited_reference["asset_files"]],
+                             ["huo_redgold", "ref_extra"])
 
 
 if __name__ == "__main__":

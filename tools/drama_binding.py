@@ -145,7 +145,7 @@ def read_plan(root):
     return json.loads((root / PLAN).read_text(encoding="utf-8-sig"))
 
 
-def preview(root, plan):
+def preview(root, plan, *, include_frame_conditions=False):
     """Use the real compiler even before project.json exists. No crops or file writes."""
     if str(TOOLS.parent) not in sys.path:
         sys.path.insert(0, str(TOOLS.parent))
@@ -163,40 +163,56 @@ def preview(root, plan):
         if cfg.exists()
         else None
     )
-    scenes = [{"id": j["job_id"]} for s in plan.get("scenes") or [] for j in (s.get("jobs") or [])]
+    scenes = [
+        {"id": j["job_id"],
+         "seconds": j.get("duration_seconds") if j.get("duration_seconds") is not None
+         else j.get("seconds")}
+        for s in plan.get("scenes") or [] for j in (s.get("jobs") or [])
+    ]
     resolved, errors = build.resolve_reference_plan(
         scoped(doc, plan), scenes, engine or "comfyui", {}, root, preview=True
     )
-    return {
-        jid: [
-            {
-                k: e[k]
-                for k in (
-                    "picture_label",
-                    "file",
-                    "asset_id",
-                    "manifest_id",
-                    "state_key",
-                    "state_asset_ids",
-                    "role",
-                    "character_id",
-                    "subject_binding",
-                    "type",
-                    "status",
-                    "source_job",
-                    "capture",
-                    "authority",
-                    "inherit_camera",
-                    "view_role",
-                    "view_id",
-                )
-                if e.get(k) not in (None, "")
-            }
-            for e in entries
-            if Path(e["file"]).suffix.lower() not in build.NON_IMAGE_REF_EXTS
-        ]
+    fields = (
+        "picture_label",
+        "file",
+        "asset_id",
+        "manifest_id",
+        "state_key",
+        "state_asset_ids",
+        "role",
+        "roles",
+        "controls",
+        "preserve",
+        "forbid",
+        "authority_dimensions",
+        "character_id",
+        "subject_binding",
+        "type",
+        "status",
+        "source_job",
+        "capture",
+        "authority",
+        "inherit_camera",
+        "view_role",
+        "view_id",
+        "temporal_role",
+        "keyframe_control",
+    )
+
+    def row(e):
+        return {k: e[k] for k in fields if e.get(k) not in (None, "")}
+
+    out = {
+        jid: [row(e) for e in entries
+              if Path(e["file"]).suffix.lower() not in build.NON_IMAGE_REF_EXTS]
         for jid, entries in resolved["slots"].items()
-    }, errors
+    }
+    if include_frame_conditions:
+        for jid, entries in (resolved.get("frame_conditions") or {}).items():
+            out.setdefault(jid, []).extend(
+                row(e) for e in entries
+                if Path(e["file"]).suffix.lower() not in build.NON_IMAGE_REF_EXTS)
+    return out, errors
 
 
 _FIELD_NAMES = (

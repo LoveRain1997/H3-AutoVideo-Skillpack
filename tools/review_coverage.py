@@ -723,8 +723,8 @@ def _drama_shared_context(plan, targets, included):
     })
 
 
-def dance_reference_preview(root, jobs):
-    """Text-only authority by canonical prompt, with build's actual slot ordering."""
+def dance_reference_resolution(root, jobs):
+    """Resolve dance references with build's real resolver (preview, no writes)."""
     if not (root / "task/reference-map.json").exists():
         return {}, []
     import capability_decision
@@ -734,13 +734,26 @@ def dance_reference_preview(root, jobs):
         raise ValueError("无法读取 task/reference-map.json")
     engine = reading_receipt.locked_platform(root).get("engine")
     build = capability_decision._build_module()
-    preview, errors = build.resolve_reference_plan(refs, jobs, engine, {}, root, preview=True)
+    return build.resolve_reference_plan(refs, jobs, engine, {}, root, preview=True)
+
+
+def dance_reference_slots(root, jobs):
+    preview, errors = dance_reference_resolution(root, jobs)
+    return preview.get("slots", {}), errors
+
+
+def dance_reference_preview(root, jobs, *, resolved=None, errors=None):
+    """Text-only authority by canonical prompt, with build's actual slot ordering."""
+    if not (root / "task/reference-map.json").exists():
+        return {}, []
+    if resolved is None:
+        resolved, errors = dance_reference_slots(root, jobs)
     fields = ("picture_label", "asset_id", "role", "controls", "preserve", "forbid",
               "authority_dimensions", "shot_id", "subject_binding", "temporal_role")
     return {job["prompt_file"]: [
         {**{k: row[k] for k in fields if row.get(k)},
          **({"asset_id": row["manifest_id"]} if row.get("manifest_id") else {})}
-        for row in preview["slots"].get(job["id"], [])] for job in jobs}, errors
+        for row in resolved.get(job["id"], [])] for job in jobs}, errors or []
 
 
 def dance_timed_design(root, jobs, composition):

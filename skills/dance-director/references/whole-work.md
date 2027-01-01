@@ -35,7 +35,7 @@
 
 **短切片的收益与代价（导演按作品判断）**：在真实硬切、拍点、插入镜头、图形/背景状态变化、动作峰值或 VFX 触发处拆 1–4 秒短单元，可换来：单切片单一任务让身体/摄影更可读；同样字数集中写短段不被长段稀释；卡点、接触、尾音更准；错一段只重抽该段；独立段可并行/续跑；后期可独立裁切调序并插入精确闪切/字卡；长程身份/服装/风格漂移被切点隔离；关键节拍可先出短试片比较方案。代价是接缝、进出态和提示词维护变多，Tela 1 秒也仍走最小 39 帧网格（按实际生成网格交付；只有显式裁切或 Job 级音乐对齐才重定时），单位算力不线性下降。连续舞句/完整动作链/一口气情绪没有真实剪辑点时保持一个长单元，同一 Shot 内想细化控制用 `generation_units`/窗口化/Extend/AddGuide 而不是造新镜头；详见 `references/film-directing-knowledge/POST-PRODUCTION-VFX.md` §7.1–7.3。若意图或参考视频带快剪、负片/半色调、故障、VHS/印刷/图形棚、千禧Y2K等后期图形语言，即使没说术语也按需读该文件（技法识别与语义召回见 §10）。
 
-每段从整片母稿对应乐句派生。写词前取 `knowledge context --project P --job <JOB>` 的 `context_refs`、`music_facts` 与 `reference_media`：默认连续上 N、下 N（N=3，`--before/--after` 可调），已存在提示词的完整 `prompt_text` 已内联（`prompts-master.md` 已完成块优先于旧切分文件），未写后段读 `design_refs` 指向的设计；非连续关联从 `ordered_jobs` 查。实际查看参考图/成片并逐 Job 自检修正；`music_facts` 只帮助理解与取舍，默认卡点由当前支持的卡点 LoRA 承担（见 [mv-directing §2B](../../../core/quality/mv-directing.md)），不写密集时间戳/逐拍表。不要只依赖 `neighbors` 摘要；相邻段互看出入态，但局部一致不能压倒整片艺术结构。完整规则见[整片优先 · 渐进式创作](../../../core/quality/whole-work-first.md)。
+每段从整片母稿对应乐句派生。写词前取 `knowledge context --project P --job <JOB>` 的 `context_refs`、`music_facts` 与 `reference_media`：默认连续上 N、下 N（N=3，`--before/--after` 可调），已存在提示词的完整 `prompt_text` 已内联（`prompts-master.md` 已完成块优先于旧切分文件），未写后段读 `design_refs` 指向的设计；非连续关联从 `ordered_jobs` 查。参考资产首次查看后，相同且未变化的图继承已有视觉认知，不强制每个 Job 重复读取；新增、换绑、修改、冲突或上下文中断时按需重看，关联成片按连续性需要查看，并逐 Job 自检修正；`music_facts` 只帮助理解与取舍，默认卡点由当前支持的卡点 LoRA 承担（见 [mv-directing §2B](../../../core/quality/mv-directing.md)），不写密集时间戳/逐拍表。不要只依赖 `neighbors` 摘要；相邻段互看出入态，但局部一致不能压倒整片艺术结构。完整规则见[整片优先 · 渐进式创作](../../../core/quality/whole-work-first.md)。
 
 局部设计与已定方向冲突时回到责任母稿核对依据，再派生受影响的镜头。
 
