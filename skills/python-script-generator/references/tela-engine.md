@@ -365,8 +365,8 @@ python tools/absorb_reference_workflows.py --root <工作流目录> \
 - **Tela 长视频是窗口化执行合同（`TELA_LONG_VIDEO_POLICY`），不是“永久禁止分窗”**：长镜头统一走 `windowed_long_video` 连续窗口生成，不再把 651 帧以内的整条长镜头作为单次直出路线。窗口帧数落在 `17j+5` 网格（最小 39，常见 90 / 107 / 124 / 141），`expected_windows` 由 `tools/tela_window_plan.py` 按总帧数、窗口与 overlap 计算。R3 起 AI 只写完整单 Shot 的带时间码正文（`At MM:SS.mmm` / `From ... to ...`，覆盖到目标时长并写清窗口尺度动作）；构建期 `compile_window_prompts()` 自动生成每窗局部提示词，preamble 共享、重叠区承接、advance 区推进新动作，再以 ` || ` 写入 `project.json`。手工 ` || ` 分块仍兼容；块数不等于窗口数或相邻块相同直接失败。`windowed` 第一阶段只允许 `tela_transport=cli`；`server` 的请求级窗口参数会被忽略，只能把真实帧数写进 `tela_serve_args`。
   为什么强调 `rope=global`：窗口化时 `rope=local` 会让每个窗口从 0 起算，晚窗口把开场描述当成自己的开头——实测 13.4 s 段 6 窗时 9 s 后又回跪。全局时间轴可避免这种重读；提示词仍要按窗口分开，不能整段重复。
   显存参考：16 GB RTX 5080 / INT8 混合主干 / 1.0MP / 736×1344 / 328 帧约 15 GB 峰值；更长片段按显存档位与窗口策略执行，显存不足时按真实 OOM 报错处理。
-  **1.0MP 是 16GB 档的实测建议值，不是 Tela 引擎硬上限**：硬约束只有宽高为 32 倍数、帧数在 `17k+5` 网格、模板槽位。1.2MP（如 9:16 的 832×1472）允许执行，构建期只打印显存风险 warning；OOM 原样报错，不自动降档。
-- **显存预算只决定用哪套工作流 / 权重档**（16GB 档的 Tela 原生 ref2va-NVFP4 与 8GB 档的 W6A8 由档位自动选；12GB+ 只认官方 INT8/NVFP4，本地 hybrid 不再自动冒充官方；`fl2va-nvfp4` 与 INT4 只能显式 `--profile` 指定），永远不作为切窗、缩时长、降分辨率的理由。OOM 是真实失败：Runner 打印【显存不足 · 真实失败】与换挡顺序，降 MP 仅在用户确认后执行。
+  **清晰度默认由智能清晰度策略管理，策略数值只在 `templates/tela/profiles.json` 的 `adaptive_resolution` 维护**：硬约束只有宽高为 32 倍数、帧数在 `17k+5` 网格、模板槽位；推荐值不是 Tela 引擎硬上限，超过推荐值的固定清晰度允许执行，构建期只打印显存风险 warning。
+- **显存预算只决定用哪套工作流 / 权重档**（16GB 档的 Tela 原生 ref2va-NVFP4 与 8GB 档的 W6A8 由档位自动选；12GB+ 只认官方 INT8/NVFP4，本地 hybrid 不再自动冒充官方；`fl2va-nvfp4` 与 INT4 只能显式 `--profile` 指定），永远不作为切窗、缩时长、降分辨率的理由。OOM 是真实失败：Runner 打印【显存不足 · 真实失败】与换挡顺序；只有智能清晰度允许按策略有限降档，固定值 / 测试模式 / 工作流固定尺寸不自动降档。
 - **运行期验证只信日志，不信配置**：Runner 读窗口日志的 `windows=N`，必须等于构建期 `expected_windows`；不一致立即中止，并把该段产物改名 `*.badwindows.mp4`（禁止进入合成）。`windowed` 任务拿不到窗口统计 → 中止并报错，不静默放行；cli 通道同样扫 `tela render` 的 stderr 判定。
 - 仓库里**不出现任何本机路径**：`tela_bin`、`tela_models` 这类值只存在于任务目录的 `execution-policy.json`。
 - Tela 仓库 `comfyui/` 下有一组替 `tela serve` 转发请求的轻量 ComfyUI 节点（`TelaVideoRender` / `TelaImageRender`，输出 `video_path`）。它不是本包的 Tela 路线，未经本包测试；要用的话按 ComfyUI 路线的"用户自带工作流"处理。

@@ -695,7 +695,6 @@ def create_project(directory, *, template, name, scope, engine, report, base_dir
         write_json_atomic(manifest_path, {
             "manifest_version": 1,
             **({"series": {"episode_count": episodes}} if episodes else {}),
-            "entry_preparation_required": template in ("dance", "drama"),
             "delivery_scope": scope,
             "project_id": project_id,
             "display_name": name,
@@ -1460,8 +1459,10 @@ def set_parameter(directory, parameter, raw_value, *, layer, job_id=None, run_id
             if len(matches) != 1:
                 raise ValueError(f"请先确认实际工作流画幅，候选 {options}")
             value = matches[0]
-        elif value is None:
-            raise ValueError("megapixels 需要正数")
+        elif isinstance(value, str) and value.strip().lower() == "auto":
+            value = "auto"
+        elif value is None or isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+            raise ValueError("megapixels 需要大于零的数值或 auto（智能清晰度）")
         out[field] = value
         out.setdefault("sources", {})[field] = "user"
         gen.output_contract({**cfg, "engine": engine})
@@ -2656,7 +2657,7 @@ def cmd_assets(args) -> int:
         default_authorized = asset_requirements.production_authorized_by_default(
             req.get("kind"), req.get("view_role"))
         if not args.authorized and not args.dry_run and not default_authorized:
-            raise ValueError("已显式投影的角色身份图与显式声明的关键帧/分镜按默认授权策略处理；场景视角图（含主视角/反打/补充）及道具/状态图需显式声明或 --authorized")
+            raise ValueError("已显式投影的角色身份图与显式声明的关键帧/分镜按默认授权策略处理；场景视角图（含主视角/反打/补充）及道具/状态图需在授权范围内传 --authorized")
         out_dir = args.out_dir or f"assets/candidates/{asset_requirements.prompt_slug(req['requirement_id'])}"
         argv = ["--prompt-file", str(prompt_path), "--out-dir", out_dir,
                 "--asset-role", args.asset_role or req.get("asset_role") or "character_sheet",
@@ -2697,7 +2698,7 @@ def cmd_assets(args) -> int:
                      f'--requirement "{req["requirement_id"]}" --file "<PRODUCED_IMAGE>"{view_args} --approve'),
         }
         if args.dry_run:
-            hint = ("默认自动生成（角色身份图/场景主视角或反打图）：去掉 --dry-run 即可直接执行；选定图后用 assets fulfill 登记绑定。"
+            hint = ("本项需求默认自动生成：去掉 --dry-run 即可直接执行；选定图后用 assets fulfill 登记绑定。"
                     if default_authorized else
                     "确认用户授权后加 --authorized 执行；选定图后用 assets fulfill 登记绑定。")
             emit(args, payload, ["DRY_RUN 未生成：" + json.dumps(argv, ensure_ascii=False), hint])
@@ -3079,6 +3080,14 @@ def _next_payload(doc, section, brief):
         head = {k: v for k, v in head.items()
                 if not (k in context_keys and k in doc and doc.get(k) == v)}
     if brief and not section:
+        head.pop("decision_commands")
+        head.pop("section_queries")
+        head["issues"] = [{k: x[k] for k in ("code", "path", "reason", "action") if k in x}
+                          for x in doc.get("issues", [])[:6]]
+        head["commands"] = {k: v for k, v in head["commands"].items()
+                            if k in ("reading_plan", "dance_job", "drama_job", "segment_context",
+                                     "scene_context", "recheck", "merged_seams")}
+        head["expand"] = "--details | --section recovery|sources|repair|capabilities|review"
         head["recovery_status"] = "ON_DEMAND"
         head["source_status"] = "ON_DEMAND"
         return {"agent_head": head}
@@ -3091,9 +3100,10 @@ def _next_payload(doc, section, brief):
 def _print_next(args, project):
     lines = []
     section = args.section
-    payload = next_action(project, args.scope, section=section, brief=args.brief,
+    brief = args.brief and not section
+    payload = next_action(project, args.scope, section=section, brief=brief, details=args.details,
                           metadata_only=args.metadata_only, text_lines=None if args.json else lines)
-    if args.brief and not section:
+    if brief and not section:
         print(json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
         return
     doc = dict(payload)
@@ -3424,9 +3434,7 @@ def _asset_production_probe(project, *, plan_doc=None):
         },
         "note": ("需要核对台词、构图和交接时用 job_context 读取上下文。资产缺口保留，不代表正式提示词通过。正式制作时选定资产，"
                  "再用 assets fulfill 登记并绑定到参考图权责；已有角色身份资产跨集复用，不重复生成。"
-                 "出镜角色身份缺口与场景主视角/反打视角缺口（auto_produce=true）默认自动生成，不需逐资产授权；"
-                 "场景补充视角、道具、状态图仍需 --authorized。没有用户看图确认或预览回执阶段；"
-                 "核心原则、分镜与动作宫格都走同一条通用资产生产/登记/绑定链。"
+                 "按各项 auto_produce 判断默认授权。为 false 时仅在用户已授权范围内传 --authorized。"
                  "reference_ids 由设计自动派生，无需手工维护。"),
     }
 
@@ -3511,8 +3519,7 @@ def _advance_result(doc, details):
 def _director_decision_focus(doc, contract=None, details=False):
     """Project existing route policy and selected sources without reading their bodies.
 
-    Design defaults to the eight critical capability decisions (CAP01-CAP08) so
-    `task advance` does not turn into a questionnaire. CAP01-CAP08 are scoped to
+    Design questions are retrieved only via capabilities or details. CAP01-CAP08 are scoped to
     the H3 video routes; standalone Galgame uses its own scene/asset/audio
     questions and never receives video Job/LoRA prompts. Route-specific and
     general questions stay available on demand with `details=True`; prompts/build
@@ -3575,7 +3582,9 @@ def _advance_task_context(doc, details=False):
             "semantic_review_head", "status_commands", "note", "tasks", "engine_declarations",
             "asset_production", "writing", "creative_brief", "creative_handoff")
     task = {k: doc[k] for k in keys if doc.get(k)}
-    focus = doc.get("director_decisions") or _director_decision_focus(doc, details=details)
+    focus = doc.get("director_decisions")
+    if not focus and (details or doc.get("stage") != "design"):
+        focus = _director_decision_focus(doc, details=details)
     if focus:
         task["director_decisions"] = focus
     for key, source in (("current_sources", "materials"), ("focus_sources", "focus_sources")):
@@ -3656,9 +3665,9 @@ def _refresh_registered(project, route, through):
     return changed
 
 
-def next_action(project, scope=None, *, section=None, brief=False, metadata_only=False, text_lines=None):
+def next_action(project, scope=None, *, section=None, brief=False, details=False, metadata_only=False, text_lines=None):
     """Inspect only. Presentation options never enable writes."""
-    return _walk(Path(project), write=False, requested_scope=scope, section=section, brief=brief,
+    return _walk(Path(project), write=False, requested_scope=scope, section=section, brief=brief, details=details,
                  metadata_only=metadata_only, text_lines=text_lines)
 
 
@@ -4225,7 +4234,8 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
     else:
         t0 = time.perf_counter()
         plan = reading.reading_plan(project, route, "preflight" if stage == "final" else stage, scope,
-                                    include_writing=not metadata_only)
+                                    include_writing=not metadata_only,
+                                    include_navigation=details or section == "capabilities")
         _mark("context_ms", "reading_plan", t0)
     if plan.get("writing"):
         doc["writing"] = plan["writing"]
@@ -4295,7 +4305,7 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
             page["continue_command"] = (doc["commands"]["read_source"].replace("<PATH>", page["path"])
                                         + f' --cursor "{page["next_cursor"]}"')
     if (route == "drama" and stage in ("intake", "design", "prompts")
-            and not metadata_only and (include_full or section == "capabilities")):
+            and not metadata_only and (write or details or section == "capabilities")):
         import knowledge_architecture as ka
         t0 = time.perf_counter()
         try:
@@ -4303,7 +4313,7 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
         except (OSError, ValueError, TypeError, AttributeError) as exc:
             doc["drama_direction"] = {"status": "NOT_READY", "reason": str(exc)[:240]}
         _mark("context_ms", "drama_guidance", t0)
-    if plan.get("knowledge_navigation"):
+    if stage in ("design", "prompts"):
         if not metadata_only:
             doc["commands"]["capabilities"] = doc["next_query"] + " --section capabilities"
             context = f'{command} knowledge context --project {qproject}'
@@ -4315,11 +4325,12 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
                 doc["commands"]["scene_context"] = context + ' --shot "<SCENE_ID>"'
         if route == "motion_transfer" and stage == "design":
             doc["commands"]["source_plan"] = f'python tools/source_timeline.py plan --project {qproject}'
-        doc["knowledge_navigation"] = plan["knowledge_navigation"]
+        if plan.get("knowledge_navigation") and (details or section == "capabilities"):
+            doc["knowledge_navigation"] = plan["knowledge_navigation"]
         doc["commands"]["knowledge_browse"] = f"{command} knowledge browse --route {route} --stage {stage}"
         if route == "dance" and stage == "design":
             doc["commands"]["dance_job"] = f'{command} knowledge context --project {qproject} --job "<JOB>"'
-    if (include_full or brief or section == "capabilities") and stage in ("design", "prompts", "capability") \
+    if (details or section == "capabilities") and stage in ("design", "prompts", "capability") \
             and doc["action"] not in ("DELIVER", "REVIEW_EXECUTION_AUTHORIZATION") \
             and not metadata_only:
         try:
@@ -4386,7 +4397,7 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
             "prerequisites": ["authoritative Job plan", "locked engine", "draft task/build-config.json",
                               "task/capability-requests.json"],
         }
-    if doc["issues"] and (not write or details) and (include_full or section == "repair"):
+    if doc["issues"] and (details or section == "repair") and (include_full or section == "repair"):
         doc["repair_context"] = _repair_navigation(doc, plan, command, qproject)
     doc["required_outputs"] = {
         "intake": ["project.manifest.json"], "design": cli.GATE_PLAN_CANDIDATES[route],
@@ -4397,7 +4408,7 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
     }[stage]
     if route in ("drama", "dance", "motion_transfer") and (project / "task/edit/edit-plan.json").is_file():
         doc.setdefault("audio_direction", {})["edit"] = f"{command} edit check --project {qproject}"
-    if not metadata_only and (write or (not brief and section in (None, "capabilities"))):
+    if not metadata_only and (details or section == "capabilities" or (write and stage != "design")):
         t0 = time.perf_counter()
         focus = _director_decision_focus(doc, contract, details=details)
         _mark("context_ms", "director_decisions", t0)
@@ -4416,7 +4427,9 @@ def _walk(project, *, write, requested_scope, until=None, file=None, plan=False,
              "阶段关键产物（不是完整合同清单） " + ", ".join(doc["required_outputs"])]
     lines.extend(f"  {item['path']} · {item.get('why', '')}" for item in doc["materials"])
     if doc.get("reference_materials"):
-        lines.append(f"  按需原文 {len(doc['reference_materials'])} 项；reading plan / page 查阅")
+        lines.append(f"  按需原文 {len(doc['reference_materials'])} 项；reading plan --details / page 查阅")
+        if not details:
+            doc.pop("reference_materials")
     opportunities = doc.get("director_opportunities")
     if opportunities and not as_json:
         note = opportunities.get("note")
@@ -4846,7 +4859,9 @@ def build_parser() -> argparse.ArgumentParser:
     tn.add_argument("--scope", choices=("design_only", "prompts", "build", "generate"))
     tn.add_argument("--section", choices=("recovery", "sources", "repair", "capabilities", "review"),
                     help="只输出指定上下文分区与首屏导航；不代替阅读或授权")
-    tn.add_argument("--brief", action="store_true", help="只输出 agent_head 和分区查询")
+    view = tn.add_mutually_exclusive_group()
+    view.add_argument("--brief", action="store_true", help="仅首屏指引，含分区查询方式")
+    view.add_argument("--details", action="store_true", help="展开完整资料、能力与导演决策问题")
     tn.add_argument("--metadata-only", action="store_true", help="只查询阶段状态和导航，不返回核心正文、工程恢复内容（非阅读）")
     ts = add_json(tsub.add_parser("start", help="后台启动构建/生成任务"))
     ts.add_argument("dir")

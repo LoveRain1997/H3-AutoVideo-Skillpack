@@ -98,6 +98,25 @@ H3-AutoVideo-Skillpack 是面向 AI 的专业视频创作能力库与自动化�
 
 具体的生命周期与索引维护细则唯一维护在 [语义知识库与 HNSW 索引维护规范](references/knowledge-lifecycle-maintenance.md)。
 
+### 4.2 工程参数单一权威原则
+
+> 本节仅写给 Skill 开发者，不进入 AI 创作运行时上下文。
+
+凡是能够由 Python 确定性计算、读取、选择或执行的工程参数，必须由代码及唯一配置源管理。Markdown 不得重复维护可执行策略数值、硬件档位、参数阈值、运行条件及默认值映射。用户文档仅描述操作方式与参数语义；需要展示实际策略时，应从权威配置动态读取（如 CLI / Studio 读取 Provider Profile）。禁止通过调整文档措辞、增加校验豁免或重复维护配置来解决策略漂移问题。AI 不承担确定性工程参数的计算、选择、传递和校验职责。
+
+| 参数类别 | 是否在 AI 必读 Markdown 中维护具体数值 | 唯一权威 |
+|---|---|---|
+| 智能清晰度档位与推荐上限 | 否 | 各 Provider Profile（`templates/tela/profiles.json`、`config/project-defaults.json` 的 `cf_video.adaptive_resolution`） |
+| 显存预算、分辨率对齐规则、内部生产窗口帧数 | 否 | Provider Profile、`tools/engine_limits.py` 及对应执行模块 |
+| 采样步数默认值、量化配置、OOM 重试次数 | 否 | Provider Profile、`tools/resolution_policy.py` 等执行模块 |
+| 模型文件路径、工作流节点参数 | 否 | Provider Profile、工作流 JSON 与模型登记 |
+| 引擎能力的艺术用途 | 是 | 专业知识原文 |
+| 长镜头与节奏切的创作取舍 | 是 | 专业知识原文 |
+| 首尾帧的艺术应用 | 是 | 专业知识原文 |
+| 镜头连续性与人物调度 | 是 | 专业知识原文 |
+
+边界：AI 可以了解某项能力的用途和必要技术约束，但不承担具体工程参数管理；能用 Python 解决的确定性问题，不消耗 AI 的上下文与推理资源。必须区分引擎技术上限与生产推荐策略：前者属于引擎能力定义，后者只在 Provider Profile 维护。`tools/doc_drift.py` 与测试只检查真实的文档与代码冲突，并由 Python 测试直接读取 Provider Profile 验证策略消费者；不为智能清晰度或任何单一策略增加措辞正则豁免、白名单或独立文档同步脚本。
+
 ## 5. 工程架构原则
 
 以下只规定工程执行原则；AI 创作认知边界按 §3.1/§3.3，知识派生索引原则按 §3.3 第 10 条，不在此复述。

@@ -18,7 +18,7 @@ description: L1 asset director for character/scene/prop key art and opening hero
 
 ## 1. 自动盘点（先做，不先画）
 
-短剧工程先用 `h3av assets needs <P>` 只读投影导演计划推导的资产需求与缺口：角色身份来自实际画内出场（`frame_subjects` / 合成事件），场景取 `location_asset_id`，只在至少一个 Shot 用 `scene_views` 显式声明视角时才派生对应视角需求（`scene:{SID}:environment:master` / `:reverse` / `:supplement:<view_id>` 均仅在声明时成立；未声明任何 `scene_views` 时不派生场景环境需求，由文字描述支撑场景），道具取 `prop_states` 与 handoff，角色/道具状态取 `appearance_state_asset_ids` / `visual_state_asset_id`，导演额外需要的多人构图、关键帧或场景补图写在同一 `task/common/asset-registry.json` 的 `requests[]`，不另建需求台账。已有资产（manifest / registry / reference-map）按 owner、state_key、active、approved、文件存在、scope 与视图职责（`view_role`/`view_id`）机械匹配；覆盖则复用，缺口才进入生产。需要新角色或空间状态时查本 Skill；独立资产任务仍按以下盘点表记录创作判断。
+短剧工程先用 `h3av assets needs <P>` 只读投影导演计划推导的资产需求与缺口：角色身份需求来自 Shot / Job 的 `reference_character_ids` 或已声明身份参考，`frame_subjects` 仅用于可见性和已有映射复用，场景取 `location_asset_id`，只在至少一个 Shot 用 `scene_views` 显式声明视角时才派生对应视角需求（`scene:{SID}:environment:master` / `:reverse` / `:supplement:<view_id>` 均仅在声明时成立；未声明任何 `scene_views` 时不派生场景环境需求，由文字描述支撑场景），道具取 `prop_states` 与 handoff，角色/道具状态取 `appearance_state_asset_ids` / `visual_state_asset_id`，导演额外需要的多人构图、关键帧或场景补图写在同一 `task/common/asset-registry.json` 的 `requests[]`，不另建需求台账。已有资产（manifest / registry / reference-map）按 owner、state_key、active、approved、文件存在、scope 与视图职责（`view_role`/`view_id`）机械匹配；覆盖则复用，缺口才进入生产。需要新角色或空间状态时查本 Skill；独立资产任务仍按以下盘点表记录创作判断。
 
 读 `story/00-package.md`、`task/drama/drama-plan.json`（或舞蹈 brief / 分镜）、`task/reference-map.json`、`project.json.assets[]`，输出一张资产盘点表：
 
@@ -55,7 +55,6 @@ description: L1 asset director for character/scene/prop key art and opening hero
 开场英雄关键帧按 `references/film-directing-knowledge/OPENING-HERO-KEYFRAME.md` 执行：有图保留身份重设计姿态/表情/构图；无图先建身份锚点再出开场图；开场姿态必须能进入后续动作。
 
 图像提示词按“身份/物理/摄影/风格/控制”分层写，不堆形容词；不把“同上”留给生成器。
-
 
 单幅镜头的视觉实现按 [构图与纵深](../h3-camera-director/references/viewpoint-and-coverage.md#单幅画面的视觉实现) 取用。
 

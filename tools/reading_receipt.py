@@ -378,7 +378,7 @@ def knowledge_browse(route=None, stage="design", policy=None, root=None, contrac
     return out
 
 
-def reading_plan(root, route, stage, scope=None, *, include_writing=True):
+def reading_plan(root, route, stage, scope=None, *, include_writing=True, include_navigation=True):
     files = required_files(route)
     if not files or stage not in STAGES:
         raise ValueError("unsupported reading route or stage")
@@ -455,8 +455,6 @@ def reading_plan(root, route, stage, scope=None, *, include_writing=True):
             if rel not in excluded_paths:
                 selected_paths[rel] = eid
     knowledge_paths.update(selected_paths)
-    navigation = knowledge_browse(route, stage, policy, root=root,
-                                  contract=contract_doc, resolved=kres)
     for key in ("design", "prompts"):
         stages[key].update(knowledge_paths)
     by_path = {item["path"]: item["why"] for item in files}
@@ -528,7 +526,9 @@ def reading_plan(root, route, stage, scope=None, *, include_writing=True):
         "honesty_boundary": kres["honesty_boundary"],
     }
     if stage in ("design", "prompts") and not (scope == "design_only" and stage == "prompts"):
-        plan["knowledge_navigation"] = navigation
+        if include_navigation:
+            plan["knowledge_navigation"] = knowledge_browse(
+                route, stage, policy, root=root, contract=contract_doc, resolved=kres)
         rule = policy["writing_briefs"]
         if rule["entry"] not in kres["states"]["excluded"]:
             source = ka.entry_paths(ents[rule["entry"]])[0]

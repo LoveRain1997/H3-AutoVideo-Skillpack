@@ -78,6 +78,27 @@ class MinimalStoryboardContractTests(unittest.TestCase):
             res = artifact_compiler.compile_target(root, "dance")
             self.assertEqual(res["status"], "COMPILED", f"v2 compile without dance-composition failed: {res.get('issues')}")
 
+    def test_minimal_dance_resumes_at_prompts_until_design_changes(self):
+        import gate
+        import project_cli
+        import director_intent
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_json(root / "project.manifest.json", {"mode": "dance", "delivery_scope": "prompts"})
+            write_json(root / "task/storyboard.json", minimal_v2_board((3.5,)))
+            self.assertEqual(gate.gate_detect_stage(root, "dance")[0], "design")
+            rel = "task/director-manuscript.md"
+            self.assertEqual(director_intent.creative_brief(root, "dance")["master"], rel)
+            (root / rel).write_text("# test", encoding="utf-8")
+            self.assertEqual(gate.gate_detect_stage(root, "dance")[0], "prompts")
+            for _ in range(2):
+                out = project_cli.advance_stage(root, until="prompts")
+                self.assertEqual(out["stop_reason"], "NEEDS_PROMPT_AUTHORING")
+                self.assertEqual(project_cli._resume_walk_stage(root, "dance", "prompts"), "prompts")
+            self.assertFalse((root / "task/creative_context.json").exists())
+            (root / rel).write_text("# changed", encoding="utf-8")
+            self.assertEqual(project_cli._resume_walk_stage(root, "dance", "prompts"), "design")
+
     def test_capability_verify_does_not_require_decision_json_or_reasons(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

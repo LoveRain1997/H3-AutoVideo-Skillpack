@@ -239,7 +239,7 @@ my-video/
 
 ### 3.5 确认比例与清晰度（必读，来自 9:16 写真舞蹈 MV 实战）
 
-启动前必须先让用户确认**画幅比例**与**清晰度**，不要替用户猜。规则：
+**清晰度默认不需要用户或 AI 填 MP**：新工程 `output.megapixels` 写 `"auto"`（或不写），Runner 会按引擎（Tela / ComfyUI 各自策略）+ 硬件档位（当前 16GB 档）+ 每个实际生成任务时长自动计算。启动前只需确认**画幅比例**；只有用户明确要固定值时才指定 MP。规则：
 
 1. **候选只能来自本次工作流**：读 `object_info` 里 `ResolutionSelector` 的 `aspect_ratio` combo；工作流不支持的比例不展示。`megapixels` 是数值范围（如 0.1–16），`multiple` 才是工作流固定值。
 2. **用本表把 MP 翻译成尺寸**（`multiple=32` 实测，16:9；9:16 时宽高互换）。不要让用户直接猜像素：
@@ -261,8 +261,27 @@ my-video/
 | 1.8 | 1824 × 1024 | 1024 × 1824 |
 | 2.0 | 1920 × 1088 | 1088 × 1920 |
 
-3. **选择依据**：提示词/发布渠道写 9:16 → 推荐 `9:16 (Portrait Widescreen)`；清晰度按「预览/均衡/高清」档解释，实际值从本表选。用户答「按推荐」即用推荐项，不再追问。
-4. **比例+MP 作为一组**写入 `project.json.output`，Runner 会把它纳入指纹；改动后触发重跑，不会拿旧分辨率产物冒充。
+3. **选择依据**：提示词/发布渠道写 9:16 → 推荐 `9:16 (Portrait Widescreen)`；清晰度默认智能，仅当用户明确要固定时才按「预览/均衡/高清」档从本表选值。用户答「按推荐」即用推荐项，不再追问。
+4. **比例+MP（或 `auto`）作为一组**写入 `project.json.output`，Runner 会把它纳入指纹；改动后触发重跑，不会拿旧分辨率产物冒充。
+
+### 3.6 智能清晰度与分段分辨率
+
+清晰度是工程执行参数，不是导演设计参数。默认启用智能清晰度：由 Python 根据生成引擎、硬件环境和实际生成任务，从该引擎的 Provider Profile 读取策略并自动选择分辨率；支持全局固定清晰度及单段覆盖；测试模式使用统一低清晰度策略。AI 不填 MP、不算分辨率，全部入口共用 `tools/resolution_policy.py` 一个解析器。
+
+| 用法 | 写法 |
+|---|---|
+| 智能清晰度（默认） | 不写 / `output.megapixels: "auto"` |
+| 全局固定清晰度 | `--megapixels 1.0` 或 `output.megapixels: 1.0` |
+| 本次单段覆盖 | `--segment-mp S03=1.5 --segment-mp S08=0.8` |
+| 工程单段持久化 | 构建配置 `scenes.overrides.S03.megapixels: 1.5` |
+| 测试模式 | `--test-mode` |
+
+- 优先级：测试模式 > 本次单段覆盖 > 本次全局固定 > 工程单段 > 工程固定 > 工作流固定尺寸 > 引擎智能策略。
+- 只有智能清晰度会在明确资源不足时自动降档，且只改分辨率（Prompt/Seed/FPS/时长/参考/采样不变）；固定值、测试模式、工作流固定尺寸遇到 OOM 原样失败。
+- 旧工程已明确保存数字 `output.megapixels` 的保持原行为；要切回智能模式用 `--megapixels auto` 或 `config set output.megapixels auto`。
+- 不同段可用不同 MP；最终拼接自动统一画幅/宽高/FPS/编码。
+- 查看当前推荐档位用 `h3av inspect` / Studio（动态读取 Provider Profile）；策略数值只在 Tela 与 ComfyUI 各自的 Provider Profile 维护，Markdown 不复制。
+- 示例：`python scripts/h3av.py run --project P -- --megapixels 1.0 --segment-mp S03=1.5`，低成本试跑加 `--test-mode`。
 
 ### 实战经验（写真舞蹈 MV 十段）
 
@@ -367,7 +386,7 @@ my-video/
 
 **`output`**
 
-`aspect_ratio` + `megapixels` 是一组，推导出宽高并对齐；不能同时写「9:16」又写死「832×480」。`fps` 当前固定 24。
+`aspect_ratio` + `megapixels` 是一组，推导出宽高并对齐；不能同时写「9:16」又写死「832×480」。新工程 `megapixels` 推荐写 `"auto"`（智能清晰度，见 §3.6）；写数字则全部任务固定该 MP。`fps` 当前固定 24。
 
 > 注意：`timeout_s` / `poll_s` 现在从配置生效。Tela 缺省不设等待上限（`timeout_s` 留空/0 即无上限），显式写正数才设上限；ComfyUI 缺省仍为 3600 秒，`poll_s` 缺省 2 秒。
 
@@ -595,7 +614,7 @@ Runner 把每个资产图、每个视频段的提交意图和结果记录在 `.r
 
 | 场景 | 操作 |
 |---|---|
-| 调整画幅和像素预算 | `config set P output.aspect_ratio 9:16 --preview` 或 `config set P output.megapixels 1.0 --preview`。确认后去掉 --preview，写 task/build-config.json 的工程 output。显式宽高或质量档冲突时先解决冲突。用 config get 查源值，重新构建后 inspect 核对执行值。 |
+| 调整画幅和像素预算 | `config set P output.aspect_ratio 9:16 --preview` 或 `config set P output.megapixels 1.0 --preview`（`auto` = 智能清晰度）。确认后去掉 --preview，写 task/build-config.json 的工程 output。显式宽高或质量档冲突时先解决冲突。用 config get 查源值，重新构建后 inspect 核对执行值；只对本次生效可用 `--segment-mp S03=1.5` / `--test-mode`。 |
 | E_ASSET_REF_NOT_FOUND | `assets add P --file 图片路径 --id AST-A`，工程有 task/build-config.json 即可登记。用 assets list 核对去重后实际 ID、路径，统一 task/reference-map.json 和 task/capability-requests.json 的 asset_id。 |
 | E_CAPABILITY_DISCOVERY_STALE | 首次可用 `capability context --project P --decision-template` 获取所有 Job、决策轴和待比较项；模板只预填 discovery 已证明的引擎/工作流/参考/音频事实与未修改的 Provider 默认加速 LoRA（自动 retain）；创作型 LoRA、连续性、后期等创意轴保持空白，命令不写文件、不替代判断。`capability sync --project P --decisions-from <填好的模板.json>` 一步校验并写入决策，摘要须与本次发现一致，核对不过则拒绝写入。`capability sync --project P` 重算发现和解析，保留原决策。若不再匹配，重新比较受影响的 Job，在 task/capability-decisions.json 记录真实选择和 discovery_sha256。决策有效后可加 --generate-config 生成配置并复验。 |
 | E_PROMPT_AUDIT_BASIS_MISMATCH | `audit-basis --project P --sync` 按已有批次刷新摘要并备份。变化批次和受影响的总体结论转 NOT_RUN，按原文复审。新增或删除文件需要先人工调整批次范围。 |

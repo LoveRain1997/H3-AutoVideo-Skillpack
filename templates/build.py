@@ -54,7 +54,7 @@ SCENE_KEY_ORDER = ("id", "prompt", "seconds", "shots", "shot_id", "ref_assets", 
                    "latent_extend", "prefix_noise_aug", "video_refs", "source_start", "source_range",
                    "generation_strategy", "first_frame", "last_frame", "pins", "keyframe_until",
                    "render_strategy", "storyboard", "window_plan", "action_previsualization", "visual_dependencies",
-                   "video_workflow", "video_map", "seed", "file", "parameters")
+                   "video_workflow", "video_map", "seed", "megapixels", "file", "parameters")
 SCENE_FIXED = frozenset(("id", "prompt", "seconds", "file", "pins"))      # 只由装配逻辑决定
 # 只给构建期读、不写进 project.json 的段级键（写进去 Runner 也不读）：
 # shot_execution 按 Job 决定，构建时读 scenes.overrides.<段 id>，作为真实执行策略和导演上下文，不改写正文。
@@ -1236,12 +1236,18 @@ def resolve_output(out: dict, caps: dict = None) -> dict:
     """
     o = dict(out or {})
     qp = o.get("quality_profile")
+    if isinstance(o.get("megapixels"), str):
+        if o["megapixels"].strip().lower() != "auto":
+            raise BuildError(f"output.megapixels 只能是数字或 'auto'，实际 {o['megapixels']!r}")
+        o["megapixels"] = "auto"
     if qp is not None:
         qp = str(qp).strip().lower()
         if qp not in QUALITY_PROFILES:
             raise BuildError(f"output.quality_profile 只能是 {' / '.join(QUALITY_PROFILES)}，实际 {qp!r}")
         o["quality_profile"] = qp
         mp = o.get("megapixels")
+        if mp == "auto":
+            raise BuildError("output.quality_profile 与 output.megapixels=auto 只能留一个（档位本身会推算 MP）")
         if qp == "custom":
             if mp is None and not (o.get("width") and o.get("height")):
                 raise BuildError("output.quality_profile=custom：必须显式写 megapixels，"
@@ -2123,13 +2129,21 @@ def precheck(project: dict, graphs: dict, root: Path, label: str, produced=None,
         errs.append(f"{label}: 画幅 {out['aspect_ratio']} 不在工作流支持值 {ar_vals} 中")
     mp_val = out.get("megapixels")
     mp_caps = caps.get("megapixels") or {}
-    if mp_val is not None:
+    if mp_val is not None and not (isinstance(mp_val, str) and mp_val.strip().lower() == "auto"):
         if mp_caps.get("values") and float(mp_val) not in [float(x) for x in mp_caps["values"]]:
             errs.append(f"{label}: 清晰度 {mp_val}MP 不在工作流允许值 {mp_caps['values']} 中")
         rng = mp_caps.get("range") or {}
         if rng and ((rng.get("min") is not None and float(mp_val) < float(rng["min"]))
                     or (rng.get("max") is not None and float(mp_val) > float(rng["max"]))):
             errs.append(f"{label}: 清晰度 {mp_val}MP 越界（工作流范围 {rng}）")
+    for sc_mp in (s.get("megapixels") for s in scenes):
+        if sc_mp is not None and not (isinstance(sc_mp, str) and sc_mp.strip().lower() == "auto"):
+            rng = mp_caps.get("range") or {}
+            if mp_caps.get("values") and float(sc_mp) not in [float(x) for x in mp_caps["values"]]:
+                errs.append(f"{label}: 段清晰度 {sc_mp}MP 不在工作流允许值 {mp_caps['values']} 中")
+            elif rng and ((rng.get("min") is not None and float(sc_mp) < float(rng["min"]))
+                          or (rng.get("max") is not None and float(sc_mp) > float(rng["max"]))):
+                errs.append(f"{label}: 段清晰度 {sc_mp}MP 越界（工作流范围 {rng}）")
     fps_vals = (caps.get("fps") or {}).get("values") or []
     if out.get("fps") is not None and fps_vals and int(out["fps"]) not in [int(x) for x in fps_vals]:
         errs.append(f"{label}: FPS {out['fps']} 不在工作流允许值 {fps_vals} 中")
@@ -2152,14 +2166,14 @@ def precheck_warnings(project: dict, graphs: dict, root: Path, label: str) -> li
     caps = project.get("capabilities") or {}
     mp = out.get("megapixels")
     rec = (caps.get("megapixels") or {}).get("recommended_max")
-    if mp is not None and rec is not None:
+    if mp is not None and rec is not None and not (isinstance(mp, str) and mp.strip().lower() == "auto"):
         try:
             if float(mp) > float(rec):
                 basis = (caps.get("megapixels") or {}).get("recommended_basis") or ""
                 warns.append(
-                    f"{label}: 清晰度 {mp}MP 超过 {rec}MP 的显存建议值"
+                    f"{label}: 清晰度 {mp}MP 超过 {rec}MP 的推荐值"
                     + (f"（{basis}）" if basis else "")
-                    + "；按用户选择继续，OOM 会原样报错，不自动降档")
+                    + "；按用户固定值继续，资源不足时不自动降档")
         except (TypeError, ValueError):
             pass
     sources = (out.get("sources") or {}) if isinstance(out.get("sources"), dict) else {}
@@ -3937,6 +3951,22 @@ def probe_tela_available(repo: Path) -> dict:
     return data
 
 
+def _resolution_policy():
+    tools_dir = str(Path(__file__).resolve().parents[1] / "tools")
+    if tools_dir not in sys.path:
+        sys.path.insert(0, tools_dir)
+    import resolution_policy
+    return resolution_policy
+
+
+def _tela_recommended_max():
+    return _resolution_policy().recommended_max("tela")
+
+
+def _tela_recommended_note():
+    return _resolution_policy().recommended_note("tela")
+
+
 def tela_capabilities() -> dict:
     """TelaVideo 单节点模板的静态能力（与 ComfyUI 工作流能力无关，只描述模板本身）。
 
@@ -3950,12 +3980,13 @@ def tela_capabilities() -> dict:
         "guide_videos": 4,
         "audio_input": "supported",
         "aspect_ratio": {"status": "adjustable"},
-        # 1.0MP 是 16GB 档实测建议值，不是 Tela 硬上限；硬约束只有宽高 32 倍数、
-        # 帧数网格和模板槽位。超过建议值只提示显存风险，由用户决定。
+        # 清晰度默认由 Python 按实际生成任务时长自动计算（智能清晰度）；推荐上限与档位
+        # 只在 Tela 的 Provider Profile 维护，这里从 Profile 派生，不硬编码。
+        # 硬约束只有宽高 32 倍数、帧数网格和模板槽位。
         "megapixels": {"status": "adjustable",
                        "range": {"min": 0.1, "step": 0.01},
-                       "recommended_max": 1.0,
-                       "recommended_basis": "16GB RTX 5080 / 1.0MP / 736x1344 / 328 帧实测峰值 14.99GB"},
+                       "recommended_max": _tela_recommended_max(),
+                       "recommended_basis": _tela_recommended_note()},
         "fps": {"status": "fixed", "values": [24]},
         "duration": {"status": "adjustable", "max_seconds": 27.1,
                      "single_pass_frames": 651, "windowed_long_video": True},

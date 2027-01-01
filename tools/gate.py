@@ -147,9 +147,9 @@ _GATE_PATH_RE = re.compile(r"(?:task|prompts|master|workflows|project|schemas)[\
 def gate_detect_stage(root: Path, route: str) -> tuple[str, str]:
     """按产物存在链推断建议阶段：design → prompts → preflight。"""
     plan = next((spec for spec in GATE_PLAN_CANDIDATES.get(route, []) if (root / spec).is_file()), None)
-    if route == "dance" and plan == "task/storyboard.json" and not all(
-            (root / "task" / f).is_file() for f in ("art-direction.json", "dance-composition.json")):
-        return "design", "整舞设计母稿尚未齐备"
+    if route == "dance" and plan == "task/storyboard.json":
+        if not (root / "task/director-manuscript.md").is_file():
+            return "design", "缺少舞蹈导演母稿 task/director-manuscript.md"
     if plan is None:
         return "design", "设计权威产物尚未产出"
     if route == "galgame":

@@ -196,7 +196,13 @@ fn apply(
             .unwrap_or("—")
             .into(),
     );
-    ui.set_mp(format!("{} MP", val(&settings["megapixels"]["value"])).into());
+    let mp_value = val(&settings["megapixels"]["value"]);
+    ui.set_mp(if mp_value.eq_ignore_ascii_case("auto") {
+        "auto（智能清晰度·逐段计算）".to_string()
+    } else {
+        format!("{mp_value} MP")
+    }
+    .into());
     ui.set_fps(format!("{} fps", val(&settings["fps"]["value"])).into());
     let src = |key: &str| label(settings[key]["source"].as_str().unwrap_or(""));
     let ratio_src = src("aspect_ratio");

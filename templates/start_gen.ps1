@@ -400,30 +400,29 @@ if (-not $silent) {
       if ($r -ne '') { $menuArgs += @('--aspect-ratio', $r) }
     }
   }
-  # 清晰度（MP）。档位为常见出图面积；工作流必须支持 megapixels 覆盖，
-  # 否则 Runner 预检会拒绝并提示该工作流允许的范围。
-  if (-not (Test-Flag $args '--megapixels')) {
+  # 清晰度（MP）。默认智能清晰度：由 Python 按引擎策略 + 硬件档位 + 每个实际生成任务时长自动计算；
+  # 启动器只传用户选择，不自行计算 MP。固定值与测试模式均不会自动降档。
+  if (-not (Test-Flag $args '--megapixels') -and -not (Test-Flag $args '--test-mode') -and -not (Test-Flag $args '--segment-mp')) {
     $projectMP = $proj.output.megapixels
     if (-not $projectMP) { $projectMP = $proj.defaults.megapixels }
-    if ($projectMP) {
-      Write-Host "清晰度（MP）：[1] 0.8  [2] 跟随工程配置（默认 $projectMP）"
-    } else {
-      Write-Host '清晰度（MP）：[1] 0.8（默认）  [2] 跟随工程配置'
-    }
-    Write-Host '[3] 0.4  [4] 0.6  [5] 1.0  [6] 1.2  [7] 1.5  [8] 2.0  [9] 自定义'
+    $followLabel = if ($projectMP) { "跟随工程配置（当前 $projectMP）" } else { '跟随工程配置' }
+    Write-Host '清晰度：[1] 智能清晰度（默认，按各段时长自动）  [2] 跟随工程配置'
+    Write-Host '[3] 0.8  [4] 1.0  [5] 1.2  [6] 1.5  [7] 2.0  [8] 测试模式 0.4MP  [9] 自定义'
+    Write-Host "回车 = 智能清晰度；选 2 = $followLabel；单段覆盖请用 --segment-mp S03=1.5"
     $c = Read-Answer
-    $mpMap = @{ '3' = '0.4'; '4' = '0.6'; '5' = '1.0'; '6' = '1.2'; '7' = '1.5'; '8' = '2.0' }
-    if (($c -eq '' -and -not $projectMP) -or $c -eq '1') {
-      $menuArgs += @('--megapixels', '0.8')
-    } elseif ($c -eq '2') {
+    $mpMap = @{ '3' = '0.8'; '4' = '1.0'; '5' = '1.2'; '6' = '1.5'; '7' = '2.0' }
+    if ($c -eq '2') {
       # 跟随工程配置：不加旗标
+    } elseif ($c -eq '8') {
+      $menuArgs += @('--test-mode')
     } elseif ($mpMap.ContainsKey($c)) {
       $menuArgs += @('--megapixels', $mpMap[$c])
     } elseif ($c -eq '9') {
-      Write-Host '清晰度 MP（如 0.9）：'
+      Write-Host '固定清晰度 MP（如 1.0；auto=智能清晰度）：'
       $mp = Read-Answer
       if ($mp -ne '') { $menuArgs += @('--megapixels', $mp) }
     }
+    # 回车 / 1：智能清晰度（不加 --megapixels，由 Runner 的 Python 解析器计算）
   }
 }
 

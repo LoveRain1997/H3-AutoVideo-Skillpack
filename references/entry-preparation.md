@@ -2,12 +2,11 @@
 
 **已有图默认继承，不重绘视觉设计**；完整规则、授权变更与状态图派生见 `core/quality/reference-authority.md`。
 
-
 **先建立第一张可见画面的可执行状态，再设计如何进入后续动作；首帧决策必做，额外生图按需。** 共享导演合同，不新建导演 Skill 或平行计划。全片先设计，再细化各生成起点。若导演还要精确控制结束状态（结束姿态、戏剧结果、变身目标、灯光/构图落点或循环接点），把目标落点按同一份设计原则与首帧成对推演，再按真实模型能力决定是否落实为 `last_frame`；这不是每个 Job 必须准备尾帧，也不新增独立合同。方法见 `references/film-directing-knowledge/KEYFRAME-DIRECTING.md`。
 
 ## 1. 决策位置与条件
 
-舞蹈 task/storyboard.json 的 segments[].entry_preparation；短剧 task/drama/drama-plan.json 的 scenes[].jobs[].entry_preparation。使用已有 start_state、外观状态绑定与 Shot/Scene 时间轴；内部 Shot 需设计开场状态，但不逐 Shot 强制出图，不写 `handoff_in` JSON 字段。新项目 manifest.entry_preparation_required=true；旧工程无此标记兼容，显式登记的决策仍检查。image_analysis_only、系列容器不要求视频 Job 决策；各实际子项目按自己的合同。
+舞蹈 task/storyboard.json 的 segments[].entry_preparation；短剧 task/drama/drama-plan.json 的 scenes[].jobs[].entry_preparation。使用已有 start_state、外观状态绑定与 Shot/Scene 时间轴；内部 Shot 需设计开场状态，但不逐 Shot 强制出图，不写 `handoff_in` JSON 字段。普通入场默认省略。显式声明继承、派生首图或特殊入场时核对相应绑定。跨窗口同镜续拍即使省略本字段也须提供实际载体。旧工程显式设置 `entry_preparation_required=true` 时保留全覆盖校验。image_analysis_only、系列容器不要求视频 Job 决策；各实际子项目按自己的合同。
 
 四种 method：
 - reuse_reference：原图适配、无需重构，或无图而可直接建立目标；明确依据和局限。已知 mismatch 不得直接复用。

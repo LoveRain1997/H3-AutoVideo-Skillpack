@@ -146,6 +146,27 @@ class AdvanceScopeAndBriefTests(unittest.TestCase):
 
 
 class AdvanceCompactOutputTests(unittest.TestCase):
+    def test_reading_queries_are_bounded_and_write_nothing(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_minimal_drama(root)
+            def snapshot():
+                return {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
+            def query(command, *flags):
+                return json.loads(subprocess.check_output([
+                    sys.executable, "-B", "-X", "utf8", str(Path(project_cli.REPO) / "scripts/h3av.py"),
+                    "reading", command, "--project", str(root), "--stage", "design", "--json", *flags]))
+            before = snapshot()
+            short = query("plan")
+            full = query("plan", "--details")
+            self.assertNotIn("on_demand", short)
+            self.assertIn("on_demand", full)
+            path = full["current"][0]["path"]
+            self.assertIn(path, [r["path"] for r in short["sources"]])
+            self.assertEqual(query("page", "--path", path)["path"], path)
+            self.assertEqual(snapshot(), before)
+
     def test_real_advance_default_sizes_and_details_expansion(self):
         # task advance 的 _walk 仅做工程检查与派生编译；额外禁止任何子进程以兜底防误跑生成。
         with tempfile.TemporaryDirectory() as tmp, \

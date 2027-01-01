@@ -41,7 +41,7 @@ Single-Input Creative Upgrade。所有创作共享的入口行为，不是新业
    - 人物身份、场景或道具缺口写入业务导演母稿的参考/资产声明与 `task/common/asset-registry.json#requests`（短剧由导演计划字段派生），已授权才由 `asset-art-director` 生产，不默认生图。
    - 正式视觉资产只在需要时声明：多格分镜写入 `task/storyboard.json` 或短剧 `task/drama/drama-plan.json` 根级 `lineart_keyframes`；动作分解宫格由现有 `action_previsualization` 声明；首尾帧/中间关键帧/Opening Hero 写入 `task/common/asset-registry.json#requests`（`kind=keyframe`，带 `shot_id`/`keyframe_order`/`temporal_role`/`keyframe_control`）；普通镜头不声明。没有预览画布、审批或用户确认阶段。
    - H3 模式建议记在路线意图/决策中；真实模式与参考槽以实际素材、锁定引擎和 capability/model-plan 编译证据为准，不虚构 `<Picture N>`、`<Audio N>` 或首尾帧绑定。
-   已有工程先读 `task.creative_brief`（含 `cross_domain_navigation` 候选导航，不是需求清单）与 `task.commands.capabilities`，在其上补齐实际需要的跨领域判断，不重启已完成推敲；简单作品可零跨领域调度。用户说“只测试/只出提示词/不建项目”时停在提案或提示词稿。
+   已有工程先读 `task.creative_brief`（按需展开 `--section capabilities` 查看 `cross_domain_navigation` 候选导航，不是需求清单）与 `task.commands.capabilities`，在其上补齐实际需要的跨领域判断，不重启已完成推敲；简单作品可零跨领域调度。用户说“只测试/只出提示词/不建项目”时停在提案或提示词稿。
 
 | 输入 | 入口动作 |
 |---|---|
@@ -78,7 +78,7 @@ Single-Input Creative Upgrade。所有创作共享的入口行为，不是新业
 
 - 若有实质歧义，只确认会改变方向的高影响问题，其余可自决项给推荐默认值并合并成一条简洁确认说明，不拆成 4–7 个并列问题逐个追问。无人值守可记录假设并自决；故事种子比较方向后形成紧凑故事包（短剧单集试排默认合并为 `story/00-package.md` 一份索引/核心/人物关系与世界信息 + 剧本正文，连续性并入同文件或同目录单表，不为凑目录拆多本分册），`user_confirmation` 不得伪造。新建工程目录命名按 [工作区 W1/W3](../../PROJECT_WORKSPACE.md) 由 AI 自选告知，不单设一轮路径命名确认。
 - 音乐是独立业务路线：**不写 `project.json`、不判视频引擎、不建视频工程**；需要落导演意图时写 `music-plan.json`（视频/Galgame 工程内为 `task/music/music-plan.json`）。纯歌词、纯设计、纯提示词不启动任何模型或音频服务。
-- 跨路线音乐发现：单输入创作升级入口先按作品目标评估音乐需求，说明是已有音乐、仅需 ACE 配乐提示词/设计，还是待授权生成；已进入舞蹈/短剧/Galgame 工程但总导演决定做原创音乐或配乐时，`director_opportunities` 的 `cross_domain` 含 `creative.music_direction`，按需加载 `skills/music-director/SKILL.md`；`knowledge browse` 的 `cross_route_libraries` 与 [知识协议](../../references/agent-knowledge-use-protocol.md)支持跨路线发现音乐技法。**路线隔离只是默认加载顺序，不是能力隔离，也不改变当前工程主业务路线。**
+- 跨路线音乐发现：单输入创作升级入口先按作品目标评估音乐需求，说明是已有音乐、仅需 ACE 配乐提示词/设计，还是待授权生成；已进入舞蹈/短剧/Galgame 工程但总导演决定做原创音乐或配乐时，直接读[音乐导演](../music-director/SKILL.md)，按交付范围查证生产能力；`knowledge browse` 的 `cross_route_libraries` 与 [知识协议](../../references/agent-knowledge-use-protocol.md)支持跨路线发现音乐技法。**路线隔离只是默认加载顺序，不是能力隔离，也不改变当前工程主业务路线。**
 - 只有完整小说/剧本原文才触发 novel-to-assets；只有参考视频才触发 video-reverse。故事层不列 Scene/Shot/Job 或写 H3。已有完整小说/剧本、用户只要求把现成角色图库标记并选角提取时，按 drama → novel-to-assets 的 P0 处理；图库本身不是故事，不能代替 story-developer。
 - 视频工程按现有项目入口登记 mode 与交付范围 design_only/prompts/build/generate；已有工程先 inspect，不重建或切换引擎。纯设计、提示词、反推报告、图片、Galgame 纯文本不判定视频执行引擎、不探测、不安装。
 - 真正视频执行前确定 ComfyUI 或 Tela，并保持工程引擎锁。按实际引擎、模型与 Job 需求决策，不凭自然语言直接推断某个节点、模板或模型。不因权重缺失自动切引擎。模型路线和 LoRA、采样在锁定引擎内按现有 DICI 处理；试跑和真实验收分开。
@@ -107,4 +107,4 @@ Single-Input Creative Upgrade。所有创作共享的入口行为，不是新业
 
 一句话先发展核心体验，素材多先找互补和冲突，详细来稿只深化未用机会，成熟设计只补真缺口，明确锁定则原样传递并指出不可执行处。结合实测素材和适用专业技法比较可行选择，留下有收益的决定、依据和取舍。例如果剧情动作能接成舞步，就确定谁回应谁、为什么在这处乐句变化，具体步法交给编舞。证据不足标未决，不凭文件名猜事实。
 
-工程内先读 `task.creative_brief`（含 `cross_domain_navigation`），核对用户合同、已有选择和材料证据。`cross_domain_navigation` 是候选导航不是需求清单：只按作品实际需要调用专业 Skill，不需要就不加载，简单作品可零跨领域调度。把用户原意留在 user_requirements，创意选择写入本路线母稿的目标、风格、优先级和参考权责（放弃方向与重大取舍一句记入 `task/common/decisions.jsonl`），交给主责导演。没有工程时直接用当前创作稿。无需额外报告。写词前对照原意和实际素材，核实保留项、变化过程及明确舍弃项是否落到对应表演、镜头或声音。
+工程内先读 `task.creative_brief`（`--details` 含 `cross_domain_navigation`），核对用户合同、已有选择和材料证据。`cross_domain_navigation` 是候选导航不是需求清单：只按作品实际需要调用专业 Skill，不需要就不加载，简单作品可零跨领域调度。把用户原意留在 user_requirements，创意选择写入本路线母稿的目标、风格、优先级和参考权责（放弃方向与重大取舍一句记入 `task/common/decisions.jsonl`），交给主责导演。没有工程时直接用当前创作稿。无需额外报告。写词前对照原意和实际素材，核实保留项、变化过程及明确舍弃项是否落到对应表演、镜头或声音。

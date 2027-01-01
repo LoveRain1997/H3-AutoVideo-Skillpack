@@ -187,6 +187,16 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual(len({x["text"] for x in small}), 3)
         self.assertTrue(all(x["locator"] in x["chapter_command"] for x in small))
 
+        with mock.patch.object(ks.ka, "REPO", self.corpus):
+            for row in small:
+                hit = ks.ka.chapter(path, locator=row["locator"],
+                                    line=int(row["chapter_command"].split("--line ")[1]),
+                                    contract=self.contract)
+                self.assertEqual(hit["status"], "OK")
+                self.assertIn(row["text"], hit["text"])
+            stale = ks.ka.chapter(path, locator="### 重复标题", line=2, contract=self.contract)
+            self.assertEqual(stale["status"], "LOCATOR_UNRESOLVED")
+
     def test_editorial_evidence_scope_and_retirement(self):
         path = self.paths[0]
         set_corpus_paths(self.contract, [path])

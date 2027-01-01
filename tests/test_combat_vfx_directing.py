@@ -293,7 +293,8 @@ class JobContextTests(unittest.TestCase):
             guidance = ka.drama_guidance(root)
             self.assertIn("L2.cinematic_composition", guidance["chapters"])
             self.assertIn("场面试演", guidance["chapters"]["L1.drama_directing"]["text"])
-            self.assertEqual(guidance["decisions"][0]["reason"], "selected_without_events")
+            self.assertEqual(guidance["decisions"], [])
+            self.assertIn("L2.combat_melee", guidance["chapters"])
             plan, _ = fixture()
             path = root / "task/drama/drama-plan.json"
             path.write_text(json.dumps(plan), encoding="utf-8")

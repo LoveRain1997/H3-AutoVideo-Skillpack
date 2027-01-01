@@ -30,6 +30,20 @@ class EntryPreparationTests(unittest.TestCase):
         (self.root / "project.manifest.json").write_text("{}")
         self.assertFalse(ep.design_errors(self.root, "dance", "design_only"))
 
+    def test_optional_entry_does_not_disable_continuity_bindings(self):
+        (self.root / "project.manifest.json").write_text("{}")
+        units = [{"id": "SEG01", "shots": [{"id": "SEG01-SH01"}]},
+                 {"id": "SEG02", "shots": [{"id": "SEG02-SH01", "continued_from": "SEG01-SH01"}]}]
+        path = self.root / "task/storyboard.json"
+        path.write_text(json.dumps({"segments": units}))
+        project = {"scenes": [{"id": s["id"]} for s in units]}
+        self.assertTrue(ep.design_errors(self.root, "dance", "design_only"))
+        self.assertTrue(ep.binding_errors(self.root, "dance", project))
+        del units[1]["shots"][0]["continued_from"]
+        path.write_text(json.dumps({"segments": units}))
+        self.assertFalse(ep.design_errors(self.root, "dance", "design_only"))
+        self.assertFalse(ep.binding_errors(self.root, "dance", project))
+
     def test_reuse_and_inline(self):
         self.plan({"method": "reuse_reference", "source_fit": "compatible",
                    "reason": "user description", "target_state": "opening pose"})

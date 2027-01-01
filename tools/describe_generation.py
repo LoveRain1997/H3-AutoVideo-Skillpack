@@ -153,6 +153,27 @@ def resolve_launch(root: Path, config=None, run_args=()):
         size = None
     if size:
         plan["estimated_size"] = {"width": size[0], "height": size[1]}
+    # 每段实际清晰度由唯一解析器给出（与 Runner 完全同源）；预览/Studio 只展示，不自行计算。
+    engine = str(project.get("engine") or "").lower()
+    per_job = {}
+    try:
+        hw = runner.resolution_hardware()
+        per_job = runner.resolve_scene_resolutions(
+            engine, project, [s for s in (project.get("scenes") or []) if isinstance(s, dict)],
+            plan.get("resolution") or {}, hw)
+    except Exception as exc:
+        warnings.append(f"清晰度解析不可用：{exc}")
+    for job in plan["jobs"]:
+        r = per_job.get(job["id"])
+        if r is not None:
+            job["megapixels"] = r.megapixels
+            job["resolution_source"] = r.source
+            job["width"], job["height"] = r.width, r.height
+    plan["resolutions"] = {sid: r.as_dict() for sid, r in per_job.items()}
+    if "estimated_size" not in plan and per_job:
+        first = next(iter(per_job.values()))
+        if first.width and first.height:
+            plan["estimated_size"] = {"width": first.width, "height": first.height}
     plan["warnings"] = warnings
     return project, policy, plan
 
@@ -256,7 +277,7 @@ def markdown(p: dict) -> str:
              "- 数据来源：项目已落盘配置（不重新分析提示词，不调用模型）", ""]
     lines.append(f"- 所选配置 {ex['config']} · 引擎锁 {ex['engine_lock'].get('status', '未记录')}")
     lines.extend(launch_summary(ex))
-    lines.append("- 本次可改 --segments、--aspect-ratio、--megapixels、--rest-every、--no-shutdown")
+    lines.append("- 本次可改 --segments、--aspect-ratio、--megapixels、--segment-mp、--test-mode、--rest-every、--no-shutdown")
     if p["engine"] == "tela":
         lines.append("- Tela 超分可用 --upscale 调整，模型与量化随工程配置")
     lines.append("- 持久修改用 h3av config set，重新构建后生效。启动参数优先于工程设置。")
@@ -272,8 +293,12 @@ def markdown(p: dict) -> str:
         lines.append(f"- {item.get('capability_id')} · {item.get('necessity')} → {impl} · {item.get('outcome')}")
     lines += ["", "## 各段配置", ""]
     for job in ex["jobs"]:
+        mp_txt = ""
+        if job.get("megapixels") is not None:
+            size_txt = f" {job.get('width')}×{job.get('height')}" if job.get("width") and job.get("height") else ""
+            mp_txt = f" · 执行 {job['megapixels']:g}MP（{job.get('resolution_source') or 'auto'}）{size_txt}"
         lines.append(f"- {job['id']} · {job['seconds']}s · {job['workflow'] or '未声明工作流'}"
-                     f" · 策略 {job['strategy'] or '未声明'} · 覆盖 {job['parameters'] or '无'}")
+                     f" · 策略 {job['strategy'] or '未声明'}{mp_txt} · 覆盖 {job['parameters'] or '无'}")
     lines += ["", "## 模型与 LoRA", ""]
     if not p["models"]:
         lines.append("（工作流中未找到可识别的 Loader 节点）")

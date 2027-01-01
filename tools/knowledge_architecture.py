@@ -868,7 +868,7 @@ def drama_guidance(root, *, scene=None, shots=None, combat_events=None, vfx_even
     if scene is None:
         result["intake"] = ("先对照用户原话与原作，区分画面交锋、因果特效和仅口述/表演。"
                             "用户明确要求上镜时在 user_requirements 按意图归类，保留原句。"
-                            "导演自行设计的交锋或特效用 knowledge_policy.select。")
+                            "按需查阅专业原文，事件以实际设计为准。")
         result["requirement_kinds"] = {rule["track"]: rule["requirement"]
                                        for rule in rules.values() if rule.get("requirement")}
     relevant = [d for d in demands if scene is None or d["requirement_id"] in covered]
@@ -888,9 +888,6 @@ def drama_guidance(root, *, scene=None, shots=None, combat_events=None, vfx_even
             if triggered:
                 result["decisions"].append({"track": track, "id": eid, "reason": state})
             continue
-        if (state == "selected" and track and scene is None and not triggered
-                and not any(d["id"] == eid for d in demands)):
-            result["decisions"].append({"track": track, "id": eid, "reason": "selected_without_events"})
         if state != "required" and not triggered and not (
                 state == "selected" and (scene is None or eid in refs)):
             continue
@@ -1015,13 +1012,6 @@ def _reference_media_facts(root, job_id, *, scope_tokens=()):
     return out
 
 
-def _is_legacy_art_json_issue(issue) -> bool:
-    import json as _json
-    s = _json.dumps(issue, ensure_ascii=False)
-    return any(token in s for token in (
-        "E_DANCE_COMPOSITION", "art-direction.json", "dance-composition.json"))
-
-
 def _context_file(root, rel):
     """Existence/readability facts for one project-relative path; never file content."""
     import os
@@ -1119,10 +1109,6 @@ def _writing_view(root, route, *, job_id=None, shot_id=None,
             raise ValueError("plan path escapes project")
         doc = build_context(plan, job_id, root / "project.json", before=before, after=after)
         _enrich_drama_writing_context(root, doc, job_id)
-        manuscript_ok = bool((doc.get("director_manuscript") or {}).get("exists")
-                            and (doc.get("director_manuscript") or {}).get("text"))
-        if manuscript_ok and isinstance(doc.get("issues"), list):
-            doc["issues"] = [i for i in doc["issues"] if not _is_legacy_art_json_issue(i)]
         return doc
     doc = shot_context(root, route, shot_id)
     if questions := rc.shot_direction(route):
@@ -1492,8 +1478,6 @@ def dance_job_context(root, route, job_id, *, before=DEFAULT_CONTEXT_WINDOW,
     doc["adjacent_prompts"] = adjacent
     doc["reference_media"] = _reference_media_facts(
         root, job["id"], scope_tokens={job["id"], job["segment_id"], *(job.get("shot_ids") or [])})
-    if manuscript_text:
-        doc["issues"] = [i for i in doc.get("issues") or [] if not _is_legacy_art_json_issue(i)]
     direction_view = dance_direction(root, jobs, [index], intent)[job["prompt_file"]]
     doc["job"] = rc._artistic_text({
         **{k: job[k] for k in ("id", "prompt_file", "segment_id", "start", "end", "seconds")},
@@ -1604,8 +1588,8 @@ def unlinked_skills(contract=None, repo=REPO) -> list[str]:
     return [name for name in present if name not in linked]
 
 
-def _event_selection_issues(root, route: str, res: dict, contract=None) -> list[dict]:
-    """Declared drama action events must be linked to their selected knowledge module."""
+def _event_requirement_issues(root, route: str, res: dict, contract=None) -> list[dict]:
+    """Verify explicit user demands and event references, independent of reading choices."""
     if route != "drama":
         return []
     rel = "task/drama/drama-plan.json"
@@ -1622,8 +1606,7 @@ def _event_selection_issues(root, route: str, res: dict, contract=None) -> list[
     rules = progressive(contract).get("drama_direction") or {}
     by_track = {rule.get("track"): eid for eid, rule in rules.items()
                 if isinstance(rule, dict) and rule.get("track")}
-    selected = set((res.get("states") or {}).get("selected") or [])
-    out, seen = [], set()
+    out = []
     demands = res.get("action_requirements", [])
     covered = set()
     for index, scene in enumerate(scenes):
@@ -1644,14 +1627,6 @@ def _event_selection_issues(root, route: str, res: dict, contract=None) -> list[
                             "E_DRAMA_EVENT_REQUIREMENT_REF", rel,
                             f"{sid}/{event['event_id']} 引用未知或不同类型的要求 {sorted(unknown)}。",
                             f"对照 {POLICY_REL} 修正 {field} 的 requirement_refs。"))
-            key = (sid, field, eid)
-            if key in seen or eid in selected:
-                continue
-            seen.add(key)
-            out.append(_issue(
-                "E_KNOWLEDGE_EVENTS_NOT_SELECTED", rel,
-                f"场景 {sid} 声明了 {field}，但 knowledge_policy.select 未包含 {eid}；动作/特效事件与知识关联不一致，不能跳过。",
-                f"在 task/creative_context.json 的 knowledge_policy.select 加入 {eid}，读取对应原文后再写事件与镜头。"))
     for demand in demands:
         field = demand["track"]
         if demand["requirement_id"] not in covered:
@@ -1667,7 +1642,7 @@ def check_project(root, route: str, contract=None) -> list[dict]:
     ctx = shot_context(root, route, contract=contract, res=res)
     out, seen = [], set()
     for issue in (list(res.get("issues") or []) + list(ctx.get("issues") or [])
-                  + _event_selection_issues(root, route, res, contract)):
+                  + _event_requirement_issues(root, route, res, contract)):
         key = (issue.get("code"), issue.get("path"), issue.get("reason"))
         if key not in seen:
             seen.add(key)

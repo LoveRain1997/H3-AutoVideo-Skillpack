@@ -222,7 +222,7 @@ class KnowledgeStates(unittest.TestCase):
         res = ka.resolve("dance", root=root)
         self.assertIn("E_KNOWLEDGE_POLICY_UNREADABLE", {i["code"] for i in res["issues"]})
 
-    def test_combat_and_vfx_events_require_selected_knowledge(self):
+    def test_combat_and_vfx_events_are_independent_of_knowledge_selection(self):
         files = {"task/drama/drama-plan.json": {"scenes": [{
             "scene_id": "SC1",
             "combat_events": [{"event_id": "CBT-1"}],
@@ -230,10 +230,10 @@ class KnowledgeStates(unittest.TestCase):
         }]}}
         missing = _make_project(None, files)
         codes = [i["code"] for i in ka.check_project(missing, "drama")]
-        self.assertEqual(codes.count("E_KNOWLEDGE_EVENTS_NOT_SELECTED"), 2)
+        self.assertEqual(codes, [])
         linked = _make_project({"select": ["L2.combat_melee", "L2.vfx_directing"]}, files)
         codes = [i["code"] for i in ka.check_project(linked, "drama")]
-        self.assertNotIn("E_KNOWLEDGE_EVENTS_NOT_SELECTED", codes)
+        self.assertEqual(codes, [])
 
     def test_dependency_resolved_when_parent_selected(self):
         root = _make_project({"select": ["L2.vfx_directing", "L3.magitek_fantasy"]})

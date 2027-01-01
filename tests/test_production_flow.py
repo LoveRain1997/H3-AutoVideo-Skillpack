@@ -44,7 +44,7 @@ class Production(unittest.TestCase):
         self.assertEqual(json.loads(self.cfg.read_bytes())["output"]["megapixels"],1)
         view = json.loads(self.cli("capability","render-plan","--project",self.root))
         self.assertTrue(view["output_contract"]["aspect_ratio"].startswith("16:9"))
-        self.assertEqual(len(view["output_contract"]["supported_ratios"]),3)
+        self.assertEqual(len(view["output_contract"]["supported_ratios"]),4)
         cfg = json.loads(self.cfg.read_bytes())
         cfg["output"]["aspect_ratio"] = "3:4"
         self.cfg.write_text(json.dumps(cfg), encoding="utf8")

@@ -31,7 +31,7 @@ description: Direct original songs, lyrics, composition, arrangement, vocal dire
   - 独立歌曲创作不写 `serves`，不要求存在上游工程或任何 `project.json`。
   - **用户明确指定优先**：用户点明的风格、语言、乐器或反差要求写入音乐自身意图并注明来源；`serves` 只约束业务用途、情绪节奏与角色设定，不覆盖用户明示。
   - **授权的艺术反差**：总导演授权音乐与画面形成反差（如表面欢快配黑暗剧情）时，在 `serves.relationship`（如 `counterpoint`）与 `serves.authorization` 记录授权依据；评审不得把授权反差当作意图丢失。
-- 跨路线发现：舞蹈/短剧/Galgame 总导演需要原创音乐或配乐时，`director_opportunities` 的 `cross_domain` 会列出 `creative.music_direction`（默认设计上下文也在 `task.creative_brief.cross_domain_navigation` 提供候选导航），据此加载本 Skill；`knowledge browse --route dance|drama|galgame` 默认不加载音乐库，但 `cross_route_libraries` 可按[知识协议](../../references/agent-knowledge-use-protocol.md)跨域检索，**不改变当前工程主业务路线**。接手视频工程配乐时先核对项目 `task.creative_brief` 的约束、授权与上游 `director_intent` / `serves`；独立歌曲不需要工程或 brief。
+- 跨路线发现：舞蹈/短剧/Galgame 总导演需要原创音乐或配乐时，直接读取本页。按需展开能力详情后可在 `director_opportunities.groups.cross_domain` 核对候选；`knowledge browse --route dance|drama|galgame` 默认不加载音乐库，但 `cross_route_libraries` 可按[知识协议](../../references/agent-knowledge-use-protocol.md)跨域检索，**不改变当前工程主业务路线**。接手视频工程配乐时先核对项目 `task.creative_brief` 的约束、授权与上游 `director_intent` / `serves`；独立歌曲不需要工程或 brief。
 - 音乐是独立业务路线，**不强制建视频工程**：独立写作可在普通工作目录完成，需要落意图时写 `music-plan.json`（视频工程内为 `task/music/music-plan.json`）。
 
 ## 交付分流（先判终点，再动手）

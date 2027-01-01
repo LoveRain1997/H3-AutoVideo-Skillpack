@@ -154,6 +154,7 @@ def build(root: str | Path, route: str, stage: str, scope: str,
     state = "PASS" if not errors else "BLOCKED"
     return {
         "schema_version": "gate-status/v3",
+        "route": route,
         "generated_at": now(),
         "input": {
             "state": input_state,

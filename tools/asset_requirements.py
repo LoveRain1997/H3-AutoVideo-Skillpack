@@ -32,17 +32,7 @@ REFERENCE_ROLES = (
 
 
 def production_authorized_by_default(kind: str, view_role: str | None = None) -> bool:
-    """默认生产授权策略（授权策略不代表创作必要性）。
-
-    授权策略不代表创作必要性；反打视角（reverse）不默认授权自动生产，主视角
-    （master）也不因默认场景而自动要求生产。场景环境图（scene_environment）
-    只是可选视觉参考，场景文字描述即可支撑创作：一律默认返回 False，需显式
-    ``--authorized`` 或导演显式声明资产请求（asset_requests）后才生产。
-    ``character_identity`` 仅在被显式投影为需求（出镜 frame_subjects 或显式参考
-    绑定）时进入生产链，此处对其默认授权返回 True；导演显式声明的
-    keyframe / storyboard_lineart / action_storyboard 同样声明即授权。
-    本函数是默认授权策略的唯一权威，CLI 与探针都引用它。
-    """
+    """仅计算已声明需求的默认生产权限。画面可见性不构成生产请求。"""
     if kind == "character_identity":
         return True
     if kind in ("keyframe", "storyboard_lineart", "action_storyboard"):
@@ -796,10 +786,8 @@ def derive_requirements(root: Path, plan: dict | None = None) -> dict:
                                             "jobs": set(), "shots": set()})
             entry["jobs"].add(jid)
             entry["shots"].update(view.get("shot_ids") or [])
-        # Identity images are required only for explicit on-screen frame_subjects or
-        # explicit character reference declarations, never mere state_timeline mentions.
-        identity_cids = {str(c) for c in (view.get("frame_characters") or set()) if c}
-        identity_cids.update(view.get("explicit_character_ids") or set())
+        # Visibility is used for continuity and reuse, never to request production.
+        identity_cids = set(view.get("explicit_character_ids") or ())
         for rid in view.get("reference_ids") or set():
             if rid in char_by_ref_id:
                 identity_cids.add(char_by_ref_id[rid])
@@ -821,8 +809,7 @@ def derive_requirements(root: Path, plan: dict | None = None) -> dict:
 
     requirements: list[dict] = []
 
-    # 1. Character identity: only characters that actually appear on screen
-    #    (or, for legacy plans without frame_subjects, appear in handoffs).
+    # 1. Explicit identity references only.
     for cid in sorted(chars):
         info = chars[cid]
         scene_ref = next(iter(info["scenes"])) if len(info["scenes"]) == 1 else None
@@ -831,7 +818,7 @@ def derive_requirements(root: Path, plan: dict | None = None) -> dict:
         req = _requirement(
             f"character_identity:{cid}", "character_identity", owner_id=cid,
             asset_id=target,
-            why="角色在画面中出场，需要唯一身份/服装视觉权威；后续换装/受伤等以状态资产派生，不另建身份。",
+            why="导演声明了身份参考，需要唯一身份/服装视觉权威；后续换装/受伤等以状态资产派生，不另建身份。",
             jobs=info["jobs"], scenes=info["scenes"], shots=info["shots"],
         )
         req.update(matched_asset_ids=matched, status="covered" if matched else "gap",
@@ -1757,6 +1744,7 @@ def derive_job_reference_ids(plan: dict, doc: dict | None) -> dict[str, list[str
     out: dict[str, list[str]] = {jid: [] for jid in views}
     for jid, view in views.items():
         identity_chars = {str(c) for c in (view.get("frame_characters") or set()) if c}
+        identity_chars.update(view.get("explicit_character_ids") or ())
         state_ids = set(view.get("state_ids") or []) | set((view.get("visual_state_ids") or {}).keys())
         declared_props = set(view.get("declared_props") or [])
         loc = view.get("location_asset_id")

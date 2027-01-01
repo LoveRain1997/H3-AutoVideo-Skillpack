@@ -1170,6 +1170,9 @@ def cmd_test(a) -> int:
             (review_project / "task/creative_context.json").write_text("{}", encoding="utf-8")
             (review_project / "task/drama/drama-plan.json").write_text(
                 '{"scenes":[{"jobs":[{"job_id":"S01"},{"job_id":"S02"}]}]}', encoding="utf-8")
+            (review_project / "task/director-manuscript.md").write_text(
+                "# Dialogue scene\nThe first shot poses a question. The second holds the listener's reaction.\n",
+                encoding="utf-8")
             (review_project / "prompts/job01.md").write_text("## H3 BODY\n[Shot 1] First shot", encoding="utf-8")
             call("review", "audit", "--project", review_project, "--route", "drama",
                  "--reviewer-command", "unused", expected=2)
@@ -2531,8 +2534,6 @@ def cmd_knowledge_search(a) -> int:
                 exact=a.exact,
                 detail=getattr(a, "detail", None) or "l1")
             rendered = json.dumps(result, ensure_ascii=False)
-            if root:
-                _metric(root, "knowledge_search", bytes_out=len(rendered.encode("utf8")))
             print(rendered)
             return 0 if result.get("status") == "OK" else 2
         except (OSError, RuntimeError, ValueError, TypeError) as exc:
@@ -2542,14 +2543,9 @@ def cmd_knowledge_search(a) -> int:
         a.limit = 20
     if getattr(a, "library", None):
         try:
-            import time
-            started = time.perf_counter()
             project = getattr(a, "project", None)
             result = _library_search(a.library, a.terms, a.limit, project=project, route=getattr(a, "route", None))
             rendered = json.dumps(result, ensure_ascii=False)
-            if project:
-                _metric(project, "knowledge_search", bytes_out=len(rendered.encode("utf8")),
-                        wall_ms=round((time.perf_counter() - started) * 1000))
             print(rendered)
         except (OSError, KeyError, ValueError, TypeError) as exc:
             print(f"library search: {exc}", file=sys.stderr)
@@ -2768,8 +2764,9 @@ def cmd_compile(a) -> int:
         print(json.dumps({"status": "NOT_RUN", "route": route, "reason": str(exc)},
                          ensure_ascii=False, indent=2))
         return 3
-    _metric(root, "compile", route=route, target=result.get("target"),
-            status=result.get("status"), written=result.get("written"))
+    if not getattr(a, "dry_run", False):
+        _metric(root, "compile", route=route, target=result.get("target"),
+                status=result.get("status"), written=result.get("written"))
     print(json.dumps(result, ensure_ascii=False, indent=2))
     status = result.get("status")
     if status in ("COMPILED", "UNCHANGED", "DRY_RUN"):
@@ -2842,7 +2839,7 @@ def cmd_contract(a) -> int:
     except (ValueError, OSError, TypeError, KeyError) as exc:
         print(f"CONTRACT ERROR: {exc}", file=sys.stderr)
         return 2
-    if not getattr(a, "draft", False):
+    if sub == "scaffold" and doc.get("written"):
         _metric(root, "contract_" + str(sub), route=route,
                 state=doc.get("state") if isinstance(doc, dict) else None)
     if sub == "validate":
@@ -2883,7 +2880,6 @@ def cmd_audit_basis(a) -> int:
             if scope.get("evidence"):
                 result["review_scope"]["tampered"] = len(scope["evidence"].get("tampered") or [])
                 result["review_scope"]["unverified"] = len(scope["evidence"].get("unverified") or [])
-        _metric(root, "audit_basis", route=route, coverage=len((scope or {}).get("coverage") or {}))
     except (OSError, ValueError, TypeError, KeyError) as exc:
         print(json.dumps({"status": "NOT_RUN", "reason": str(exc)}, ensure_ascii=False))
         return 3
@@ -3067,21 +3063,18 @@ def cmd_reading(a) -> int:
         try:
             stage = a.stage or gate_detect_stage(root, route)[0]
             plan = mod.reading_plan(root, route, stage, a.scope,
-                                    include_writing=a.reading_cmd == "plan" and not getattr(a, "brief", False))
+                                    include_writing=getattr(a, "details", False),
+                                    include_navigation=getattr(a, "details", False))
             result = plan if a.reading_cmd == "plan" else mod.reading_page(
                 plan, a.path, a.start, a.end, a.max_bytes, a.max_lines, a.cursor, outline=a.outline, section=a.section)
-            if getattr(a, "brief", False):
+            if a.reading_cmd == "plan" and not getattr(a, "details", False):
                 result = mod.source_index(plan, root)
+                if not getattr(a, "brief", False):
+                    result["delivery_scope"] = plan["delivery_scope"]
+                    result["expand"] = "--details"
         except (OSError, ValueError, AttributeError) as exc:
             print(f"READING ERROR: {exc}", file=sys.stderr)
             return 2
-        _metric(root, "reading_" + a.reading_cmd, route=route, stage=stage,
-                path=getattr(a, "path", None), source_sha256=result.get("sha256"),
-                start=result.get("start_line"), end=result.get("end_line"), view=result.get("view"),
-                source_bytes=result.get("bytes"),
-                byte_start=result.get("byte_start"), byte_end=result.get("byte_end"),
-                cursor=getattr(a, "cursor", None),
-                bytes_out=len(json.dumps(result, ensure_ascii=False).encode("utf-8")))
         _emit_reading_page(a, result)
         return 0
     task_type = a.task_type or mod.detect_task_type(root, route)
@@ -3183,8 +3176,6 @@ def cmd_reading(a) -> int:
                 result = mod.reading_status(root, route, task_type, a.stage)
             else:
                 result = mod.reading_resume(root, route, task_type, a.stage)
-            _metric(root, "reading_" + a.reading_cmd, route=route, stage=a.stage,
-                    status=result.get("status"))
         except (OSError, ValueError, AttributeError, TypeError) as exc:
             print(f"READING ERROR: {exc}", file=sys.stderr)
             return 2
@@ -3782,7 +3773,9 @@ def main() -> int:
         query.add_argument("--skill", choices=reading_receipt.STANDALONE_SKILLS,
                            help="无视频工程时按专业查询（--route music 等价 --skill music-director）")
         if name == "plan":
-            query.add_argument("--brief", action="store_true", help="仅返回核心与焦点原文索引及来源变化")
+            view = query.add_mutually_exclusive_group()
+            view.add_argument("--brief", action="store_true", help="仅返回核心与焦点原文索引及来源变化")
+            view.add_argument("--details", action="store_true", help="展开完整阶段清单与按需导航")
         if name == "page":
             query.add_argument("--path", help="合同内原文路径；--skill 单独使用时默认核心入口")
             query.add_argument("--start", type=int, default=1)

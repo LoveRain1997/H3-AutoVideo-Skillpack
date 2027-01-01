@@ -179,6 +179,13 @@ pub fn label(x: &str) -> &str {
         "run" => "本次运行",
         "single_pass" => "单次渲染",
         "windowed_long_video" => "窗口化长视频",
+        "auto" => "智能清晰度",
+        "test" => "测试模式 0.4MP",
+        "runtime_job_override" => "本次单段覆盖",
+        "runtime_global_override" => "本次全局固定",
+        "project_job_override" => "工程单段固定",
+        "project_global" => "工程固定",
+        "workflow_fixed" => "工作流固定",
         "" => "—",
         _ => x,
     }

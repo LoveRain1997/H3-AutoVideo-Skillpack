@@ -11,7 +11,7 @@ description: Direct an established story into a complete episode, authoritative 
 
 - **Whole-Work-First（整片优先）**：按 `整片表达 / 情绪曲线 / 视觉母题 / 声音基调 → 母稿 → Scene → Shot（切点与剪辑节奏） → 连续与能力路线 → Generation Unit / Job / Window → 素材选区与成片剪辑` 推进，绝不先按秒数或乐句切段再补剧情。十维思考（表达、结构、人物、动作、摄影、美术、声音、剪辑、连续性、技术）是判断维度而非十份 JSON；见 [整片优先](../../core/quality/whole-work-first.md)（旧 JSON 落点表述以母稿为准）。
 - **Reframe & Creative Grilling**：先重构字面需求背后的真实创作问题与取舍——“要打架”是力量压制还是狼狈求生，“要唯美”是克制留白还是浓烈色彩。主动在脑中自答，并在开稿给出 1–3 条高价值创作主张（无需用户回答）；只有真正决定成片走向的少数分歧才简短问一个最影响方向的问题并附推荐，不搞打断式问卷、不写决策理由 JSON。“你来设计/随机”不跳过自答；“全自动/不要打断”只取消等待，不取消 Reframe 与比较。见 [创作访谈协议](../../references/creator-interview-protocol.md)、[用户意图转译](../../references/user-intent-to-director.md)。
-- **入口与跨域按需**：无工程创作直接用本 Skill 与知识原文试排，不要求工程或 `task.creative_brief`。已有工程读 `task.creative_brief`（`cross_domain_navigation` 是候选导航不是清单）与任务状态，只补真缺口。仅剧情因果需从头发展才用 `story-developer`；仅完整原著事实/角色图库提取用 `novel-to-assets`；配乐不默认所有短剧都要配乐，确需原创配乐才加载 `music-director`；确有身份/场景资产缺口且授权用 `asset-art-director`。普通文戏不重复加载候选 Skill、不生图。
+- **入口与跨域按需**：无工程创作直接用本 Skill 与知识原文试排，不要求工程或 `task.creative_brief`。已有工程读 `task.creative_brief`（按需展开 `--section capabilities`，`cross_domain_navigation` 是候选导航不是清单）与任务状态，只补真缺口。仅剧情因果需从头发展才用 `story-developer`；仅完整原著事实/角色图库提取用 `novel-to-assets`；配乐不默认所有短剧都要配乐，确需原创配乐才加载 `music-director`；确有身份/场景资产缺口且授权用 `asset-art-director`。普通文戏不重复加载候选 Skill、不生图。
 - **知识关系召回**：不只搜字面词，按动作机制、情绪功能、光影叙事、视觉母题、空间/场景关系、失败症状与创作机会关联检索 L2/L3 知识。经 [知识索引](../../references/KNOWLEDGE_INDEX.md)、[知识协议](../../references/agent-knowledge-use-protocol.md)（或 `knowledge browse --route drama`）定位后按需读具体命中章节：L1 建判断，L2 只挂适用 Shot（可选 `knowledge_refs`），L3 默认隔离、须 `knowledge_policy.select` 显式选择。不把能力目录或知识全文塞进上下文；技法术语名不进 H3 正文。潜台词查 [ACTING](../../references/film-directing-knowledge/ACTING.md)，走位遮挡查 [BLOCKING](../../references/film-directing-knowledge/BLOCKING.md)，光反差查 [LIGHTING-REVEAL](../../references/film-directing-knowledge/LIGHTING-REVEAL.md)。
 
 ## A05 Shot-First：镜头组织默认策略（创作策略，非 Python 门禁）
@@ -42,26 +42,14 @@ description: Direct an established story into a complete episode, authoritative 
 
 写母稿、选模式与绑定前主动比较，**不默认一律 T2VA，也不默认全堆 Ref2VA**。`CAP01`–`CAP08` 是思考与运行时问题域，不是必填 JSON 或打分门禁；判断落在母稿取舍、提示词写法与真实绑定（`h3_mode`、参考映射、首尾帧/续接字段）中，`task/capability-requests.json` 只是可选辅助。用 `python scripts/h3av.py capability list --id <ID>` 核实官方支持/本包接线/环境可用三层事实（见 [模型能力艺术指南](../../references/model-capability-artistic-guide.md)）。
 
-| 域 | 比较与取舍要点 |
-|---|---|
-| CAP01 镜头组织 | 独立切镜独立 Job（默认）、长镜头、混合；先定艺术切点再映射生产窗口 |
-| CAP02 连续与转场 | 物理硬切/遮挡/动作匹配/声音桥 vs `windowed_long_video` vs `extend`/`addguide`（只用于同一不中断 Shot） |
-| CAP03 开场画面 | 普通镜头由 H3 按软参考+文字自足重构；只有精确开场构图/状态才上 `I2VA` 首帧或 Hero 关键帧，普通图不冒充硬首帧 |
-| CAP04 首尾帧跃迁 | 明确起止构图/状态跃迁用 `FL2VA`（写中间动作因果）；只锁起点/终点用 `I2VA`/`L2VA`；中途姿态用 Pins；不强造尾帧 |
-| CAP05 参考一致性 | `Ref2VA` 锁角色身份/服装/画风/物件：规划并绑定真实参考、逐图声明维度权责并写参考映射；缺图阶段只规划不阻断写词，不伪造 `<Picture N>`；一旦提示词引用了 `<Picture N>`（已选择参考图能力）或绑定槽位/生成模式依赖媒体，build/preflight 前必须绑定真实资产，否则硬阻断（纯文字描述镜头不因身份图缺口被拦）。选前核实工作流是否支持所选 `h3_mode`（Ref2VA/I2VA/L2VA/FL2VA 等） |
-| CAP06 专项与修复 | 参考视频驱动：单条 ≤10 秒；多段拼接显式 `guide_mode="concat"`（合计 ≤10 秒），多槽输入显式 `guide_mode="slots"`（受真实槽数/版本限制），默认 `single` 只接一条；`<Video N>` 只写实际送入槽。局部瑕疵用 `image.inpaint` 局部重绘（`canvas`+`mask`+`denoise`，Tela 已接入），不整段重抽碰运气；LoRA 需用户确认，超分只提清晰度 |
-| CAP07 声音音乐 | 未声明音频计划默认原生发声不阻断；按声纹、口型与成本选原生/声纹参考/外部配音/混音，落实真实资产或原生策略 |
-| CAP08 提示词控制 | 纯散文过程、秒级/`At MM:SS.mmm`、首尾帧联合、重音拍点、多人空间按需选；无字数下限，静止/留白也高质量 |
-
-有分歧时按艺术适配、控制可靠、可行性与成本自然语言权衡（可选 0–10 分不设阈值/均值）；不支持的能力直接排除，`needs_confirmation` 硬项须用户明确授权。普通镜头主动放弃高成本硬控制也是好决策。
+按[导演主权](../../core/quality/director-sovereignty.md)取舍。具体问题用 `task next P --section capabilities` 查看，`--details` 展开专项。落实时重点看当前镜头的空间关系、出入画、声音与参考能否共同成立。
 
 ## 正式视觉资产与动作预演（按需声明，普通镜头不生图）
 
 普通对白、走位、表情与推拉摇移靠文字与提示词，不生图。确需硬锁控制时统一走本地 `assets needs → produce → fulfill`（无预览回执，不自动云端生图，`design_only`/`prompts` 不生图不启引擎，用户看图与否不阻断，见 [IMAGE_GEN](../../IMAGE_GEN.md)）：
 
-- **首尾帧/关键帧/Hero**：写 `task/common/asset-registry.json` 的 `requests[]`（`kind=keyframe` 加 `shot_id`/`keyframe_order`/`temporal_role`/`keyframe_control`），由构建绑定首尾帧/pins；见 [KEYFRAME-DIRECTING](../../references/film-directing-knowledge/KEYFRAME-DIRECTING.md)。
-- **`action_previsualization`**：仅复杂交锋/群战/高速接触/机械展开/复杂破坏等文字难保证的 Shot 写三态：`required`（`reason`、`moments[]`：唯一 `id`、Scene 时钟 `scene_time`（在 Shot 与 Job 区间内）、`purpose`，可选 `depends_on`/`state_ref`/`camera_ref`，及 `delivery`：`control`=`storyboard_panels`/`reference_images` 且 `required_model_input: true`）、`not_required`、`unresolved`（编译前必须定夺；缺省=未声明非 not_required）。节点数导演定（≥1；单张宫格 ≤9 格，超出 `pack` 拆页），作动作软参考非硬首帧。普通对白不写。
-- **`lineart_keyframes`**：仅复杂多人遮挡/长镜头复杂运镜且参考不足时在计划根级声明（同 Job ≥2 有序 `panels[]`、`why_text_insufficient` 等见 [Schema](../../schemas/drama-plan-v2.schema.json) 与 [storyboard-lineart](../storyboard-lineart/SKILL.md)）。中性人体代理多格分镜，显式入 `reference-map.json` 才按软参考绑定并写 `cinematic multi-panel storyboard and camera-blocking reference only`，不继承画风/分格/箭头，不当首帧或精确切镜表。宫格/分镜只有登记绑定才入模，不叠加冗余图种。
+- `composition.frame_subjects` 表示可见人物。要角色身份参考时，在 Shot 或 Job 声明 `reference_character_ids`，已有参考可按现有映射复用。普通入场无需重复填写 `entry_preparation`，详见[入场准备](../../references/entry-preparation.md)。
+- 需要固定起止画面、动作分解或多镜空间调度时，分别比较关键帧、`action_previsualization`、`lineart_keyframes`。按 [IMAGE_GEN](../../IMAGE_GEN.md) 声明和绑定，分镜不承担身份或首帧权责。
 
 ## 阶段执行卡
 
@@ -78,7 +66,6 @@ description: Direct an established story into a complete episode, authoritative 
 
 - **DICI / `capability-requests.json`（可选）**：戏剧调度、表演与模式选择是导演主权，写母稿与 `drama-plan.json`。只有要 CLI 校验硬槽位并编译 `model-plan` 时才写 `task/capability-requests.json`（仅能力 ID、`hard/preferred/optional`、真实输入资产与产物，不写节点号/工作流名）；不写不阻碍推进。
 - **素材与对账**：素材入 `assets/manifest.json`（`assets add`/`assets fulfill`），权责用 `asset_id` 写 `task/reference-map.json`（或工程现有参考映射），逐图分维授权、未经授权不重绘；设计变化由 `task advance` 自动刷新配置（单独诊断才跑 `capability sync --generate-config`）。核对映射可用 `task reconcile <工程>`（派生 `task/director-map.json` 只作证据、不签发艺术通过）；局部返修保号优先并同步受影响 `shot_refs`、时间与相邻提示词（见 [episode-workflow](references/episode-workflow.md)）。
-
 
 ## 详细原文指针（按需读取）
 

@@ -1,13 +1,5 @@
 {
   "schema_version": "drama-director-plan/v2",
-  "plan_id": "DRP-MIN-EXAMPLE",
-  "project_id": "EXAMPLE",
-  "plan_version": 1,
-  "status": "draft",
-  "contract_ref": "task/common/user-contract.json",
-  "canon_ref": "task/common/canon.md",
-  "reference_registry_ref": "task/reference-map.json",
-  "asset_registry_ref": "assets/manifest.json",
   "scenes": [
     {
       "scene_id": "SC01",
@@ -34,7 +26,5 @@
         }
       ]
     }
-  ],
-  "dialogue_lines": [],
-  "voice_profiles": []
+  ]
 }

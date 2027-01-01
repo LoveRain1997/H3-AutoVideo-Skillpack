@@ -2363,7 +2363,7 @@
           "D04": [
             "scene",
             "对照原文区分口述与上镜的交锋、追击、因果特效。需要哪些专项技法与事件？",
-            "knowledge_policy.select / combat_events / vfx_events"
+            "导演母稿 / 已声明的 combat_events 或 vfx_events"
           ],
           "S01": [
             "scene",
@@ -2397,12 +2397,12 @@
           "G01": [
             "work",
             "本支舞蹈/MV 的能量曲线、段落功能与镜头气质是什么？",
-            "director_intent / art-direction"
+            "task/director-manuscript.md"
           ],
           "D01": [
             "segment",
             "音乐和角色需要何种舞句、停顿、重复或变化？",
-            "art-direction / segment plan"
+            "task/director-manuscript.md / task/storyboard.json"
           ],
           "C01": [
             "segment",
@@ -2545,12 +2545,12 @@
           "G01": [
             "project",
             "这次交付到哪里、给谁看、观众应获得什么？",
-            "creative_context"
+            "用户委托 / 交付范围"
           ],
           "G02": [
             "project",
             "哪些是用户硬约束，哪些交给导演决定？",
-            "creative_context.constraints / creative_freedom"
+            "用户锁定项与可创作范围"
           ],
           "G03": [
             "project",
@@ -2587,7 +2587,7 @@
           "CAP06": [
             "work",
             "按作品需求主动发起语义检索发现候选模型能力：是否需要参考窗口作用域、纯提示参考、首尾帧+参考图+pins 组合、局部重绘/Inpaint、多镜 --shots 编排、latent 续接与 prefix-noise-aug、25 步 base 采样、高分辨率/高显存模型或其他能力？形成候选方案后用 capability list --id 核实上游支持与 Skill 真实接线状态（含 Tela Provider 能力单元），区分能力知识召回与当前环境可执行性，不假定统一名称两边都支持。 上游或 Provider 不支持的能力必须明确标记为不支持，不伪造支持。",
-            "导演设计 / capability-decisions"
+            "导演母稿 / 实际能力绑定"
           ],
           "CAP07": [
             "work",
@@ -2607,7 +2607,7 @@
           "G02": [
             "project",
             "交付范围、原作保留项、可改内容及正式视觉资产授权有哪些？",
-            "creative_context / delivery_scope"
+            "用户委托 / delivery_scope"
           ],
           "G06": [
             "project",
@@ -2671,7 +2671,7 @@
           "M01": [
             "job",
             "当前 Job 的模型/工作流路线是什么，为什么它适配本次生成？",
-            "task/capability-requests.json"
+            "实际模型与工作流配置"
           ],
           "M02": [
             "job",
@@ -2696,7 +2696,7 @@
           "E07": [
             "job",
             "哪些能力或素材未决会阻断生成，需要先补证或向用户确认？",
-            "capability-decisions / issues"
+            "实际绑定与未决问题"
           ]
         },
         "build": {

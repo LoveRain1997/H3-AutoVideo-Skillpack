@@ -12,7 +12,7 @@
   | 名称 | 是什么 | 落盘与真实消费者 |
   |---|---|---|
   | 设计母稿与执行合同（`task/director-manuscript.md` / `storyboard.json` / `drama-plan.json` / `reference-map.json` / `lora_decision.json`；legacy `art-direction.json` / `dance-composition.json` 仅兼容） | 创作决定与正式执行参数的唯一权威 | 落盘；导演、编译器、构建、runner 直接读取 |
-  | `task.director_decisions`（CLI 输出里的 `director_decisions` 视图） | 三态聚焦提示（采用/不采用/不适用/未决）的运行时投影 | **不落盘为独立文件**：由 `tools/project_cli.py::_director_decision_focus` 每次按当前上下文即时计算并随 `task advance`/`task next` 返回，用来提醒导演思考维度，不是第二决策账本 |
+  | `task.director_decisions`（CLI 输出里的 `director_decisions` 视图） | 三态聚焦提示（采用/不采用/不适用/未决）的运行时投影 | **不落盘为独立文件**：由 `tools/project_cli.py::_director_decision_focus` 即时计算，设计阶段用 `task advance --details` 或 `task next P --section capabilities` 查看，用来提醒导演思考维度，不是第二决策账本 |
   | `task/common/decisions.jsonl` | 重大方向取舍的追加日志（一条取舍一行） | 落盘但按需写；消费者只有 `director_intent._decision_summary`（给导演回放最近取舍）、`contract_service.py`（`has_major_tradeoff`）与 `check_deliverables.py`（`has_decisions`）；不存参数、不驱动编译，不逐项记录未采用技法 |
   | `task/creative_decisions.json`（本文件） | 可选的执行机制对账声明 | 可选落盘；仅下方 §2 列出的代码消费者读取 |
 

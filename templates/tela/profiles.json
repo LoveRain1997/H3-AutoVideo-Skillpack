@@ -1487,5 +1487,22 @@
   "download": {
     "command": "huggingface-cli download <repo> <path_in_repo> --local-dir <dir>",
     "note": "官方命令。DiT 权重在仓库里的目录是 dit/，要放进模型目录的 diffusion_models/（官方做法是先下到临时目录再移动）；其余文件按 path_in_repo 的相对路径直接落到模型目录。网络不通时由 AI 按用户环境换镜像端点，下载前必须经用户确认。"
+  },
+  "adaptive_resolution": {
+    "_note": "初始生产推荐策略（RTX 5080 16GB / 48GB 内存起步），不是引擎硬限制；Tela 与 ComfyUI 各自维护，时长阈值不共享。",
+    "vram_16gb": [
+      {
+        "max_seconds": 10,
+        "mp": 1.5
+      },
+      {
+        "max_seconds": 15,
+        "mp": 1.2
+      },
+      {
+        "max_seconds": null,
+        "mp": 1.0
+      }
+    ]
   }
 }

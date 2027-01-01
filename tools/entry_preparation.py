@@ -673,6 +673,12 @@ def design_errors(root, route, scope):
                 errors.append(f"{jid}: duplicate generation ID")
             seen.add(jid)
             entry = job.get("entry_preparation")
+            if route == "dance":
+                _, _, config, requirement = requirements[jid.lower()]
+                errors.extend(seam_errors(jid, entry if isinstance(entry, dict) else {}, previous_id, requirement,
+                                          declared_carriers({**job, **config}, refmap.get(jid.lower()), temporal,
+                                                            target_id=jid, index=positions[jid.lower()],
+                                                            state_assets=state_assets)))
             if entry is None and not mandatory:
                 continue
             if not isinstance(entry, dict):
@@ -691,13 +697,6 @@ def design_errors(root, route, scope):
             if method == "reuse_reference" and entry["source_fit"] == "mismatch":
                 errors.append(f"{jid}: mismatched source cannot be reused without adaptation")
             errors.extend(boundary_errors(jid, job, entry, previous_id, mandatory))
-            if mandatory and route == "dance":
-                _, _, config, requirement = requirements[jid.lower()]
-                errors.extend(seam_errors(jid, entry, previous_id, requirement,
-                                          declared_carriers({**job, **config}, refmap.get(jid.lower()), temporal,
-                                                            target_id=jid, index=positions[jid.lower()],
-                                                            state_assets=state_assets),
-                                          uncertain=False))
             mode = job.get("h3_mode") or ((job.get("shots") or [{}])[0].get("generation_strategy") or {}).get("mode")
             if method in ("inline_recomposition", "derived_keyframe") and mode and mode.lower() != "ref2va":
                 errors.append(f"{jid}: {method} requires ordinary Ref2VA reference semantics")
@@ -720,7 +719,7 @@ def design_errors(root, route, scope):
                         raise ValueError("派生首帧（derived_keyframe）尚未物化或源图/生图提示词/目标状态已变化：请通过已授权的静态生图路线生成 image_file，并由系统写入真实 materialization（勿手填哈希）")
             except (KeyError, TypeError, ValueError, OSError) as exc:
                 errors.append(f"{jid}: {exc}")
-        if mandatory:
+        if rows:
             merged = {jid.lower(): {**job, **requirements[jid.lower()][2]} for jid, job in jobs}
 
             def declared_of(target):
@@ -747,7 +746,6 @@ def binding_errors(root, route, project, *, allow_subset=False, resolution=None)
         return errors
     _, plan, jobs = plan_jobs(root, route)
     decisions = {jid.lower(): job.get("entry_preparation") for jid, job in jobs}
-    mandatory = required(root)
     if resolution is None:      # Runner reads the list the build committed
         path = root / "reference-resolution.json"
         try:
@@ -757,8 +755,6 @@ def binding_errors(root, route, project, *, allow_subset=False, resolution=None)
     if route == "drama":
         from drama_state import visual_binding_errors
         errors.extend(visual_binding_errors(plan, project, resolution))
-    if not mandatory and not any(decisions.values()):
-        return errors
     rows = _boundaries(root)
     _, temporal, _ = _reference_map(root)
     requirements = seam_requirements(jobs, rows, _config_overrides(root))
@@ -774,14 +770,12 @@ def binding_errors(root, route, project, *, allow_subset=False, resolution=None)
         if key not in decisions:
             errors.append(f"{jid}: no authoritative entry decision")
             continue
-        entry = decisions[key]
-        if not entry:
-            continue
-        method = entry["method"]
-        if mandatory and route == "dance":
+        entry = decisions[key] or {}
+        if route == "dance":
             previous_id, _, _, requirement = requirements[key]
             errors.extend(seam_errors(jid, entry, previous_id, requirement,
                                       bound_carriers(sc, resolution, temporal), bound=True))
+        method = entry.get("method")
         if method not in ("inline_recomposition", "derived_keyframe"):
             continue
         if sc.get("first_frame") or sc.get("last_frame"):
@@ -801,7 +795,7 @@ def binding_errors(root, route, project, *, allow_subset=False, resolution=None)
             errors.append(f"{jid}: invalid resolved entry binding: {exc}")
     if not allow_subset and actual != set(decisions):
         errors.append("entry preparation: compiled generation IDs differ from authoritative plan")
-    if mandatory:
+    if rows:
         compiled = {str(sc["id"]).lower(): sc for sc in project.get("scenes", [])}
         errors.extend(reference_errors(rows, lambda target: (
             bound_carriers(compiled[target.lower()], resolution, temporal)

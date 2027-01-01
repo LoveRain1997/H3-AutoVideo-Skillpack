@@ -7,14 +7,13 @@ description: Adapt a complete story into a playable Ren'Py visual novel with aut
 
 **已有图默认继承，不重绘视觉设计**；完整规则、授权变更与状态图派生见 `core/quality/reference-authority.md`。
 
-
 新建 scene_anchor / background 使用 [资产导演](../asset-art-director/SKILL.md) 的横屏场景规格。核对人物层、对话框遮挡、跨节点房间状态和变体光向。已有图与角色立绘分别保留原权责。
 
 ## 阶段执行卡
 
 按[互动写作指引](../../references/writing-anti-ai-slop.md) §2 试读相邻节点。角色回话和选项只用当前分支已知的信息，按钮、旁白与内心独白各用适合的口吻。
 
-按 `task.director_decisions` 先决定分支带来的信息、人物与资产变化，汇合时保留仍然生效的差异——尤其是跨分支长期人物状态（关系亲疏与知情范围、未愈伤势、服装换穿与破损、持有道具）和场景持续状态；汇合后每个可达节点的立绘变体、服装参考与台词称呼都从该节点实际继承的状态派生，不因路线合流自动复位到初始默认状态。按 `task.creative_exploration.practice` 指向的路线与节点设计原文推演选择的后果（正文用 `task.commands.read_source` 或 `advance --details` 读取）。写图像提示词前用 `task.commands.scene_context` 按场景 ID 查看人物、地点、分支节点和资产，以资产 ID 对照母稿，不能用场景编号猜资产。
+按需用 `--details` 展开 `task.director_decisions`， 先决定分支带来的信息、人物与资产变化，汇合时保留仍然生效的差异——尤其是跨分支长期人物状态（关系亲疏与知情范围、未愈伤势、服装换穿与破损、持有道具）和场景持续状态；汇合后每个可达节点的立绘变体、服装参考与台词称呼都从该节点实际继承的状态派生，不因路线合流自动复位到初始默认状态。按[路线与节点设计](references/canon-and-routes.md#3-路线图与节点设计)分别沿可达路径试读汇合场面，核对角色能说出哪些信息。写图像提示词前用 `task.commands.scene_context` 按场景 ID 查看人物、地点、分支节点和资产，以资产 ID 对照母稿，不能用场景编号猜资产。
 
 1. 接收完整小说、剧本或互动故事方案；只有种子先走 story-developer。以整个章节/剧情弧为单位，完整理解人物、关系、事件和世界，保留原文事实与改编授权，不把玩家选择当无后果菜单。
 2. 建立唯一 Canon 事实账本（已有共享 Core 时复用），在 `task/galgame/story-master.json` 组织 source_canon、adaptation_policy、character_bible、world_scene_bible、route_graph、node_script、visual_asset_plan、image_prompts；这些是同一次反复推演的设计内容，不是相互割裂的审批步骤。导入已有 Ren'Py 先走现有转换入口，不能冒充已完成 Canon。

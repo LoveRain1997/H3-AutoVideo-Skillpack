@@ -1628,27 +1628,14 @@ def evaluate(root, *, route=None, stage="auto", task_type=None, scope=None, no_w
 
     def record(stage):
         context_result = ctx.get("context_result")
-        if context_result is not None:
-            gs = gate_status.build(
-                root, route, stage if stage != "auto" else "design", scope,
-                res.items, res.errors, context_result,
-                artifact_entries=ctx.get("artifact_entries") or {},
-                contract_rel=str(CONTRACT))
-            bad = gate_status.validate(gs)
-            if bad:
-                raise ValueError("generated gate-status/v3 is invalid: " + "; ".join(bad[:3]))
-        else:
-            gs = {
-                "schema_version": "gate-status/v2",
-                "route": route, "scope": scope,
-                "contract": {"state": state, "checks": [
-                    {"check_id": i["artifact_id"], "status": i["state"]} for i in res.items],
-                    "errors": len(res.errors), "notes": res.notes},
-                "final": {"state": "CONTRACT_PASS" if state == "CONTRACT_PASS" else "CONTRACT_BLOCKED",
-                          "locks": {"contract_pass": state == "CONTRACT_PASS"},
-                          "reasons": ["产物合同检查（存在/数量/schema/引用/新鲜度/禁用）；艺术审核与最终交付由人判定"]},
-                "generated_at": now,
-            }
+        gs = gate_status.build(
+            root, route, stage if stage != "auto" else "design", scope,
+            res.items, res.errors, context_result,
+            artifact_entries=ctx.get("artifact_entries") or {},
+            contract_rel=str(CONTRACT))
+        bad = gate_status.validate(gs)
+        if bad:
+            raise ValueError("generated gate-status/v3 is invalid: " + "; ".join(bad[:3]))
         reading_receipt._atomic_write(root / "task/gate-status.json", gs)
 
     if not no_write:

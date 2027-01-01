@@ -46,8 +46,8 @@ def _plan():
                 ],
             },
             "shots": [
-                {"shot_id": "SH01", "composition": {"frame_subjects": ["CHAR-A", "CHAR-B"]}},
-                {"shot_id": "SH02", "composition": {"frame_subjects": ["CHAR-A", "CHAR-B"]}},
+                {"shot_id": "SH01", "reference_character_ids": ["CHAR-A", "CHAR-B"], "composition": {"frame_subjects": ["CHAR-A", "CHAR-B"]}},
+                {"shot_id": "SH02", "reference_character_ids": ["CHAR-A", "CHAR-B"], "composition": {"frame_subjects": ["CHAR-A", "CHAR-B"]}},
             ],
             "jobs": [
                 {"job_id": "S01", "h3_mode": "Ref2VA", "shot_refs": ["SH01"],
@@ -172,6 +172,9 @@ class AssetProductionClosure(unittest.TestCase):
         only_char = json.loads(json.dumps(bare))
         only_char["scenes"][0]["shots"][0]["composition"] = {"frame_subjects": ["CHAR-ONLY"]}
         only_char["scenes"][0]["jobs"][0]["shot_refs"] = ["SH91"]
+        self.assertNotIn("character_identity", {r["kind"] for r in
+                         reqs.derive_requirements(self.root, only_char)["requirements"]})
+        only_char["scenes"][0]["jobs"][0]["reference_character_ids"] = ["CHAR-ONLY"]
         odoc = reqs.derive_requirements(self.root, only_char)
         okinds = sorted(r["kind"] for r in odoc["requirements"])
         self.assertEqual(okinds, ["character_identity", "character_state"])
@@ -329,7 +332,10 @@ class AssetProductionClosure(unittest.TestCase):
         plan = _plan()
         plan["scenes"][0]["shots"][0]["composition"]["frame_subjects"].append("CHAR-C")
         plan["scenes"][0]["shots"][1]["composition"]["frame_subjects"].append("CHAR-C")
+        self.assertEqual(reqs.derive_requirements(self.root, plan)["gaps"], [])
+        plan["scenes"][0]["shots"][0]["reference_character_ids"].append("CHAR-C")
         doc2 = reqs.derive_requirements(self.root, plan)
+        self.assertEqual(doc2["gaps"][0]["jobs"], ["S01"])
         new_gaps = {r["requirement_id"] for r in doc2["gaps"]}
         self.assertEqual(new_gaps, {"character_identity:CHAR-C"})
 

@@ -1080,6 +1080,12 @@
         "camera_design": {
           "$ref": "#/definitions/cameraDesign"
         },
+        "reference_character_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1},
+          "description": "需身份参考的角色 ID。仅出镜时省略。"
+        },
         "reference_ids": {
           "type": "array",
           "items": {
@@ -1563,6 +1569,12 @@
             "reaction_shot"
           ],
           "description": "本 Job 相对上一 Job 必须承接什么（导演决定）。scene_opening：场景第一个 Job，没有前序状态，开场状态由本 Job 的设计定义。same_shot_continuation：同一镜头被生成上限拆开，姿态、动量、机位、构图、人物位置与道具都要接上。same_scene_new_angle：只承接空间位置、朝向、眼神、道具与表演状态，景别与构图按剪辑意图变化。其余按 skills/drama-director/references/short-drama-directing.md 的连续性表。"
+        },
+        "reference_character_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1},
+          "description": "需身份参考的角色 ID。仅出镜时省略。"
         },
         "reference_ids": {
           "type": "array",

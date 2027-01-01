@@ -664,19 +664,100 @@ def parse_aspect(value):
 
 
 def resolve_size(defaults, align=16):
-    """比例+MP 推导最终宽高；显式 width/height 优先。返回 (w,h) 或 None。"""
+    """比例+MP 推导最终宽高；显式 width/height 优先。返回 (w,h) 或 None。
+
+    megapixels 可能是 "auto"（智能清晰度，由 Runner 按实际 Job 解析）：这里不猜，
+    交给调用方用该段解析后的每段默认值（scene_output_defaults）再算。
+    """
     w, h = defaults.get("width"), defaults.get("height")
     if w and h:
         return int(w), int(h)
     ar = parse_aspect(defaults.get("aspect_ratio"))
     mp = defaults.get("megapixels")
-    if not ar or not mp or float(mp) <= 0:
+    try:
+        mp = float(mp)
+    except (TypeError, ValueError):
+        return None
+    if not ar or mp <= 0:
         return None
     a = max(1, int(align or 16))
-    rw, rh = float(ar[0]) / float(ar[1]), float(mp) * 1_000_000
+    rw, rh = float(ar[0]) / float(ar[1]), mp * 1_000_000
     w = max(a, int(round((rh * rw) ** 0.5 / a) * a))
     h = max(a, int(round((rh / rw) ** 0.5 / a) * a))
     return w, h
+
+
+def scene_output_defaults(base_defaults, res):
+    """每段实际输出默认值：把统一解析器（resolution_policy）的该段结果叠加到工程默认上。
+
+    - workflow_fixed：工作流自己定尺寸，保持原样；
+    - 旧工程 output.megapixels 为数字且 defaults 已写死宽高：保持旧行为（宽高不变）；
+    - 其余（智能 / 本次全局 / 本次单段 / 工程单段）：宽高由该段最终 MP + 画幅重新推导。
+    """
+    d = dict(base_defaults or {})
+    if res is None or getattr(res, "source", "") == "workflow_fixed":
+        return d
+    d["megapixels"] = res.megapixels
+    legacy_fixed = bool(d.get("width") and d.get("height")) and res.source == "project_global"
+    if not legacy_fixed and res.width and res.height:
+        d["width"], d["height"] = res.width, res.height
+    return d
+
+
+_RESOLUTION_HW = "unset"
+
+
+def resolution_hardware():
+    """硬件探针（复用 tela_window_plan.probe → resource_runtime.probe_gpu）；失败给 None（保守档）。"""
+    global _RESOLUTION_HW
+    if _RESOLUTION_HW == "unset":
+        try:
+            import tela_window_plan as _tw
+            host = _tw.probe()
+            _RESOLUTION_HW = host if isinstance(host, dict) else None
+        except Exception:
+            _RESOLUTION_HW = None
+    return _RESOLUTION_HW
+
+
+def resolve_scene_resolutions(engine, cfg, scenes, runtime_options, hardware):
+    """逐 Job 解析清晰度（唯一解析器 resolution_policy.resolve_generation_resolution）。"""
+    import resolution_policy as rp
+    caps = cfg.get("capabilities") or {}
+    out = {}
+    for sc in scenes:
+        try:
+            out[sc["id"]] = rp.resolve_generation_resolution(
+                engine=engine, job=sc, project=cfg, runtime_options=runtime_options,
+                hardware=hardware, workflow_capabilities=caps)
+        except rp.ResolutionError as exc:
+            fail(f"视频段 {sc.get('id')} 清晰度解析失败：{exc}")
+    # 依赖链尺寸兼容（Extend 依赖源段 latent/帧链）：同一依赖组解析为兼容分辨率，
+    # 不机械地逐 Job 独立选。普通硬切镜头不受此限制。
+    by_id = {str(sc.get("id")): sc for sc in scenes}
+    for sc in scenes:
+        src_id = sc.get("extend_from")
+        if not src_id or str(src_id) not in out or sc["id"] not in out:
+            continue
+        a, b = out[str(src_id)], out[sc["id"]]
+        if abs(a.megapixels - b.megapixels) < 1e-9:
+            continue
+        a_fixed = a.source != "auto"
+        b_fixed = b.source != "auto"
+        if a_fixed and b_fixed:
+            fail(f"Extend 依赖链尺寸不兼容：{src_id}={a.megapixels:g}MP 与 {sc['id']}={b.megapixels:g}MP "
+                 f"都是固定清晰度，无法在同一依赖链内保持一致")
+        if b_fixed and not a_fixed:
+            out[str(src_id)] = rp.ResolutionResult(
+                b.megapixels, b.width, b.height, a.source, a.allow_fallback, a.tier)
+            log(f"Extend 依赖组 {src_id}←{sc['id']}：源段 {src_id} 的智能清晰度采用依赖段的固定值 "
+                f"{b.megapixels:g}MP 以保持尺寸兼容")
+        else:
+            out[sc["id"]] = rp.ResolutionResult(
+                a.megapixels, a.width, a.height, b.source, b.allow_fallback, b.tier)
+            log(f"Extend 依赖组 {src_id}←{sc['id']}：{sc['id']} 采用源段 {src_id} 的 "
+                f"{a.megapixels:g}MP 以保持尺寸兼容")
+    return out
 
 
 def make_combo_lookup(object_info_fn, cache=None):
@@ -4271,12 +4352,16 @@ def make_concat(outputs, merged, target_fps=None, *, tela=False):
     fps = max(1, round(float(target_fps or fps or 24)))
     sizes = [(v["width"], v["height"], Path(p).name) for p, v in zip(outputs, videos)
              if v.get("width") and v.get("height")]
+    # 混合清晰度成片统一：不同生成任务可用不同 MP，但最终拼接必须是统一画幅/宽高/FPS/编码。
+    # 交付尺寸取所有段中面积最大的那一段；其余段等比缩放并居中补边（不裁切、不拉伸，
+    # 也不为了统一成片尺寸反向强制所有原生生成任务用同一个 MP）。
+    delivery_size = None
     if sizes:
-        first = sizes[0][:2]
-        if any(s[:2] != first for s in sizes):
-            fail("分段分辨率不一致，不能合成："
-                 + "、".join(f"{n} {w}×{h}" for w, h, n in sizes)
-                 + "——改了画幅 / 清晰度（或用了旧产物）时，用 --force-rerun 重跑这些段再合成")
+        delivery_size = max(((w, h) for w, h, _ in sizes), key=lambda wh: wh[0] * wh[1])
+        if len({(w, h) for w, h, _ in sizes}) > 1:
+            log("成片统一输出尺寸："
+                + "、".join(f"{n} {w}×{h}" for w, h, n in sizes)
+                + f" → {delivery_size[0]}×{delivery_size[1]}（等比缩放 + 居中补边）")
 
     if any(Path(p).resolve() == merged.resolve() for p in outputs):
         fail("合并路径不能覆盖输入分段")
@@ -4322,7 +4407,13 @@ def make_concat(outputs, merged, target_fps=None, *, tela=False):
             delivered += nf
             span = f"{nf / fps:.9f}"
             vtrim = f"tpad=stop_mode=clone:stop=1,trim=end_frame={nf},"
-        chains.append(f"[{idx}:v]setpts=PTS-STARTPTS,fps={fps},{vtrim}format=yuv420p,setpts=PTS-STARTPTS[v{idx}]")
+        _fit = ""
+        if delivery_size and videos[idx].get("width") and videos[idx].get("height") \
+                and (videos[idx]["width"], videos[idx]["height"]) != delivery_size:
+            _dw, _dh = delivery_size
+            _fit = (f"scale={_dw}:{_dh}:force_original_aspect_ratio=decrease:flags=lanczos,"
+                    f"pad={_dw}:{_dh}:(ow-iw)/2:(oh-ih)/2:color=black,")
+        chains.append(f"[{idx}:v]setpts=PTS-STARTPTS,fps={fps},{_fit}{vtrim}format=yuv420p,setpts=PTS-STARTPTS[v{idx}]")
         if has_audio:
             af = "aresample=44100"
             if span:
@@ -4377,6 +4468,8 @@ def check_capabilities(cfg, pre, warn=None):
     mp = out.get("megapixels")
     mp_values = _cap(caps, "megapixels", "values") or []
     mp_range = _cap(caps, "megapixels", "range") or {}
+    if isinstance(mp, str) and mp.strip().lower() == "auto":
+        mp = None              # 智能清晰度：逐 Job 解析后由解析器按真实值核对，不是固定值
     if mp is not None:
         if mp_values and float(mp) not in [float(x) for x in mp_values]:
             pre.append(f"清晰度 {mp}MP 不在工作流允许值 {mp_values} 中")
@@ -6285,6 +6378,15 @@ def verify_skill_preflight():
         fail("Skill 执行条件未通过，按上方提示修复后重试")
 
 
+def _test_mp_label() -> str:
+    """测试模式清晰度文案从统一策略常量读取，不在 CLI 文案里复制数值。"""
+    tools_dir = str(Path(__file__).resolve().parents[1] / "tools")
+    if tools_dir not in sys.path:
+        sys.path.insert(0, tools_dir)
+    import resolution_policy
+    return f"{resolution_policy.TEST_MEGAPIXELS:g}MP"
+
+
 def runner_parser():
     ap = argparse.ArgumentParser(
         description="H3 AutoVideo 单文件 Runner（舞蹈/短剧统一）",
@@ -6332,8 +6434,15 @@ def runner_parser():
                     help="关机前延时多少秒（缺省 60）")
     ap.add_argument("--aspect-ratio", metavar="RATIO",
                     help="覆盖画幅（如 9:16）；改动会改变段指纹并触发重跑")
-    ap.add_argument("--megapixels", type=float, metavar="MP",
-                    help="覆盖清晰度（MP）；改动会改变段指纹并触发重跑")
+    ap.add_argument("--megapixels", metavar="MP",
+                    help="本次运行全局固定清晰度（MP 数值如 1.0；auto=强制智能清晰度）。"
+                         "缺省=智能清晰度/工程设置；改动会改变段指纹并触发重跑")
+    ap.add_argument("--segment-mp", action="append", metavar="SEG=MP",
+                    help="本次运行单段清晰度覆盖，可重复或逗号分隔（如 --segment-mp S03=1.5 --segment-mp S08=0.8）；"
+                         "优先级高于 --megapixels 与工程单段设置")
+    ap.add_argument("--test-mode", action="store_true",
+                    help=f"低成本生成测试：全部任务固定 {_test_mp_label()}（覆盖所有清晰度设置；不改变时长/FPS/提示词/采样），"
+                         "固定值不自动降档")
     ap.add_argument("--upscale", choices=("off", "relayvsr", "seedvr2", "seedvr2-7b"),
                     default=None,
                     help="合并后用 Tela 官方 --upscaler 出片；缺省跟随 execution-policy，默认关闭")
@@ -6350,13 +6459,40 @@ def resolve_execution_plan(cfg, policy, args):
         fail(f"--engine={args.engine} 与 project.json.engine={cfg.get('engine')} 不一致。项目锁定后不得运行时切换引擎，请新建项目。")
     output = dict(cfg.get("output") or {})
     sources = dict(output.get("sources") or {})
-    for key in ("aspect_ratio", "megapixels"):
-        value = getattr(args, key)
-        if value is not None:
-            output[key] = value
-            sources[key] = "cli"
-    if args.megapixels is not None and (not math.isfinite(args.megapixels) or args.megapixels <= 0):
-        fail("--megapixels 必须是大于零的有限数值")
+    if args.aspect_ratio is not None:
+        output["aspect_ratio"] = args.aspect_ratio
+        sources["aspect_ratio"] = "cli"
+    mp_override = None
+    if args.megapixels is not None:
+        raw_mp = str(args.megapixels).strip()
+        if raw_mp.lower() == "auto":
+            output["megapixels"] = "auto"
+            sources["megapixels"] = "cli"
+            mp_override = "auto"
+        else:
+            try:
+                mp_override = float(raw_mp)
+            except (TypeError, ValueError):
+                fail("--megapixels 只接受大于零的有限数值或 auto")
+            if not math.isfinite(mp_override) or mp_override <= 0:
+                fail("--megapixels 必须是大于零的有限数值")
+            output["megapixels"] = mp_override
+            sources["megapixels"] = "cli"
+    # 单段清晰度覆盖：与统一解析器同一套语法；未知段 id 直接报错（不静默忽略）
+    try:
+        import resolution_policy as rp
+        segment_megapixels = rp.parse_segment_mp_specs(getattr(args, "segment_mp", None))
+    except Exception as exc:
+        fail(f"--segment-mp 非法：{exc}")
+    known_ids = {str(s.get("id")) for s in (cfg.get("scenes") or []) if isinstance(s, dict)}
+    unknown = sorted(set(segment_megapixels) - known_ids)
+    if unknown:
+        fail(f"--segment-mp 引用了不存在的段：{unknown}（现有段：{sorted(known_ids)}）")
+    resolution_options = {
+        "test_mode": bool(getattr(args, "test_mode", False)),
+        "megapixels": mp_override,
+        "segment_megapixels": segment_megapixels,
+    }
     defaults = dict(cfg.get("defaults") or {})
     settings = {}
     for key in ("aspect_ratio", "megapixels", "width", "height", "fps", "align",
@@ -6379,6 +6515,7 @@ def resolve_execution_plan(cfg, policy, args):
     return {
         "config": args.config, "engine": cfg.get("engine"), "settings": settings,
         "runtime": runtime, "runtime_sources": rt_sources, "upscale": upscale,
+        "resolution": resolution_options,
         "scope": "assets" if args.only_assets else "videos" if args.only_videos else "all",
         "jobs": [{"id": sc.get("id"), "seconds": sc.get("seconds"),
                   "workflow": sc.get("video_workflow") or cfg.get("video_workflow"),
@@ -6402,6 +6539,9 @@ def main():
             policy = {}
     plan = resolve_execution_plan(cfg, policy, args)
     upscale_settings = plan["upscale"]
+    if (plan.get("resolution") or {}).get("test_mode") and upscale_settings:
+        log(f"测试模式（统一 {_test_mp_label()}）：跳过高成本超分辨率处理")
+        upscale_settings = None
     if upscale_settings:
         log(f"官方超分已开启：{upscale_settings['route']} x{upscale_settings['scale']:g}")
     if args.aspect_ratio or args.megapixels is not None:
@@ -6492,6 +6632,18 @@ def main():
     for scene in scenes:
         workflow = scene.get("video_workflow") or cfg.get("video_workflow")
         log(f"  {scene.get('id')} ｜ {scene.get('seconds')} 秒 ｜ 工作流 {workflow}")
+    # 清晰度属于工程执行参数：Runner 逐 Job 调唯一解析器（resolution_policy），
+    # 不让 AI / 启动器 / 构建器各算一套。测试模式覆盖一切；固定值不自动降档。
+    import resolution_policy as rp
+    resolution_options = dict(plan.get("resolution") or {})
+    res_hardware = None if resolution_options.get("test_mode") else resolution_hardware()
+    scene_resolutions = resolve_scene_resolutions(engine, cfg, scenes, resolution_options, res_hardware)
+    for sc in scenes:
+        r = scene_resolutions[sc["id"]]
+        size_txt = f"{r.width}×{r.height}" if (r.width and r.height) else "宽高由工作流决定"
+        log(f"  清晰度 {sc['id']}：{r.megapixels:g}MP（{r.source}"
+            + (f"·{r.tier}" if r.tier else "") + f"）{size_txt}"
+            + ("｜资源不足时可自动降档" if r.allow_fallback else "｜固定值，不自动降档"))
     if len(scenes) != total_scenes:
         log(f"段范围：本次只提交 {len(scenes)}/{total_scenes} 段"
             f"（{'、'.join(sc['id'] for sc in scenes)}；来源 {rt_sources['segments']}）")
@@ -6615,6 +6767,13 @@ def main():
         if args.only_assets:
             continue                     # 视频阶段本次不跑，跳过视频预检
         sid = sc["id"]
+        r_mp = scene_resolutions.get(sid)
+        if r_mp is not None:
+            rec = _cap(cfg.get("capabilities") or {}, "megapixels", "recommended_max")
+            if rec is not None and r_mp.megapixels > float(rec):
+                warns.append(f"视频段 {sid}: 清晰度 {r_mp.megapixels:g}MP 超过 {rec}MP 推荐值"
+                             f"（来源 {r_mp.source}）；按该值继续"
+                             + ("，资源不足时自动降档" if r_mp.allow_fallback else "，不自动降档"))
         smap = scene_map(sc)
         if not smap.get("prompt") or not smap.get("video_output"):
             pre.append(f"视频段 {sid} 的 video_map.prompt / video_output 映射不全")
@@ -6880,7 +7039,9 @@ def main():
                            has_audio=bool(sc.get("audio_file")),
                            has_video=(1 if (sc.get("video_ref") or cfg.get("source_video")) else 0)
                                      + len(sc.get("video_refs") or []),
-                           later_ids=ids[idx + 1:], defaults=cfg_defaults, pre=pre,
+                           later_ids=ids[idx + 1:],
+                           defaults=scene_output_defaults(cfg_defaults, scene_resolutions.get(sc["id"])),
+                           pre=pre,
                            video_ref=sc.get("video_ref") or cfg.get("source_video"),
                            pins=sc.get("pins"), keyframe_until=sc.get("keyframe_until"),
                            first_frame=sc.get("first_frame"), last_frame=sc.get("last_frame"), warn=warns,
@@ -6931,11 +7092,14 @@ def main():
 
     size = resolve_size(cfg_defaults, cfg_defaults.get("align", 16))
     # 参考视频归一用的画布：优先本段最终宽高，避免把 224×416 的参考放大到 672×1184 再缩回去
+    # （逐段实际画布在视频循环内按该段解析后的清晰度重算）
     guide_w, guide_h = (size[0], size[1]) if size else (cfg_defaults.get("width"),
                                                         cfg_defaults.get("height"))
+    _auto_mp = isinstance(cfg_defaults.get("megapixels"), str) \
+        and str(cfg_defaults.get("megapixels")).strip().lower() == "auto"
     log(f"输出配置：比例={cfg_defaults.get('aspect_ratio') or '工作流固定/未指定'}"
-        f" / MP={cfg_defaults.get('megapixels') or '固定宽高'}"
-        f" / 最终宽高={f'{size[0]}×{size[1]}' if size else '无法推导'}"
+        f" / MP={'auto（逐 Job 智能解析）' if _auto_mp else (cfg_defaults.get('megapixels') or '固定宽高')}"
+        f" / 最终宽高={'逐 Job 解析' if _auto_mp else (f'{size[0]}×{size[1]}' if size else '无法推导')}"
         f" / FPS={cfg_defaults.get('fps', 24)}")
     if warns:
         for w in warns:
@@ -7022,6 +7186,7 @@ def main():
                 first_val = Path(str(sc["first_frame"])).name if sc.get("first_frame") else None
                 last_val = Path(str(sc["last_frame"])).name if sc.get("last_frame") else None
             try:
+                d_dry = scene_output_defaults(cfg_defaults, scene_resolutions.get(sid))
                 g_dry = render(sg(sc), smap, prompt=prompt_dry,
                                seed=sc.get("seed", cfg_defaults.get("seed")),
                                seconds=sc.get("seconds", 10), refs=ref_vals,
@@ -7030,12 +7195,12 @@ def main():
                                first_frame=first_val, last_frame=last_val,
                                guide_has_audio=False, pins=sc.get("pins"),
                                keyframe_until=sc.get("keyframe_until"),
-                               width=cfg_defaults.get("width"),
-                               height=cfg_defaults.get("height"),
-                               fps=cfg_defaults.get("fps", 24),
-                               **{k: cfg_defaults[k] for k in
+                               width=d_dry.get("width"),
+                               height=d_dry.get("height"),
+                               fps=d_dry.get("fps", 24),
+                               **{k: d_dry[k] for k in
                                   ("aspect_ratio", "megapixels", "profile", "quality_profile", "align")
-                                  if k in cfg_defaults})
+                                  if k in d_dry})
             except Exception as exc:
                 pre.append(f"Dry Compile 失败（{sid}）：{exc}")
                 continue
@@ -7295,9 +7460,19 @@ def main():
                 input_dir = None
         done_since_rest = 0
         rest_no = 0
+        project_defaults = dict(cfg_defaults)
         for sc_idx, sc in enumerate(scenes):
             _wait_for_control()
             sid = sc["id"]
+            # 该段自己的清晰度（唯一解析器逐 Job 的结果）进入本段渲染默认值；
+            # 全局 cfg_defaults 仅在工程级日志/资产阶段使用，不参与分段提交。
+            active_res = scene_resolutions.get(sid)
+            cfg_defaults = scene_output_defaults(project_defaults, active_res)
+            _sc_size = resolve_size(cfg_defaults, cfg_defaults.get("align", 16))
+            if _sc_size:
+                guide_w, guide_h = _sc_size
+            else:
+                guide_w, guide_h = cfg_defaults.get("width"), cfg_defaults.get("height")
             check_user_source_confirmation(sc, rr_doc, state, _rr_path, rr_digest, plan_snapshot)
             # 每段把构建期算好的窗口计划交给 CLI；窗口数写进 monitor 的预期值。
             tela_plan = sc.get("window_plan") if isinstance(sc.get("window_plan"), dict) else {}
@@ -7771,9 +7946,11 @@ def main():
                         f"已拼成 1 条 → {prepared.name}（{gframes} 帧）")
                 else:
                     log(f"  CF 参考视频已归一 → {prepared.name}（{gframes} 帧，≤10 s）")
-            # 指纹只含本段真正使用的输入（P1-04/T13/T14）；API 与映射按段计算
-            swf_hash, smap_hash = scene_hashes(sc)
-            fp = _fp({"wf": swf_hash, "map": smap_hash,
+            # 指纹只含本段真正使用的输入（P1-04/T13/T14）；API 与映射按段计算。
+            # 清晰度降档后 cfg_defaults 改变 → 指纹随之改变，旧失败产物不会被误复用。
+            def _scene_fp():
+                swf_hash, smap_hash = scene_hashes(sc)
+                return _fp({"wf": swf_hash, "map": smap_hash,
                       "prompt": sc.get("prompt"), "seconds": sc.get("seconds"),
                       "seed": sc.get("seed", cfg_defaults.get("seed")),
                       "w": cfg_defaults.get("width"), "h": cfg_defaults.get("height"),
@@ -7804,6 +7981,7 @@ def main():
                           **({"guide_prompt_policy": "authored-v2"} if engine == "tela" and
                              (len(extra_vids) > 1 or (extra_vids and vf is not None)) else {}),
                       }} if vf is not None or extra_vids else {})})
+            fp = _scene_fp()
             target = sc.get("file") or f"segments/{sid}.mp4"
             # P0-04：视频任务只接受 SaveVideo 的 videos 产物；工作流用 SaveVideo 保证
             # 产物键统一（VHS_VideoCombine 的 gifs 键不在接受范围，绝不回退 images）
@@ -7829,30 +8007,63 @@ def main():
                     except (OSError, KeyError) as exc:
                         log(f"显存经验记录未写入 {exc}")
 
-            try:
-                p = run_one("scene:" + sid, graph=run_graph,
-                        mapping=smap, client=client,
-                        state=state, fingerprint=fp, target=target, prompt=s_prompt,
-                        seed=sc.get("seed", cfg_defaults.get("seed", 336)),
-                        seconds=sc.get("seconds", 10), refs=refs, audio=audio_name,
-                        audio_driver=driver_name,
-                        voice_refs=voice_ref_names or None,
-                        audio_source=str(af) if af is not None else None,
-                        audio_driver_source=str(adf) if adf is not None else None,
-                        source_video=video_name, video_refs=tela_vids or None,
-                        chain_image=chain_image, first_frame=first_img,
-                        last_frame=last_img, guide_has_audio=guide_has_audio,
-                        pins=sc.get("pins"), keyframe_until=sc.get("keyframe_until"),
-                        kinds=kinds, node_key="video_output", addguide=sc.get("addguide", False),
-                        retry_failed=args.retry_failed, protect_existing=protect_existing, force=args.force_rerun,
-                        frame_budget=((cfg.get("postprocess") or {}).get("segments") or {}).get(sid)
-                        if ((cfg.get("postprocess") or {}).get("trim_to_target")
-                            and not music_sync_requested and not bridge) else None,
-                        run_id=run_id, deps=deps or None,
-                        context_windows=cf_windows, sparse_attention=cf_sparse)
-            except RuntimeError:
-                feedback("oom" if history_key and getattr(client, "render_oom", False) else "error")
-                raise
+            fb_used = 0
+            retry_flag = args.retry_failed
+            cur_res = active_res
+            while True:
+                try:
+                    p = run_one("scene:" + sid, graph=run_graph,
+                            mapping=smap, client=client,
+                            state=state, fingerprint=fp, target=target, prompt=s_prompt,
+                            seed=sc.get("seed", cfg_defaults.get("seed", 336)),
+                            seconds=sc.get("seconds", 10), refs=refs, audio=audio_name,
+                            audio_driver=driver_name,
+                            voice_refs=voice_ref_names or None,
+                            audio_source=str(af) if af is not None else None,
+                            audio_driver_source=str(adf) if adf is not None else None,
+                            source_video=video_name, video_refs=tela_vids or None,
+                            chain_image=chain_image, first_frame=first_img,
+                            last_frame=last_img, guide_has_audio=guide_has_audio,
+                            pins=sc.get("pins"), keyframe_until=sc.get("keyframe_until"),
+                            kinds=kinds, node_key="video_output", addguide=sc.get("addguide", False),
+                            retry_failed=retry_flag, protect_existing=protect_existing, force=args.force_rerun,
+                            frame_budget=((cfg.get("postprocess") or {}).get("segments") or {}).get(sid)
+                            if ((cfg.get("postprocess") or {}).get("trim_to_target")
+                                and not music_sync_requested and not bridge) else None,
+                            run_id=run_id, deps=deps or None,
+                            context_windows=cf_windows, sparse_attention=cf_sparse)
+                    break
+                except Exception as exc:
+                    # 只有明确的资源不足才允许清晰度降档；且只有智能清晰度（allow_fallback）
+                    # 才降档。固定值 / 测试模式 / 工作流固定尺寸绝不静默改 MP；模型缺失、
+                    # 参数错误、工作流错误、服务断开同样原样失败。
+                    is_oom = bool(getattr(client, "render_oom", False)) or rp.is_resource_error(str(exc))
+                    if not is_oom:
+                        feedback("error")
+                        raise
+                    nxt = (rp.next_fallback(cur_res.megapixels)
+                           if cur_res is not None and cur_res.allow_fallback
+                           and fb_used < rp.MAX_FALLBACK_RETRIES else None)
+                    if nxt is None:
+                        feedback("oom")
+                        raise
+                    fb_used += 1
+                    _align = int(cfg_defaults.get("align") or (32 if engine == "tela" else 16))
+                    _wh = rp.derive_size(nxt, cfg_defaults.get("aspect_ratio"), _align)
+                    new_res = rp.ResolutionResult(
+                        megapixels=nxt, width=_wh[0] if _wh else None,
+                        height=_wh[1] if _wh else None,
+                        source=cur_res.source, allow_fallback=True, tier=cur_res.tier)
+                    log(f"视频段 {sid} 资源不足：智能清晰度自动降档 "
+                        f"{cur_res.megapixels:g}MP → {nxt:g}MP 重试（{fb_used}/{rp.MAX_FALLBACK_RETRIES}）；"
+                        "Prompt / Seed / FPS / 时长 / 参考 / 采样路线保持不变")
+                    cur_res = new_res
+                    cfg_defaults = scene_output_defaults(project_defaults, cur_res)
+                    if _wh:
+                        guide_w, guide_h = _wh
+                    fp = _scene_fp()
+                    retry_flag = True
+                    continue
             if isinstance(client, TelaCliClient):
                 client.storyboard = None
                 client.emit_latent = False
@@ -7916,6 +8127,7 @@ def main():
                                   "delivery_product": str(delivery_p),
                                   "generation_facts": media_facts(p),
                                   "delivery_facts": media_facts(delivery_p),
+                                  "resolution": (cur_res.as_dict() if cur_res is not None else None),
                                   "audio_alignment": alignment_meta,
                                   "render_strategy": sc.get("render_strategy"),
                                   "window_plan": sc.get("window_plan"),

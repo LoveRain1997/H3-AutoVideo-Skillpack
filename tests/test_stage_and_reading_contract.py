@@ -26,7 +26,7 @@ class StageTransactionTests(unittest.TestCase):
                     self.assertEqual(head["director"], "galgame-director")
                     self.assertIn("--skill galgame-director", head["commands"]["reading_plan"])
                     self.assertNotIn("reading_open", head["commands"])
-                    self.assertNotIn("build_after_fix", head["decision_commands"])
+                    self.assertNotIn("decision_commands", head)
                 else:
                     self.assertNotIn("reading_open", head["commands"])
                 self.assertTrue(head["commands"]["recheck"].endswith("--brief"))
@@ -862,7 +862,8 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
     def test_advance_task_surfaces_stage_scoped_director_decisions(self):
         import project_cli
         doc = {"route": "drama", "stage": "design", "action": "REPAIR"}
-        focus = project_cli._advance_task_context(doc)["director_decisions"]
+        self.assertNotIn("director_decisions", project_cli._advance_task_context(doc))
+        focus = project_cli._director_decision_focus(doc)
         self.assertEqual(focus["states"], ["DECIDED", "NOT_APPLICABLE", "UNRESOLVED"])
         design_ids = [item["id"] for item in focus["items"]]
         self.assertEqual(design_ids, [f"CAP{n:02d}" for n in range(1, 9)])
@@ -906,8 +907,10 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
             write_json(root/"task/creative_context.json", {"knowledge_policy": {
                 "select": ["L2.micro_expression"], "exclude": ["L2.combat_melee"]}})
             original = (root/"task/creative_context.json").read_bytes()
-            focus = project_cli.advance_stage(root)["task"]["director_decisions"]
-            self.assertEqual(focus, project_cli.next_action(root, section="capabilities")["director_decisions"])
+            self.assertNotIn("director_decisions", project_cli.advance_stage(root)["task"])
+            focus = project_cli.next_action(root, section="capabilities")["director_decisions"]
+            self.assertEqual(project_cli.advance_stage(root, details=True)["task"]["director_decisions"],
+                             project_cli.next_action(root, section="capabilities", details=True)["director_decisions"])
             self.assertEqual(original, (root/"task/creative_context.json").read_bytes())
             self.assertIn("L2.micro_expression", focus["selected_sources"])
             self.assertNotIn("L2.combat_melee", focus["selected_sources"])
@@ -922,7 +925,7 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
             for stage in ("design", "prompts", "build", "final"):
                 doc = {"route": route, "stage": stage, "knowledge_navigation": {
                     "selected": [{"id": "L2.micro_expression", "files": [{"path": "source.md"}]}]}}
-                focus = project_cli._advance_task_context(doc)["director_decisions"]
+                focus = project_cli._director_decision_focus(doc)
                 self.assertTrue(focus["items"])
                 if stage == "design":
                     import review_coverage
@@ -1709,7 +1712,7 @@ class SingleInputCreativeUpgradeTests(unittest.TestCase):
                 with self.subTest(file=rel, fact=fact):
                     self.assertIn(fact, text)
 
-    def test_task_advance_exposes_compact_cross_domain_navigation(self):
+    def test_cross_domain_navigation_is_on_demand(self):
         with tempfile.TemporaryDirectory() as tmp:
             script = str(REPO / "scripts/h3av.py")
             create = subprocess.run(
@@ -1727,7 +1730,11 @@ class SingleInputCreativeUpgradeTests(unittest.TestCase):
             self.assertEqual(payload.get("stop_reason"), "NEEDS_CREATIVE_DESIGN")
             task = payload.get("task") or {}
             self.assertNotIn("director_opportunities", task)
-            nav = task["creative_brief"]["cross_domain_navigation"]
+            self.assertNotIn("cross_domain_navigation", task["creative_brief"])
+            self.assertNotIn("director_decisions", task)
+            expanded = subprocess.run([*advance.args, "--details"], cwd=tmp, capture_output=True,
+                                      text=True, encoding="utf-8")
+            nav = json.loads(expanded.stdout)["task"]["creative_brief"]["cross_domain_navigation"]
             self.assertEqual(nav["status"], "NAVIGATION_ONLY")
             self.assertIn("不是需求清单", nav["note"])
             candidates = {row["id"]: row for row in nav["candidates"]}
@@ -1741,10 +1748,14 @@ class SingleInputCreativeUpgradeTests(unittest.TestCase):
                  str(Path(tmp) / "proj"), "--json", "--brief"],
                 cwd=tmp, capture_output=True, text=True, encoding="utf-8")
             self.assertEqual(brief.returncode, 0, brief.stderr)
-            brief_nav = json.loads(brief.stdout)["agent_head"]["creative_brief"]["cross_domain_navigation"]
-            self.assertEqual(brief_nav["status"], "NAVIGATION_ONLY")
-            self.assertIn("visual.asset_inventory",
-                          {row["id"] for row in brief_nav["candidates"]})
+            head = json.loads(brief.stdout)["agent_head"]
+            self.assertNotIn("cross_domain_navigation", head["creative_brief"])
+            normal = json.loads(subprocess.check_output(brief.args[:-1], cwd=tmp))
+            self.assertEqual(normal["action"], head["action"])
+            self.assertIn("recovery_context", normal)
+            for key in ("knowledge_navigation", "director_opportunities", "director_decisions", "reference_materials"):
+                self.assertNotIn(key, normal)
+            self.assertIn("--section", head["expand"])
 
     def test_protocol_separates_story_exploration_and_mature_brief_upgrade(self):
         protocol = (REPO / "references/creator-interview-protocol.md").read_text(encoding="utf-8")

@@ -44,6 +44,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from h3_rules.prompt_contract import parse_prompt  # noqa: E402
 from engine_limits import limits_for  # noqa: E402
+import resolution_policy  # noqa: E402
 import dance_jobs  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
@@ -186,16 +187,19 @@ def tela_capabilities(facts: dict) -> dict:
         "image_slots": facts["image_slots"],
         "audio_input": "supported" if any(k.startswith("ref_audio_") for k in facts["inputs"]) else "unsupported",
         "video_input": "supported" if facts["video_slots"] else "unsupported",
+        # TelaVideo 直接接受任意 32 倍数宽高；画幅列表补入项目实际使用的 4:3，
+        # 让显式画幅 + 智能清晰度（auto）可被构建器校验并推导尺寸。
         "aspect_ratio": {"status": "adjustable", "values": ["9:16 (Portrait Widescreen)",
-                                                               "16:9 (Landscape Widescreen)", "1:1 (Square)"]},
-        # 1.0MP 是 16GB RTX 5080 的实测稳妥值，不是引擎物理上限；
-        # 硬约束只有宽高 32 倍数 / 帧数网格 / 模板槽位。超过建议值只给显存警告，
-        # 仍按用户选择执行，OOM 原样报错，绝不自动降档。
+                                                               "16:9 (Landscape Widescreen)", "1:1 (Square)",
+                                                               "4:3"]},
+        # 清晰度交给 Python 的智能清晰度策略（按实际生成任务时长计算）；推荐上限与档位只在
+        # Tela 的 Provider Profile 维护，这里从 Profile 派生，不硬编码。
+        # 硬约束只有宽高 32 倍数 / 帧数网格 / 模板槽位。
         "megapixels": {
             "status": "adjustable",
             "range": {"min": 0.1, "step": 0.01},
-            "recommended_max": 1.0,
-            "recommended_basis": "16GB RTX 5080 / 1.0MP / 736x1344 / 328 帧实测峰值 14.99GB",
+            "recommended_max": resolution_policy.recommended_max("tela"),
+            "recommended_basis": resolution_policy.recommended_note("tela"),
         },
         "fps": {"status": "fixed", "values": [facts["fps"]]},
         "duration": {"status": "adjustable", "max_seconds": facts["seconds"],
@@ -1239,7 +1243,7 @@ def output_contract(cfg):
         raise ValueError("output.aspect_ratio 需要非空画幅名称")
     if ratio and choices and ratio not in choices:
         raise ValueError(f"task/build-config.json output.aspect_ratio={ratio!r} 不在工作流选项 {choices}")
-    if mp is not None:
+    if mp is not None and not (isinstance(mp, str) and mp.strip().lower() == "auto"):
         limits = (caps.get("megapixels") or {}).get("range") or {}
         if (type(mp) not in (int, float) or not math.isfinite(mp) or mp <= 0
                 or mp < (limits.get("min") or 0) or (limits.get("max") is not None and mp > limits["max"])):

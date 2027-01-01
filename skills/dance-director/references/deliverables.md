@@ -14,7 +14,7 @@
 
 > **字幕默认关闭**：舞蹈项目不默认烧字幕；没有台词行也不应生成字幕。用户明确要歌词/对白字幕时，才在 `features.subtitles=true` 下提供 `scene.lines`，由 Runner 合并后烧录；不要把歌词 SRT 当作成片字幕自动加上。
 
-你写的只有这些：`task/creative_context.json`、`task/build-config.json`、`task/reference-map.json`、`task/music-analysis.json`（有音频才写）、`task/art-direction.json`（导演构思，全片方向的权威）、`task/dance-composition.json`（编舞唯一权威）、`task/storyboard.json`、`task/creative_decisions.json`、`task/segment-plan.json`、`prompts/segNN.md`（使用多 Job 时为 `prompts/segNN-jMM.md`）；复用旧段时写 `task/segment-reuse.json`。仅在请求独立审核时由系统记录到 `task/reviews/prompt-review-calls/`，主导演 G1 自检留在会话；不写 `task/art-review.md` 或 `task/prompt-audit.md`。`task/knowledge_trace.json` 只在本次实际使用专业知识时登记，不为完成阅读手续而写。同一导演意图只在其权威文件完整表达一次（编舞在 dance-composition，镜头时间轴在 storyboard，视觉方向在 art-direction），不另写 master-prompt.md 等母稿，其他产物引用或由脚本派生，不重复扩写。
+按[导演母稿](../../../core/quality/director-manuscript.md)写 `task/director-manuscript.md`，以 `task/storyboard.json` 表达镜头时间和执行绑定。提示词写入 `prompts/segNN.md` 或 `prompts/segNN-jMM.md`。有音频或参考时才补对应实测与映射。旧版编舞、方向 JSON 只服务兼容输入，分段和配置由工具派生。
 `cuts_manifest.json`、`project.json`、`workflow*.api.json`、`task/gate-status.json`、`task/director-map.json` 由脚本生成，不手写、不手改。director-map 在需要诊断时由 `task reconcile --write` 生成，无需手动维护；不生成 `全部提示词合并.md` 或审核请求 Markdown。
 清单之外不建文件（`prompt_audit.json`、`art-review-upgrade.json`、`time_contract.json`、`compile_status.json`、`h3-segments.json`、`workflow-analysis.json` 都不写）；每项产物谁在读见 `core/quality/deliverables.md`。全部写完后跑一次 `python scripts/h3av.py check --project <项目根> --stage prompts`：合同层查存在/数量/命名，格式层报 JSON/字段/时间码/标签位置；BLOCKED 按每条 ERROR 的 Path/Reason/Action 修完重跑，PASS 才算阶段完成。它不判断作品好坏。
 
@@ -62,7 +62,6 @@
 | reconstruct_from_video | 源视频+素材 | 证据化重建；默认不切源视频/音频 |
 | analyze_image_only | 仅图 | 只分析不生成；不虚构未出现的运动 |
 不同 task_type 选择不同工具与产物，不得用单一 mode=dance 兼容所有流程。
-
 
 ### 原唱与镜头时间
 

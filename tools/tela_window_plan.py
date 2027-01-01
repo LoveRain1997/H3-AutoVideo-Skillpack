@@ -627,8 +627,15 @@ def advise(host, output, scene, req, transport, version, policy):
     fps = int(output.get("fps") or production_fps())
     sec = float(scene["seconds"])
     total = frames_from_seconds(sec, fps)
-    mp = (int(output["width"]) * int(output["height"]) / 1e6
-          if output.get("width") and output.get("height") else float(output.get("megapixels") or 0))
+    if output.get("width") and output.get("height"):
+        mp = int(output["width"]) * int(output["height"]) / 1e6
+    else:
+        # megapixels 可能是 "auto"（智能清晰度）：规划阶段没有固定 MP 时按未指定处理，
+        # 实际渲染时 Runner 传入该段解析后的数值 MP。
+        try:
+            mp = float(output.get("megapixels") or 0)
+        except (TypeError, ValueError):
+            mp = 0.0
     refs = len(scene.get("ref_files") or []) + len(scene.get("ref_assets") or [])
     guided = bool(scene.get("video_ref") or scene.get("video_refs"))
     audio = bool(scene.get("audio_file"))

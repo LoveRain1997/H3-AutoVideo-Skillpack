@@ -259,7 +259,9 @@ def creative_brief(root, route, *, local=False):
     if route in ROUTE_MASTERS:
         try:
             resolved = resolve_for_project(root, route)
-            brief["master"] = resolved["master_path"]
+            brief["master"] = ("task/director-manuscript.md"
+                               if route == "dance" and (root / "task/director-manuscript.md").is_file()
+                               else resolved["master_path"])
             if intent := resolved.get("intent"):
                 brief["director_intent"] = {"source": resolved["source"], **{
                     k: intent[k] for k in ("creative_goal", "style_brief", "creative_mode", "creative_priorities")
@@ -1016,8 +1018,8 @@ def resolve_for_project(project: Path, route: str) -> dict:
                                       f"母稿顶层必须是 JSON 对象：{rel}", path=rel)
         existing.append((rel, master))
     if not existing:
-        return _with_inherited(project, route,
-                               resolve_from_master(route, None, ROUTE_MASTERS[route][0]))
+        path = "task/director-manuscript.md" if route == "dance" else ROUTE_MASTERS[route][0]
+        return _with_inherited(project, route, resolve_from_master(route, None, path))
     # Authoritative precedence: an explicit director_intent in any route master
     # wins over legacy-derived fields in another master, regardless of file
     # order. Within the same tier, ROUTE_MASTERS order is authoritative (for
