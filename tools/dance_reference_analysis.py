@@ -10,8 +10,8 @@ Output is a single ``reference-analysis/v1`` container stored as
 ``task/reference-analysis.json`` (one file, optional, only when a reference
 video exists). Its ``references[]`` array can hold one or more reference
 videos without creating parallel files. It is evidence, not directorial
-authority: adoption boundaries are declared in director intent
-``reference_inputs``.
+authority: adoption boundaries are declared in ``reference-map.json``
+``creative_direction`` (legacy projects: director-intent ``reference_inputs``).
 """
 
 from __future__ import annotations
@@ -337,7 +337,7 @@ def analyze_reference(video: Path, *, reference_id: str = "ref_video_01",
         "source_type": "video",
         "source": source,
         "analysis_status": "deterministic_candidates_only",
-        "authority_note": "参考分析仅为证据；采信范围、适配状态与拒绝理由由 director-intent.reference_inputs 声明，不自动覆盖人物/服装/场景权威。",
+        "authority_note": "参考分析仅为证据；采信范围、适配状态与拒绝理由由 reference-map.creative_direction.reference_inputs 声明（旧工程兼容 director-intent 块），不自动覆盖人物/服装/场景权威。",
         "analysis": {
             "cut_map": cuts,
             "motion_events": [],
@@ -468,6 +468,25 @@ def _job_music(sections, job):
     return matched
 
 
+def creative_direction(root):
+    """Reference take/adaptation boundaries from the reference contract.
+
+    New projects write ``creative_direction`` in task/reference-map.json; only
+    legacy projects without a director manuscript may still carry the old
+    art-direction ``director_intent`` block. Never read both.
+    """
+    root = Path(root)
+    refs = _read(root, "reference-map.json")
+    block = refs.get("creative_direction") if isinstance(refs, dict) else None
+    if isinstance(block, dict) and block:
+        return {k: block[k] for k in ("creative_mode", "reference_inputs") if k in block}
+    if (root / "task/director-manuscript.md").is_file():
+        return {}
+    art = _read(root, "art-direction.json")
+    intent = art.get("director_intent") if isinstance(art, dict) else None
+    return intent if isinstance(intent, dict) else {}
+
+
 def direction(root, *, context=None, jobs=None):
     """Join authored choices to source observations. No file writes or inferred intent."""
     root = Path(root)
@@ -475,7 +494,7 @@ def direction(root, *, context=None, jobs=None):
     out = {"issues": issues, "advisory": advisory, "by_job": local, "clips": clips}
     try:
         ctx = context if context is not None else _read(root, "creative_context.json")
-        intent = _read(root, "art-direction.json").get("director_intent") or {}
+        intent = creative_direction(root)
         requested = [r for r in _rows(ctx.get("user_requirements")) if r.get("kind") == "require_reference_fusion"]
         mode = intent.get("creative_mode")
         path = root / "task/reference-analysis.json"
@@ -485,11 +504,11 @@ def direction(root, *, context=None, jobs=None):
         if not fusion and not path.is_file() and not (mode == "reference_assisted" and choices):
             return out
         if not fusion and mode not in ("reference_assisted", "original"):
-            advisory.append("已有参考分析；取舍以导演母稿与真实引用绑定为准，可在 art-direction 或母稿注明模式")
+            advisory.append("已有参考分析；取舍以导演母稿与真实引用绑定为准，可在 reference-map.creative_direction 或母稿注明模式")
         if mode == "original" and not fusion and not choices:
             return out
         if fusion and mode not in ("fusion", None):
-            advisory.append("声明了融合来源需求；当前 art-direction creative_mode 非 fusion（以实际绑定与母稿为准）")
+            advisory.append("声明了融合来源需求；当前 creative_mode 非 fusion（以实际绑定与母稿为准）")
         if jobs is None:
             import dance_jobs
             jobs = dance_jobs.jobs_for_root(root)
@@ -526,7 +545,7 @@ def direction(root, *, context=None, jobs=None):
             if fusion and videos and rid not in videos and rid in {r.get("reference_id") for r in refs if r.get("source_id") not in videos}:
                 advisory.append(f"{rid}: reference_id 关联来源未列入 creative_context.sources 视频")
             if mode == "original" and choice.get("adaptation_status") not in ("rejected", None):
-                advisory.append(f"{rid}: art-direction mode 为 original 但 reference_inputs 标记了非舍弃项")
+                advisory.append(f"{rid}: creative_mode 为 original 但 reference_inputs 标记了非舍弃项")
             if choice.get("adaptation_status") == "rejected":
                 if choice.get("clips") or choice.get("applicable_targets"):
                     issues.append(f"{rid}: 标记为舍弃的参考不能同时绑定目标镜头或视频切片")

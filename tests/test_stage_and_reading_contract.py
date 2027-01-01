@@ -1138,7 +1138,7 @@ detailed_description:
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             doc = cs.describe_artifact(root, "dance", "dance_composition", scope="prompts")
-            self.assertEqual(doc["authority"], "creative_source")
+            self.assertEqual(doc["authority"], "legacy_compat")
             # Optional on v2 (storyboard / director manuscript carries design); only legacy v1 requires it.
             self.assertEqual(doc["requirement"], "OPTIONAL")
             self.assertTrue(doc["template"].endswith("composition.template.json"))
@@ -1147,6 +1147,9 @@ detailed_description:
             self.assertGreater(len(res["routine_ids"]), 0)
             self.assertTrue(res["original_choreography"]["allowed"])
             self.assertIn("knowledge search", res["motion_chain_catalog"]["query"])
+            # New projects cannot scaffold a legacy art file.
+            with self.assertRaisesRegex(ValueError, "legacy"):
+                cs.scaffold_artifact(root, "dance", "dance_composition")
             # Cross-route artifact id is rejected, not silently guessed.
             with self.assertRaises(ValueError):
                 cs.describe_artifact(root, "dance", "not_an_artifact")
@@ -1156,6 +1159,8 @@ detailed_description:
             root = Path(d)
             write_json(root / "project.manifest.json", {"mode": "dance", "delivery_scope": "prompts",
                                                          "project_id": "P-7", "title": "测试作品"})
+            # Legacy projects that already own the old file keep edit compatibility.
+            write_json(root / "task/dance-composition.json", {})
             doc = cs.scaffold_artifact(root, "dance", "dance_composition")
             body = json.loads(doc["content"])
             self.assertEqual(body["work"]["id"], "P-7")

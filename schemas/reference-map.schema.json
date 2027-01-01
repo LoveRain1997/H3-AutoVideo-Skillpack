@@ -7,6 +7,61 @@
     "assets"
   ],
   "properties": {
+    "creative_direction": {
+      "type": "object",
+      "description": "参考视频的创作使用方式与授权边界（director-intent/v1 creative_mode + reference_inputs 的参考合同落点）。新工程写在这里；legacy 工程的 art-direction.director_intent 仅在缺少导演母稿时兼容读取。",
+      "additionalProperties": true,
+      "properties": {
+        "creative_mode": {
+          "type": "string",
+          "enum": ["original", "reference_assisted", "fusion"],
+          "description": "original=无参考自主编舞；reference_assisted=参考辅助；fusion=按目标音乐重组参考表演与原创编舞。"
+        },
+        "reference_inputs": {
+          "type": "array",
+          "description": "参考输入及授权边界。每项只影响明确授权的维度，不得自动改人物身份、服装或场景。",
+          "items": {
+            "type": "object",
+            "additionalProperties": true,
+            "required": ["reference_id", "source_type"],
+            "properties": {
+              "reference_id": {"type": "string", "minLength": 1, "pattern": "\\S"},
+              "source_type": {"type": "string", "minLength": 1, "pattern": "\\S"},
+              "authority_scope": {
+                "oneOf": [
+                  {"type": "string", "minLength": 1, "pattern": "\\S"},
+                  {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1, "pattern": "\\S"}}
+                ]
+              },
+              "applicable_targets": {
+                "type": "array",
+                "minItems": 1,
+                "items": {"type": "string", "minLength": 1, "pattern": "\\S"}
+              },
+              "confidence": {"type": "string"},
+              "adaptation_status": {"type": "string"},
+              "adopted_reason": {"type": "string"},
+              "rejected_reason": {"type": "string"},
+              "fusion_direct": {"type": "boolean"},
+              "clips": {
+                "type": "array",
+                "description": "仅融合直传时按 Job 指定工程内独立切片和源片秒区间；end-start 须 ≤10 秒，每 Job 至多一条，file 为相对工程根的切片路径（不得复用整段原片）。",
+                "items": {
+                  "type": "object",
+                  "required": ["job_id", "file", "start", "end"],
+                  "properties": {
+                    "job_id": {"type": "string", "minLength": 1},
+                    "file": {"type": "string", "minLength": 1},
+                    "start": {"type": "number", "minimum": 0},
+                    "end": {"type": "number", "exclusiveMinimum": 0}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "motion_reference_policy": {
       "type": "object",
       "description": "动作迁移导演决策：哪些维度跟随源视频、哪些禁止继承、源背景泄漏风险与已落实的缓解方式。motion_transfer 使用源视频引导时必须声明。",

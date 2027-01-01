@@ -10,7 +10,7 @@ P8-D2 的只读事实视图。它把**既有来源**放在一起核对，不定�
 | `continuity-capability/v1` | 五种连续性能力在这份工作流上的事实 |
 | `templates/tela/profiles.json` | 引擎登记的能力、限制、上游支持状态 |
 | `runner/run_all.py` | 输入能否真正进入执行链 |
-| `creative_decisions.json` | 导演决定使用、不使用或需要确认什么 |
+| `creative_decisions.json`（legacy，仅旧工程） | 旧工程曾声明的使用、不使用或需确认项；新工程以实际构建/能力配置为准 |
 
 快照的 `facts[]` 用 `namespace + id` 保留原来源的标识，不创造跨系统第四套 ID。
 

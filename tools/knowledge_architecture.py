@@ -1573,6 +1573,10 @@ def _dance_seams(art, decisions, jobs, index):
 def dance_direction(root, jobs, indices, intent=None):
     """Use one pair of mother documents for the requested writing or review scope."""
     from review_coverage import _json_doc
+    if (Path(root).resolve() / "task/director-manuscript.md").is_file():
+        # Once the sole artistic authority exists, legacy art-direction /
+        # creative_decisions must not be injected as a parallel art voice.
+        return {}
     art = _json_doc(root, "task/art-direction.json")
     decisions = _json_doc(root, "task/creative_decisions.json")
     art = art if isinstance(art, dict) else {}
@@ -1641,8 +1645,9 @@ def dance_job_context(root, route, job_id, *, before=DEFAULT_CONTEXT_WINDOW,
         doc["writing"] = brief
     composition_rel = "task/dance-composition.json"
     composition_path = root / composition_rel
-    composition_exists = composition_path.is_file()
-    composition = rc._json_doc(root, composition_rel) or {}
+    # Legacy choreography JSON is a compatibility source only when no manuscript exists.
+    composition_exists = (not manuscript_exists) and composition_path.is_file()
+    composition = (rc._json_doc(root, composition_rel) or {}) if composition_exists else {}
     if not isinstance(composition, dict):
         composition = {}
     lo, hi = max(0, index - before), min(len(jobs), index + after + 1)
@@ -1662,6 +1667,12 @@ def dance_job_context(root, route, job_id, *, before=DEFAULT_CONTEXT_WINDOW,
         doc["issues"].append(_issue("E_DANCE_COMPOSITION", composition_rel,
                                     f"未找到 {job['segment_id']} 的编舞", "核对段 ID 和编舞母稿。"))
     intent = dict(director_intent.resolve_for_project(root, route).get("intent") or {})
+    if not intent:
+        cd = dra.creative_direction(root)
+        if cd.get("creative_mode"):
+            intent["creative_mode"] = cd["creative_mode"]
+        if cd.get("reference_inputs"):
+            intent["reference_inputs"] = cd["reference_inputs"]
     intent.pop("performance_events", None)
     if direction.get("references"):
         intent = {**intent, "reference_inputs": [
@@ -1689,13 +1700,20 @@ def dance_job_context(root, route, job_id, *, before=DEFAULT_CONTEXT_WINDOW,
         {"role": "director_manuscript", "path": manuscript_rel},
         {"role": "storyboard", "path": "task/storyboard.json"},
     ]
-    for role, rel in (("choreography_master", composition_rel),
-                      ("director_master", "task/art-direction.json"),
-                      ("creative_context", "task/creative_context.json"),
-                      ("cuts_manifest", "task/cuts_manifest.json"),
-                      ("music_analysis", "task/music-analysis.json")):
-        if (root / rel).is_file():
-            authority_specs.append({"role": role, "path": rel})
+    if manuscript_exists:
+        for role, rel in (("creative_context", "task/creative_context.json"),
+                          ("cuts_manifest", "task/cuts_manifest.json"),
+                          ("music_analysis", "task/music-analysis.json")):
+            if (root / rel).is_file():
+                authority_specs.append({"role": role, "path": rel})
+    else:
+        for role, rel in (("choreography_master", composition_rel),
+                          ("director_master", "task/art-direction.json"),
+                          ("creative_context", "task/creative_context.json"),
+                          ("cuts_manifest", "task/cuts_manifest.json"),
+                          ("music_analysis", "task/music-analysis.json")):
+            if (root / rel).is_file():
+                authority_specs.append({"role": role, "path": rel})
     refs = context_ref_paths(
         root,
         [{
@@ -1756,7 +1774,7 @@ def dance_job_context(root, route, job_id, *, before=DEFAULT_CONTEXT_WINDOW,
         route="dance", resolved=resolved_refs)
     doc["music_facts"] = _music_facts(
         root, segment_id=job.get("segment_id"), start=job.get("start"), end=job.get("end"))
-    direction_view = dance_direction(root, jobs, [index], intent)[job["prompt_file"]]
+    direction_view = dance_direction(root, jobs, [index], intent).get(job["prompt_file"], {})
     doc["job"] = rc._artistic_text({
         **{k: job[k] for k in ("id", "prompt_file", "segment_id", "start", "end", "seconds")},
         "director_intent": intent, **direction_view,

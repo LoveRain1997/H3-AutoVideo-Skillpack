@@ -4,6 +4,7 @@
   "artifact_types": {
     "input": "用户提供、AI 登记的素材（原著、参考图、视频、音频）",
     "ai_authored": "AI 主窗口编写的创作源文件",
+    "legacy": "旧架构兼容文件：仅旧工程读取，不要求新工程创建，也不作为新工程艺术权威",
     "generated": "脚本或专用生成器派生的文件（AI 不写、不改）",
     "runtime_output": "引擎或 Runner 产生的执行结果",
     "review_output": "独立审计 AI 的评审回执",
@@ -55,8 +56,6 @@
         }
       },
       "design": [
-        "art_direction",
-        "dance_composition",
         "storyboard"
       ],
       "delivery": "prompts/seg*.md",
@@ -111,23 +110,23 @@
         },
         "art_direction": {
           "path": "task/art-direction.json",
-          "type": "ai_authored",
+          "type": "legacy",
           "owner": "main_window",
           "consumers": [
-            "review"
+            "legacy-compat"
           ],
-          "schema": "schemas/art-direction-v1.schema.json"
+          "schema": "schemas/art-direction-v1.schema.json",
+          "note": "legacy 兼容读取：仅当缺少 task/director-manuscript.md 的旧工程才作为艺术/意图来源；新工程由导演母稿与 reference-map 承担，不再创建或维护"
         },
         "dance_composition": {
           "path": "task/dance-composition.json",
-          "type": "ai_authored",
+          "type": "legacy",
           "owner": "main_window",
           "consumers": [
-            "segment_plan",
-            "check_deliverables",
-            "review"
+            "legacy-compat"
           ],
-          "schema": "dance-quality-system/schemas/dance-composition.schema.json"
+          "schema": "dance-quality-system/schemas/dance-composition.schema.json",
+          "note": "legacy 兼容读取：仅缺少导演母稿的旧工程读取；新工程编舞与摄影设计写在 task/director-manuscript.md，执行时间轴写 task/storyboard.json"
         },
         "storyboard": {
           "path": "task/storyboard.json",
@@ -148,14 +147,13 @@
         },
         "creative_decisions": {
           "path": "task/creative_decisions.json",
-          "type": "ai_authored",
+          "type": "legacy",
           "owner": "main_window",
           "consumers": [
-            "entry_preparation",
-            "dance_direction",
-            "final_format"
+            "legacy-compat"
           ],
-          "schema": "schemas/creative-decisions.schema.json"
+          "schema": "schemas/creative-decisions.schema.json",
+          "note": "legacy 兼容读取：仅缺少导演母稿（舞蹈）或 drama-plan（短剧）的旧工程覆盖接缝；新工程的转场、承接与能力事实写 storyboard / drama-plan / reference-map，不再创建或维护"
         },
         "knowledge_trace": {
           "path": "task/knowledge_trace.json",
@@ -810,12 +808,15 @@
       "path": "task/art-direction.json",
       "validator": null,
       "schema": "schemas/art-direction-v1.schema.json",
-      "note": "导演构思是艺术判断，不设机器校验器；schema 只约束字段形态，内容由导演审片对照提示词核对"
+      "legacy": true,
+      "note": "旧架构兼容：仅旧工程读取；新工程艺术设计在 director-manuscript.md，机器可读方向在 reference-map.creative_direction"
     },
     "dance_composition": {
       "path": "task/dance-composition.json",
       "validator": "dance-quality-system/check_composition.py contract",
-      "schema": "dance-quality-system/schemas/dance-composition.schema.json"
+      "schema": "dance-quality-system/schemas/dance-composition.schema.json",
+      "legacy": true,
+      "note": "旧架构兼容：新工程不创建；动作库 ID 兼容映射改由母稿/参考映射承载"
     },
     "storyboard": {
       "path": "task/storyboard.json",

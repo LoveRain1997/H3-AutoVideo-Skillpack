@@ -27,7 +27,7 @@
 | 路线 | 权威母稿 | 契约位置 |
 |---|---|---|
 | 短剧 | `task/drama/drama-plan.json` | 顶层 `director_intent`（兼容旧 `episode_engine.rhythm_preference` / `style_brief`） |
-| 舞蹈 | `task/art-direction.json`（结构化意图承载文件；艺术设计正文在 `task/director-manuscript.md`） | 顶层 `director_intent`（兼容旧艺术构思字段） |
+| 舞蹈 | `task/director-manuscript.md`（唯一艺术权威；机器可读创作方向在 `task/reference-map.json` 的 `creative_direction`） | 母稿本身是自然语言，不要求结构化意图块；旧工程兼容 `task/art-direction.json` 顶层 `director_intent` 或旧艺术构思字段，新工程不创建该文件，母稿存在时也不读取 |
 | 动作迁移 | `master/transfer-plan.json`（或 `master/motion-sequence.json`） | 顶层 `director_intent`（兼容旧 `motion-sequence.authority/mode` 与 `transfer-plan.segments[].claim`） |
 | Galgame | `task/galgame/story-master.json` | 顶层 `director_intent`（兼容旧画风/改编策略字段） |
 | 音乐 | `music-plan.json`（独立音乐工作区）或 `task/music/music-plan.json`（工程内） | 顶层 `director_intent`（兼容旧的 `creative_goal/goal/brief`、`style/genre/mood/instrumentation/vocal/bpm/tempo/key/...` 与 `sections/form/arrangement/production/mix_intent` 等已声明字段）；不强制新文件，只要词/设计/提示词时也可只在设计文本中声明 |
@@ -54,7 +54,7 @@ Schema 见 `schemas/director-intent-v1.schema.json`。核心字段（都可描�
 - **指纹分层**：音乐导演解析结果保留音乐自身创作意图的 `intent_sha256`（定义不变），另输出审核依赖指纹 `intent_dependency_sha256`，把 `serves` 上游路线的状态与实际指纹（或独立创作时的无继承状态）纳入。上游短剧/舞蹈等修改创作意图而音乐设计不变时，音乐自身 `intent_sha256` 不变，但依赖指纹变化：旧解析/旧审核失效（`E_DIRECTOR_INTENT_STALE`），要求音乐导演重新判断现有音乐是否仍适用，**不强制重新生成**。`audit-basis --route music` 同时暴露两个指纹；篡改依赖指纹按 `E_RESOLUTION_TAMPERED` 拒绝。
 - **生成来源绑定**：Runner 提交/完成生成时把当时解析的导演意图来源（路线、母稿、`intent_sha256`、音乐依赖指纹）写入 `.run_state.json` 条目的 `director_intent` 字段。成片审片带 `--project` 时除核对当前母稿外，还读取该来源记录：当前母稿与生成时记录不一致则拒绝并标记 `generation_intent.state=MISMATCH`（旧视频不能证明按新意图生成）；旧工程无记录如实标 `NOT_RECORDED`，不伪造一致。
 
-旧母稿没有显式契约时，代码仅从已声明字段推导（如短剧 `rhythm_preference`/`style_brief`、舞蹈 `art-direction` 全文、动作迁移 `authority`/`mode` 或分段 `claim`、Galgame `visual_style`/`adaptation_policy`、音乐 `music-plan` 的 goal/style/tempo 等字段）；**母稿有效但没有任何声明则返回 `declared=false` / `strategy=undecided`，不补默认风格**。母稿存在但无法读取、JSON 损坏或顶层非对象时返回结构化错误（`E_MASTER_UNREADABLE` / `E_MASTER_INVALID`），不会被伪装成 `undecided`。完全找不到母稿时解析器仍可返回 `declared=false`（创作早期合法）；提示词审核、生成与最终验收等阶段是否必须存在母稿，由既有阶段合同判断，不在解析器中全局禁止。
+旧母稿没有显式契约时，代码仅从已声明字段推导（如短剧 `rhythm_preference`/`style_brief`、旧舞蹈工程 `art-direction` 全文（仅母稿缺失时）、动作迁移 `authority`/`mode` 或分段 `claim`、Galgame `visual_style`/`adaptation_policy`、音乐 `music-plan` 的 goal/style/tempo 等字段）；**母稿有效但没有任何声明则返回 `declared=false` / `strategy=undecided`，不补默认风格**。母稿存在但无法读取、JSON 损坏或顶层非对象时返回结构化错误（`E_MASTER_UNREADABLE` / `E_MASTER_INVALID`），不会被伪装成 `undecided`。完全找不到母稿时解析器仍可返回 `declared=false`（创作早期合法）；提示词审核、生成与最终验收等阶段是否必须存在母稿，由既有阶段合同判断，不在解析器中全局禁止。
 
 运行时结构校验与 Schema 一一对应（必填字段、字符串/对象类型、数组项、`rhythm` 与 `execution_intent` 对象类型、非空白内容）。编辑器修改节奏时：存在显式 `director_intent` 就只改其中的权威 `rhythm.strategy`，不改旧的 `episode_engine.rhythm_preference`；保存后重新解析并返回新的 `intent_sha256`。
 

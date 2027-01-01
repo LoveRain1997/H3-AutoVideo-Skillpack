@@ -1002,7 +1002,12 @@ def resolve_for_project(project: Path, route: str) -> dict:
         raise DirectorIntentError("E_ROUTE_UNKNOWN", f"未知业务路线：{route}")
     project = Path(project)
     existing: list[tuple[str, dict]] = []
-    for rel in ROUTE_MASTERS[route]:
+    masters = list(ROUTE_MASTERS[route])
+    if route == "dance" and (project / "task/director-manuscript.md").is_file():
+        # The manuscript is the sole artistic authority once present; legacy
+        # art-direction.json is neither read nor allowed to compete with it.
+        masters = []
+    for rel in masters:
         path = project / rel
         if not path.is_file():
             continue

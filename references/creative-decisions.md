@@ -1,8 +1,8 @@
-# 可选执行机制对账（Creative Decisions）
+# 旧工程兼容：执行机制对账（Creative Decisions，legacy）
 
 > 阶段检查用 `python scripts/h3av.py check`。审核范围与放行条件见 [审核政策](../REVIEW_POLICY.md)。
 
-`task/creative_decisions.json` 是一份**可选的执行机制对账文件**，只对齐下游代码真实读取、且需要跨文件核验的两类执行声明：`boundaries`（独立生成单元之间的视觉继承引用）与 `workflow_capability`（引擎能力位与真实节点/槽位证据）。它不是设计母稿、不是必填问卷，也不授予生成权限：缺文件、缺其中任一段或缺 `reason` 都不阻断。
+`task/creative_decisions.json` 是 **旧架构 legacy 兼容文件**：新工程不再创建、不要求填写，门禁校验器也不会在母稿或短剧计划已存在时把它当作现行权威。只有在旧工程（缺 `task/director-manuscript.md` 的舞蹈工程，或缺 `task/drama/drama-plan.json` 的短剧工程）已保留该文件时，才读取其中需要跨文件核验的两类执行声明：`boundaries`（独立生成单元之间的视觉继承引用）与 `workflow_capability`（引擎能力位与真实节点/槽位证据）。它不是设计母稿、不是必填问卷，也不授予生成权限：缺文件、缺其中任一段或缺 `reason` 都不阻断。
 
 ## 1. 决定写回母稿，不维护第二份设计账本
 
@@ -14,7 +14,7 @@
   | 设计母稿与执行合同（`task/director-manuscript.md` / `storyboard.json` / `drama-plan.json` / `reference-map.json` / `lora_decision.json`；legacy `art-direction.json` / `dance-composition.json` 仅兼容） | 创作决定与正式执行参数的唯一权威 | 落盘；导演、编译器、构建、runner 直接读取 |
   | `task.director_decisions`（CLI 输出里的 `director_decisions` 视图） | 三态聚焦提示（采用/不采用/不适用/未决）的运行时投影 | **不落盘为独立文件**：由 `tools/project_cli.py::_director_decision_focus` 即时计算，设计阶段用 `task advance --details` 或 `task next P --section capabilities` 查看，用来提醒导演思考维度，不是第二决策账本 |
   | `task/common/decisions.jsonl` | 重大方向取舍的追加日志（一条取舍一行） | 落盘但按需写；消费者只有 `director_intent._decision_summary`（给导演回放最近取舍）、`contract_service.py`（`has_major_tradeoff`）与 `check_deliverables.py`（`has_decisions`）；不存参数、不驱动编译，不逐项记录未采用技法 |
-  | `task/creative_decisions.json`（本文件） | 可选的执行机制对账声明 | 可选落盘；仅下方 §2 列出的代码消费者读取 |
+  | `task/creative_decisions.json`（本文件，legacy） | 旧工程兼容的执行机制对账声明 | 仅旧工程已存在时兼容读取；新工程不创建；且仅下方 §2 列出的代码消费者读取 |
 
 **明确删除的镜像/影子字段**：Schema 与 `final_format.decisions_checks` 已不再声明或检查 `reference_frames`、`visual_effects`、`lora`、`summary`、`project`、`policy`，也不再读取未在 Schema 声明、且与本文「窗口策略写 build-config」相矛盾的 `hard_requirement`/`render_strategy` 影子键（原 `_one_take_checks` 自校验逻辑已删除；长镜头与一镜到底是否成立由母稿切点、`render_strategy` 编译产物、引擎上限 `engine_limits` 与 `references/generation-continuity-policy.md` 共同决定）。原 `reference_frames` 的职责归 `reference-map.json` 与 `boundaries[].transition.continuity_reference`，原 `visual_effects` 的职责归 Scene `vfx_events`/Shot 设计字段，原 `lora` 的职责归 `task/lora_decision.json`——**同一件事只写一处**。
 
@@ -23,12 +23,12 @@
 | 本文件字段 | 实际读取代码 | 对账作用 |
 |---|---|---|
 | `boundaries[].from` / `to`（段或 Job 编号）与 `transition.type`、`transition.camera_relation`、`transition.continuity_reference` | `tools/entry_preparation.py` `seam_requirement()` / `reference_errors()` | 判定接缝需要状态承接的级别与来源；核对声明的视觉继承引用与实际绑定的 `runtime_refs` / `addguide` 是否一致 |
-| 同上 `boundaries` 行的 `transition`、`addguide` 子对象 | `tools/knowledge_architecture.py` `_dance_seams()` → `dance_direction()` | 在舞蹈 Job 写词上下文中投影相邻接缝的转场与引导参考信息（边界艺术意图写在 `director-manuscript.md`；legacy `art-direction.json` 的 `boundary_intent` 仅兼容读取） |
+| 同上 `boundaries` 行的 `transition`、`addguide` 子对象 | `tools/entry_preparation.py` `seam_requirement()` / `reference_errors()`（仅旧工程） | 旧舞蹈工程在缺母稿时投影相邻接缝的转场与引导参考信息；母稿存在时边界艺术意图只写在 `director-manuscript.md`，本文件不参与 |
 | `boundaries[].transition.decision`、`boundaries[].addguide.decision` | `tools/final_format.py` `decisions_checks()` | 校验 `decision` 取值属于四个合法枚举，报 `E_DECISIONS_VALUE`（只核文件内显式写出的值） |
 | `boundaries[]` 行顶层 `execution_status`（可选） | `tools/final_format.py` `decisions_checks()` | 已写出时校验属于 `APPLIED` / `SKIPPED` / `DEFERRED`，报 `E_DECISION_EXECUTION_STATUS`；不写仅给非阻断 NOTE `N_DECISION_STATUS_ABSENT` |
 | `workflow_capability[].feature` / `available` / `evidence` | `tools/final_format.py` `decisions_checks()` + `_capability_evidence_errors()` | 对照 `templates/tela/profiles.json` 的 `upstream.supported` 能力位与证据指向的真实工作流/模板文件（sha256、节点 `mode`/`class_type` 或 Tela 槽位、`reachable`、引擎一致性）核验，失败报 `E_DECISIONS_CAPABILITY`；未登记 `feature` 只给非阻断 NOTE `N_FEATURE_UNREGISTERED` |
 
-`boundaries` 与 `workflow_capability` 的内部字段名及取值枚举以 `schemas/creative-decisions.schema.json` 为机器结构权威，本文件只解释语义与使用时机。
+以下字段、命令与消费者说明仅适用于旧工程已有的 `task/creative_decisions.json` 兼容读取；新工程不创建该文件，转场/参考/能力决策落母稿、`storyboard.json`、`reference-map.json`、`lora_decision.json` 与构建/能力配置。`boundaries` 与 `workflow_capability` 的内部字段名及取值枚举以 `schemas/creative-decisions.schema.json` 为机器结构权威，本文件只解释旧工程兼容语义。
 
 ### 接缝声明要点（`boundaries[]`）
 

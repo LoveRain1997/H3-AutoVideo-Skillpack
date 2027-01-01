@@ -12,7 +12,7 @@
 
 | 路线 | 核心创作权威 | 实际提示词 | 备注 |
 |---|---|---|---|
-| `dance`（含 MV） | `task/director-manuscript.md`（唯一艺术权威）、`task/storyboard.json`（`storyboard/v2` 最小镜头执行合同）、`task/music-analysis.json`（有音频）、参考映射 / 连续性设计；正式视觉资产登记在 `assets/manifest.json` 与 `task/reference-map.json`，没有预览回执 | `prompts/segNN.md` | 旧 `task/art-direction.json` / `task/dance-composition.json` 仅作 legacy 兼容读取（`director_intent` 结构化意图块仍可写在 art-direction.json），不再是新工程必需产物；普通镜头不要求图片 |
+| `dance`（含 MV） | `task/director-manuscript.md`（唯一艺术权威）、`task/storyboard.json`（`storyboard/v2` 最小镜头执行合同）、`task/music-analysis.json`（有音频）、参考映射 / 连续性设计；正式视觉资产登记在 `assets/manifest.json` 与 `task/reference-map.json`，没有预览回执 | `prompts/segNN.md` | 旧 `task/art-direction.json` / `task/dance-composition.json` / `task/creative_decisions.json` 仅作 legacy 兼容读取，不是新工程产物；新工程的机器可读创作方向写在 `task/reference-map.json` 的 `creative_direction`（`creative_mode` / `reference_inputs`），导演意图正文仍只在母稿 |
 | `drama` | `task/director-manuscript.md`（唯一艺术权威）、`task/drama/drama-plan.json`（最小执行合同：镜头时间轴、台词/表演事件、生成策略与参考绑定）、`task/common/`、参考映射 | `prompts/jobNN.md` | 不另建平行“母稿 JSON”或固定镜头表；场景美术描述不再要求艺术字段 |
 | `motion_transfer` | `master/motion-sequence.json`（源动作/摄影事实与不确定）、`master/transfer-plan.json`（迁移授权/分段/承接/策略）、`task/reference-map.json` | `prompts/segNN.md` | 不默认输出 `task/transfer-master.md` 或 `reverse-engineering/*.md` 报告 |
 | `galgame` | `task/galgame/story-master.json`（角色/分支/场景权威）、`task/galgame/assets.json`（资产台账）、场景剧本、视觉计划、Ren'Py 工程 `game/*.rpy` 与 `game/images/` | 场景/正文或视觉提示词 | 不另建平行 `story-master.md` 复述 JSON |

@@ -255,7 +255,9 @@ def _dependency_graph(root, route, targets, ordered):
                 meta[target]["subjects"].update(_as_text_set(shot.get("subject")))
                 meta[target]["subjects"].update(_as_text_set(shot.get("characters")))
                 meta[target]["subjects"].update(_as_text_set(shot.get("character_ids")))
-        composition = _json_doc(root, "task/dance-composition.json") or {}
+        manuscript = Path(root).resolve() / "task/director-manuscript.md"
+        composition = ({} if manuscript.is_file()
+                       else _json_doc(root, "task/dance-composition.json")) or {}
         for target, design in dance_jobs.design_by_prompt(jobs, composition).items():
             if target not in meta:
                 continue
@@ -793,10 +795,13 @@ def dance_timed_design(root, jobs, composition):
 def dance_local_design(root, *, with_references=False):
     import dance_jobs
     storyboard = _json_doc(root, "task/storyboard.json")
-    composition = _json_doc(root, "task/dance-composition.json")
     if not isinstance(storyboard, dict):
         return {}
-    # director-manuscript.md + storyboard are sufficient; legacy choreography JSON is optional.
+    # director-manuscript.md + storyboard are sufficient. Legacy choreography JSON is
+    # compatibility input only for projects without the manuscript.
+    manuscript = Path(root).resolve() / "task/director-manuscript.md"
+    composition = ({} if manuscript.is_file()
+                   else _json_doc(root, "task/dance-composition.json"))
     composition = composition if isinstance(composition, dict) else {}
     try:
         jobs = dance_jobs.jobs_for_storyboard(storyboard)
@@ -835,7 +840,9 @@ def _outside_dance_edges(root, required, bodies):
     if not borders:
         return {}
     needed = {j for i in borders for j in (i-1, i+1) if 0 <= j < len(jobs)}
-    composition = _json_doc(root, "task/dance-composition.json") or {}
+    manuscript = Path(root).resolve() / "task/director-manuscript.md"
+    composition = ({} if manuscript.is_file()
+                   else _json_doc(root, "task/dance-composition.json")) or {}
     designs = dance_jobs.design_by_prompt([jobs[j] for j in sorted(needed)], composition, timing=True)
     result = {}
     for i in borders:
@@ -862,11 +869,14 @@ def _shared_design(root, route, targets, included, basis, *, required=None, bodi
         plan = _json_doc(Path(root).resolve(), "task/drama/drama-plan.json") or {}
         shared = _drama_shared_context(plan, targets, included) if isinstance(plan, dict) else {}
     elif route == "dance":
-        import knowledge_architecture as ka
-        art = _json_doc(Path(root).resolve(), "task/art-direction.json")
-        if isinstance(art, dict) and (whole := ka._dance_whole_work(art, _artistic_brief(basis, route))):
-            shared["whole_work"] = _artistic_text(whole)
         manuscript_path = Path(root).resolve() / "task/director-manuscript.md"
+        # Legacy art-direction is only a fallback for projects that have no manuscript;
+        # never send old whole-work copy alongside the sole artistic authority.
+        if not manuscript_path.is_file():
+            import knowledge_architecture as ka
+            art = _json_doc(Path(root).resolve(), "task/art-direction.json")
+            if isinstance(art, dict) and (whole := ka._dance_whole_work(art, _artistic_brief(basis, route))):
+                shared["whole_work"] = _artistic_text(whole)
         if manuscript_path.is_file():
             try:
                 text = manuscript_path.read_text(encoding="utf-8-sig").strip()

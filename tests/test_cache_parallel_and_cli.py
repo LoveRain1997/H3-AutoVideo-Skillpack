@@ -217,15 +217,15 @@ class CLISurfaceTests(unittest.TestCase):
             write_json(root / "project.manifest.json", {"mode": "dance", "delivery_scope": "prompts"})
             env = {"H3AV_HOME": str(root / "home")}
             first = self._run("contract", "scaffold", "--project", str(root),
-                              "--artifact", "dance_composition", "--write", env=env)
+                              "--artifact", "storyboard", "--write", env=env)
             self.assertEqual(first.returncode, 0, first.stderr)
-            self.assertTrue((root / "task/dance-composition.json").is_file())
+            self.assertTrue((root / "task/storyboard.json").is_file())
             second = self._run("contract", "scaffold", "--project", str(root),
-                               "--artifact", "dance_composition", "--write", env=env)
+                               "--artifact", "storyboard", "--write", env=env)
             self.assertEqual(second.returncode, 1)
             self.assertIn("已存在", second.stdout)
             forced = self._run("contract", "scaffold", "--project", str(root),
-                               "--artifact", "dance_composition", "--write", "--force", env=env)
+                               "--artifact", "storyboard", "--write", "--force", env=env)
             self.assertEqual(forced.returncode, 0, forced.stderr)
 
     def test_inspect_contracts_and_compile_and_metrics_commands_exist(self):

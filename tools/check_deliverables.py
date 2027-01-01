@@ -409,7 +409,10 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
         for target in target_paths:
             design = local_map.get(target)
             # Missing or malformed bindings must not make an old approval reusable.
-            local = design if design and "dance_composition_segment" in design else rows
+            # The minimal v2 slice is storyboard_segment alone; legacy projects may
+            # still include dance_composition_segment.
+            local = (design if design and ("storyboard_segment" in design
+                                           or "dance_composition_segment" in design) else rows)
             result[target] = digest_bytes(canonical({
                 "global": global_digest, "target": target, "local": local,
             }))

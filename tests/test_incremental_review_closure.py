@@ -38,14 +38,9 @@ def make_dance_project(root: Path, count: int = 29, *, motions: dict | None = No
                {"mode": "dance", "delivery_scope": delivery_scope})
     write_json(root / "task/creative_context.json", {"route": "dance"})
     (root / "task/director-manuscript.md").write_text("# 舞蹈导演母稿\n全片统一风格。\n", encoding="utf-8")
-    write_json(root / "task/art-direction.json", {"style_brief": "global style A"})
-    write_json(root / "task/dance-composition.json", {"segments": []})
-    write_json(root / "task/creative_decisions.json", {})
-    write_json(root / "task/knowledge_trace.json", {})
     motions = motions or {}
     subjects = subjects or {}
     segments = []
-    composition_segments = []
     for index in range(1, count + 1):
         name = f"prompts/seg{index:02d}.md"
         (root / name).write_text(f"## H3 BODY\n[Shot 1] body for segment {index}\n", encoding="utf-8")
@@ -55,9 +50,7 @@ def make_dance_project(root: Path, count: int = 29, *, motions: dict | None = No
         if index in vfx_segments:
             shot["knowledge_refs"] = ["L2.dance_vfx"]
         segments.append({"id": f"SEG{index:02d}", "shots": [shot]})
-        composition_segments.append({"id": f"SEG{index:02d}", "motions": [{"id": m} for m in motion_refs]})
     write_json(root / "task/storyboard.json", {"segments": segments})
-    write_json(root / "task/dance-composition.json", {"segments": composition_segments})
     write_json(root / "task/segment-plan.json", {"segments": [
         {"id": f"SEG{index:02d}"} for index in range(1, count + 1)]})
     if music_sections:
@@ -520,7 +513,8 @@ class IncrementalReviewClosureTests(unittest.TestCase):
                             second["basis_components"]["prompt_basis"])
         self.assertNotEqual(second["basis_components"]["execution_basis"],
                             first["basis_components"]["execution_basis"])
-        write_json(self.root / "task/art-direction.json", {"style_brief": "global style B"})
+        (self.root / "task/director-manuscript.md").write_text(
+            "# 舞蹈导演母稿\n全片统一风格 B（改）。\n", encoding="utf-8")
         third = cd.audit_basis(self.root, "dance")
         self.assertNotEqual(second["basis_components"]["creative_basis"],
                             third["basis_components"]["creative_basis"])
@@ -531,7 +525,8 @@ class IncrementalReviewClosureTests(unittest.TestCase):
         make_dance_project(self.root)
         bootstrap_g1(self.root)
         self.signed_run()
-        write_json(self.root / "task/art-direction.json", {"style_brief": "global style changed"})
+        (self.root / "task/director-manuscript.md").write_text(
+            "# 舞蹈导演母稿\n全片统一风格已改变。\n", encoding="utf-8")
         basis = cd.audit_basis(self.root, "dance")
         scope = rc.review_scope(self.root, basis, "dance")
         self.assertEqual(scope["review_mode"], "full")
@@ -633,15 +628,12 @@ class IncrementalReviewClosureTests(unittest.TestCase):
         make_dance_project(self.root)
         bootstrap_g1(self.root)
         self.assertEqual(self.signed_run()["status"], "REVIEW_RETURNED")
-        # Append a new director shot segment, composition segment and prompt target.
+        # Append a new director shot segment and prompt target (storyboard is the authority).
         (self.root / "prompts/seg30.md").write_text("## H3 BODY\n[Shot 1] body for segment 30\n", encoding="utf-8")
-        for rel, key in (("task/storyboard.json", "shots"), ("task/dance-composition.json", "motions")):
-            doc = json.loads((self.root / rel).read_text(encoding="utf-8"))
-            item = {"id": "SEG30"}
-            item[key] = ([{"id": "SEG30-SH01", "motion_refs": ["M30"]}] if key == "shots"
-                         else [{"id": "M30"}])
-            doc["segments"].append(item)
-            write_json(self.root / rel, doc)
+        board_path = self.root / "task/storyboard.json"
+        board = json.loads(board_path.read_text(encoding="utf-8"))
+        board["segments"].append({"id": "SEG30", "shots": [{"id": "SEG30-SH01", "motion_refs": ["M30"]}]})
+        write_json(board_path, board)
         plan = json.loads((self.root / "task/segment-plan.json").read_text(encoding="utf-8"))
         plan["segments"].append({"id": "SEG30"})
         write_json(self.root / "task/segment-plan.json", plan)
@@ -820,8 +812,10 @@ class IncrementalReviewClosureTests(unittest.TestCase):
         self.assertEqual(doc["job"]["neighbors"]["previous"]["shot_id"], "SEG02-SH01")
         local = packet["design_slices"][names[1]]
         self.assertEqual(local, doc["job"]["design"])
-        self.assertEqual(local["dance_composition_segment"]["motions"], [{"id": "M2b"}])
+        # Minimal v2 projects never receive a parallel legacy choreography slice.
+        self.assertNotIn("dance_composition_segment", local)
         self.assertEqual(local["storyboard_segment"]["shots"], [segment["shots"][1]])
+        self.assertEqual(local["storyboard_segment"]["shots"][0]["motion_refs"], ["M2b"])
         focus = packet["shared_design"]["review_focus"]
         self.assertEqual(focus["questions"], doc["job"]["questions"])
         self.assertIn("dance_frame", focus["questions"])
@@ -829,10 +823,10 @@ class IncrementalReviewClosureTests(unittest.TestCase):
         focus["questions"].clear()
         with self.assertRaisesRegex(ValueError, "共享设计"):
             rc.verify_packet(json.dumps(packet), basis, "dance", self.root)
-        path = self.root / "task/dance-composition.json"
-        composition = json.loads(path.read_text(encoding="utf8"))
-        composition["segments"][1]["motions"][1]["description"] = "recover on the heel"
-        write_json(path, composition)
+        # A local storyboard shot edit invalidates only that Job's prompt review scope.
+        (self.root / names[1]).write_text("## H3 BODY\n[Shot 1] SEG02-SH02 repaired\n", encoding="utf8")
+        segment["shots"][1]["motion_refs"] = ["M2b", "M2b-edited"]
+        write_json(path, board)
         updated = cd.audit_basis(self.root, "dance")["target_dependencies"]
         self.assertEqual([k for k, v in basis["target_dependencies"].items() if updated[k] != v], [names[1]])
 
@@ -844,7 +838,7 @@ class IncrementalReviewClosureTests(unittest.TestCase):
         self.assertEqual(set(request["design_slices"]), set(request["prompts"]))
         slice_doc = request["design_slices"]["prompts/seg01.md"]
         self.assertEqual(slice_doc["storyboard_segment"]["id"], "SEG01")
-        self.assertEqual(slice_doc["dance_composition_segment"]["id"], "SEG01")
+        self.assertNotIn("dance_composition_segment", slice_doc)
         forged = json.loads(json.dumps(request))
         forged["design_slices"]["prompts/seg01.md"]["storyboard_segment"]["shots"][0]["motion_refs"] = ["M999"]
         with self.assertRaisesRegex(ValueError, "设计切片"):

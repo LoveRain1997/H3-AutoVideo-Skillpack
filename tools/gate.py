@@ -933,6 +933,9 @@ def _gate_format_check(root):
     issues, lines = [], []
     incomplete = False
     decisions = root / "task/creative_decisions.json"
+    import entry_preparation as _ep
+    if decisions.is_file() and not _ep.legacy_decisions_active(root):
+        decisions = None  # new projects keep seam facts on storyboard/drama-plan
     for name, path in [("FINAL-FORMAT", None), ("CREATIVE-DECISIONS", decisions)]:
         if path and not path.is_file():
             continue

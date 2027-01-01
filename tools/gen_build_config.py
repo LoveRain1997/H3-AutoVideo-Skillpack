@@ -534,7 +534,11 @@ def derive_dance_segments(root: Path, storyboard_path: Path,
         raise GenError("task/storyboard.json 缺少 segments")
     legacy_v1 = sb.get("schema") == "storyboard/v1"
     comp_path = root / "task/dance-composition.json"
-    comp = read_json(comp_path, "dance-composition") if comp_path.is_file() else {}
+    manuscript = root / "task/director-manuscript.md"
+    # Compatibility input only: once the sole artistic authority exists, the old
+    # choreography file must not leak design fields into the execution build.
+    legacy_comp = comp_path if comp_path.is_file() and (legacy_v1 or not manuscript.is_file()) else None
+    comp = read_json(comp_path, "dance-composition") if legacy_comp else {}
     comp_segs = comp.get("segments") if isinstance(comp, dict) and isinstance(comp.get("segments"), list) else []
     comp_by_id = {str(s.get("id")): s for s in comp_segs if isinstance(s, dict) and s.get("id")}
     cuts_path = Path(cuts_path) if cuts_path is not None else root / "task/cuts_manifest.json"
@@ -543,7 +547,7 @@ def derive_dance_segments(root: Path, storyboard_path: Path,
     ids = [s.get("id") if isinstance(s, dict) else None for s in sb["segments"]]
     if any(not isinstance(i, str) or not i.strip() for i in ids) or len(set(ids)) != len(ids):
         raise GenError("task/storyboard.json segments[].id 缺失或重复")
-    if legacy_v1 and comp_path.exists() and (len(comp_by_id) != len(comp_segs) or set(comp_by_id) != set(ids)):
+    if legacy_v1 and legacy_comp is not None and (len(comp_by_id) != len(comp_segs) or set(comp_by_id) != set(ids)):
         raise GenError("task/dance-composition.json segments[].id 必须唯一且与 storyboard 逐段对应")
     if cuts_path.exists() and len(cut_segs) != len(ids):
         raise GenError("task/cuts_manifest.json segments 数量与 storyboard 不符")
@@ -715,7 +719,7 @@ def derive_dance_segments(root: Path, storyboard_path: Path,
     if audio_outputs is not None and any(sha(src) != digest for src, digest in parents.items()):
         raise GenError("切片期间音频源文件发生变化，未写入")
     sb_sha = sha(storyboard_path)
-    comp_sha = sha(comp_path) if comp_path.is_file() else None
+    comp_sha = sha(legacy_comp) if legacy_comp else None
     out = {
         "schema_version": "segment-plan/v1",
         "generated_from": {
@@ -724,7 +728,7 @@ def derive_dance_segments(root: Path, storyboard_path: Path,
             "storyboard": rel(root, storyboard_path),
             "storyboard_sha256": sb_sha,
             **({"audio_slices": slices} if slices else {}),
-            "composition": rel(root, comp_path) if comp_path.is_file() else None,
+            "composition": rel(root, legacy_comp) if legacy_comp else None,
             "composition_sha256": comp_sha,
         },
         "segments": segments,

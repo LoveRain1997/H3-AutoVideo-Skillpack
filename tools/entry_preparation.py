@@ -576,18 +576,29 @@ def _plan_seam_rows(root):
     return [merged[k] for k in order]
 
 
-def _boundaries(root):
-    """Seam rows from storyboard/plan explicit facts, overlaid by creative_decisions.json.
+def legacy_decisions_active(root):
+    """Whether legacy creative_decisions.json may still act as a seam overlay.
 
-    creative_decisions.json boundaries are optional director overrides, never the
-    sole source of seam facts; absent that file (or for unlisted segments), explicit
-    transition_kind / transition / transitions on the plan still apply.
+    New projects keep seams on the authority itself (director-manuscript +
+    storyboard, or drama-plan); only old projects without those masters read it.
+    """
+    root = Path(root)
+    return not ((root / "task/director-manuscript.md").is_file()
+                or (root / "task/drama/drama-plan.json").is_file())
+
+
+def _boundaries(root):
+    """Seam rows from storyboard/plan explicit facts, overlaid by legacy creative_decisions.json.
+
+    Legacy boundaries are a compatibility override only for old projects without
+    a manuscript / drama-plan; new projects use explicit transition facts on the
+    plan/storyboard itself.
     """
     root = Path(root)
     base = _plan_seam_rows(root)
     overrides = []
     path = root / "task/creative_decisions.json"
-    if path.is_file():
+    if path.is_file() and legacy_decisions_active(root):
         try:
             overrides = [row for row in (read(path).get("boundaries") or []) if isinstance(row, dict)]
         except (OSError, ValueError, AttributeError):

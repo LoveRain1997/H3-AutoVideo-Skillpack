@@ -687,9 +687,19 @@ def apply_design(root, route, request, *, write=False, normalize=False):
     root = Path(root).resolve(strict=True)
     contract = cs.load_contract()["routes"][route]
     entries = contract["artifact_contract"]
-    allowed = {key for key in set(contract["design"]) | set(_DESIGN_SCHEMAS)
-               if key in entries and entries[key]["type"] == "ai_authored"
-               and entries[key]["path"].endswith(".json") and (entries[key].get("schema") or key in _DESIGN_SCHEMAS)}
+    def _authorable(key):
+        entry = entries.get(key)
+        if not key or not entry or not entry.get("path", "").endswith(".json"):
+            return False
+        if not (entry.get("schema") or key in _DESIGN_SCHEMAS):
+            return False
+        if entry.get("type") == "ai_authored":
+            return key in set(contract["design"]) | set(_DESIGN_SCHEMAS)
+        # Legacy files stay editable only where they already exist (migration/compat);
+        # new projects cannot create them through the design transaction.
+        return entry.get("type") == "legacy" and (root / entry["path"]).is_file()
+    allowed = {key for key in set(contract["design"]) | set(_DESIGN_SCHEMAS) | set(entries)
+               if _authorable(key)}
     if not isinstance(request, dict) or set(request) - {"artifacts", "operations", "expected_sha256"}:
         raise ValueError("expected artifacts, operations or expected_sha256")
     docs = copy.deepcopy(request.get("artifacts", {}))

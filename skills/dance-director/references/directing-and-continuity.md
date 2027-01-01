@@ -27,7 +27,8 @@
 导演构思               写 task/director-manuscript.md（Visual Directing Treatment，唯一艺术权威）：
                        视觉命题、观众体验、视觉母题、音乐戏剧结构、空间设计、
                        编舞弧线、全片镜头语法、剪辑语法、要被记住的画面；
-                       结构化 director_intent 块可写 legacy task/art-direction.json
+                       机器可读创作方向写在 task/reference-map.json 的 creative_direction
+                       （旧工程兼容 task/art-direction.json，新工程不创建）
        ↓
 表演与空间调度         先定人物在全片里怎么用空间、和镜头形成什么关系
        ↓
@@ -98,7 +99,7 @@
 |---|---|---|
 | Choreography Transition（舞蹈衔接） | 一个动作如何自然发展到下一个舞句 | `task/director-manuscript.md` 的动作衔接段落（动作库映射兼容时可写 `dance-composition.json`） |
 | Shot / Editorial Transition（镜头与剪辑转场） | 摄影机如何改变观察对象、构图、焦点与视觉信息 | 导演母稿的镜头设计与提示词；执行事实 `storyboard.json` 的 `transition_kind` |
-| Segment Boundary（生成段界） | 两个独立生成视频之间选真正一镜到底无缝（真实绑定同 Job 窗口化 / Extend / AddGuide）或标准影视转场（写清两侧第一帧；不要求精确继承身体状态与运动方向）；可选软参考仅作外观辅助 | `task/creative_decisions.json` 的 `boundaries[]` |
+| Segment Boundary（生成段界） | 两个独立生成视频之间选真正一镜到底无缝（真实绑定同 Job 窗口化 / Extend / AddGuide）或标准影视转场（写清两侧第一帧；不要求精确继承身体状态与运动方向）；可选软参考仅作外观辅助 | `task/director-manuscript.md` 的段界设计 + `task/storyboard.json` 的 `transition_kind` / `entry_preparation`；旧工程兼容 `task/creative_decisions.json` 的 `boundaries[]` |
 
 上一镜头以右手经过脸部收尾，下一镜头从右手特写开始、沿手臂、肩膀、侧脸重新揭示人物——这是剪辑设计，不等于「上一段右手在胸口、下一段右手也在胸口」的身体状态交接。两者可以同时成立，但不能互相冒充。
 
@@ -119,9 +120,9 @@
 |---|---|---|
 | 真实状态延续 | 同一人物、同一动作持续 | 实际状态输入：`runtime_refs`、绑定状态资产、目标状态关键帧或原生首帧/AddGuide/Extend；按 §2.4 与 `references/generation-continuity-policy.md` 落现有字段 |
 | 视觉匹配延续 | 不同人物或空间，但存在可见匹配 | 设计匹配的动作相位、姿态、方向、构图或光影，可配目标状态关键帧；在导演母稿与提示词写清匹配依据，执行字段声明 `transition_kind` |
-| 有意状态断开 | 独立段落、反差、时间跳跃 | 独立生成，在导演母稿/提示词或 `creative_decisions.boundaries` 写清断开依据；硬切不等于不要连续性，也不把所有切镜强制接上一段尾帧 |
+| 有意状态断开 | 独立段落、反差、时间跳跃 | 独立生成，在导演母稿/提示词写清断开依据（旧工程可兼容写 `creative_decisions.boundaries`）；硬切不等于不要连续性，也不把所有切镜强制接上一段尾帧 |
 
-以上设计写进 `task/director-manuscript.md` 与提示词，执行事实写 `storyboard.json` 的 `transition_kind`、`entry_preparation` 与 `creative_decisions.boundaries`（v2 最小 schema 不接收 `start_state`/`end_state`/`handoff_point`/`cut_reason` 等艺术字段），参考权责仍用 `director_intent.reference_inputs` 的 `applicable_targets`，不新增镜头组合字段或转场模板。
+以上设计写进 `task/director-manuscript.md` 与提示词，执行事实写 `storyboard.json` 的 `transition_kind`、`entry_preparation`（旧工程才另读 `creative_decisions.boundaries`；v2 最小 schema 不接收 `start_state`/`end_state`/`handoff_point`/`cut_reason` 等艺术字段），参考权责用 `task/reference-map.json` 的 `creative_direction.reference_inputs[].applicable_targets`（旧工程兼容 `art-direction.json` 的 `director_intent.reference_inputs`），不新增镜头组合字段或转场模板。
 
 ### 2.4 每段的四种权威分开
 
@@ -186,8 +187,8 @@ python -I -X utf8 -B dance-quality-system/selfcheck.py
 **质量系统（`dance-quality-system/`）是本流程的正式中间层，不是可选设计稿。** 权威产物：
 `task/director-manuscript.md`（艺术唯一源）、`task/storyboard.json`（`storyboard/v2` 最小执行时间轴唯一源）、独立审核证据（`task/reviews/prompt-review-calls/`，G1 自检留在会话）、`knowledge_trace.json`（来源证据）；`art-direction.json` / `dance-composition.json` 仅在明确兼容或动作库 ID 映射时需要，不是必填权威。提示词格式与合同看 `python scripts/h3av.py check`（ERROR 自带 Path/Reason/Action）；作品是否成立看主导演自检、独立审核与用户判断，不写 `prompt_audit.json` 或 `art-review.md`。
 
-**创意决策（`task/creative_decisions.json`）与它们并列，不是附属说明。** 段间转场、普通参考图 / AddGuide 的路线选择、视觉特效、LoRA 与工作流能力匹配，逐项记录 `use / not_use / unsupported / needs_user_confirmation` 与理由；`not_use` 与 `use` 同样必须写理由（合同见 `references/creative-decisions.md`）。没有这份记录只说明导演没有留下「想过」的证据，评审可以据此提问；它不影响写提示词。
-其中 `lora` 段只写导演层判断；真正的强度与写入授权仍在 `task/lora_decision.json`（`LORA_DECISION.md`）。
+**创意决策直接体现在艺术母稿、提示词和实际执行绑定里，不要求另写决策账本。** 段间转场、普通参考图 / AddGuide 的路线选择、视觉特效、LoRA 与工作流能力匹配，在母稿与提示词写明艺术理由，执行事实落 `storyboard.json`、`reference-map.json`、`lora_decision.json` 与构建/能力配置；新工程不创建 `task/creative_decisions.json`。只有旧工程已保留该文件时才按 `references/creative-decisions.md` 兼容读取；没有这份文件不代表导演没有想过，评审直接看设计、提示词和真实绑定。
+其中 LoRA 的强度与写入授权只在 `task/lora_decision.json`（`LORA_DECISION.md`）。
 下游 `segment-plan.json` 必须由 `gen_build_config.py derive_dance_segments()` 从 `task/storyboard.json` 派生，不得让 AI 手工维护第二套时间轴或编舞真相（`dance-composition.json` 仅作可选兼容输入）。
 
 **切段与节拍的唯一依据是 `task/cuts_manifest.json`（audio-lyric-splitter 的产物），舞蹈提示词逐段从它生成。** 格式与真实样例一致：`meta` 写 `bpm / beat_sec / bar_sec / phrase_sec / first_downbeat_sec / min_sec / max_sec / target_sec / total_duration / segment_count / accent_legend`，`segments[]` 每段带 `id / seg / start / end / length / file / lyrics / lyric_events / beats[]`（`beats[].local` 是段内相对秒，`global` 是原曲秒，`k` 是拍序号，`accent` 取 `phrase / downbeat / onbeat / offbeat`）。写 `prompts/segNN.md` 时只从这份文件取事实：段时长取 `length`、拍点取 `beats[].local`、唱句与字位取 `lyric_events`；`segment-plan.json` 是它的下游适配（补 handoff、机位摘要、prompt_file），不得另造时间轴，也不另写 `time_contract.json`——总时长只看 `cuts_manifest.json` 的 `meta.total_duration`。

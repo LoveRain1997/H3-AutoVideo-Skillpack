@@ -24,7 +24,8 @@ if str(REPO / "tools") not in sys.path:
 
 ROUTES = ("dance", "drama", "motion_transfer", "galgame")
 AUTHORITY = {"ai_authored": "creative_source", "generated": "derived",
-             "review_output": "review", "runtime_output": "runtime"}
+             "review_output": "review", "runtime_output": "runtime",
+             "legacy": "legacy_compat"}
 STAGE_BY_SCOPE = {"design_only": "design", "prompts": "prompts",
                   "build": "build", "generate": "build"}
 
@@ -530,6 +531,10 @@ def scaffold_artifact(root: Path, route: str, artifact_id: str, *,
     """
     root = Path(root)
     descriptor = describe_artifact(root, route, artifact_id, scope=scope)
+    if descriptor.get("authority") == "legacy_compat" and not (root / descriptor["path"]).is_file():
+        raise ValueError(
+            f"{route}/{artifact_id} 是 legacy 兼容产物，新工程不再生成；"
+            "编舞与摄影设计写 task/director-manuscript.md，执行时间轴写 task/storyboard.json")
     facts = project_facts(root, route)
     if route == "galgame" and artifact_id == "renpy_script":
         import galgame_renpy as gr
