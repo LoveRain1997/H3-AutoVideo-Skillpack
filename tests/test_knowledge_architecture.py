@@ -766,6 +766,48 @@ class KnowledgeRelationNetwork(unittest.TestCase):
         cross = [r for r in res["results"] if r.get("cross_route")]
         self.assertTrue(all(r["state"] == "incompatible" for r in cross))
 
+    def test_entry_skills_and_selected_technical_dependencies(self):
+        import capability_engine as ce
+        index = ce.index_catalog(ce.load_catalog())
+        entry = (REPO / "SKILL.md").read_text(encoding="utf-8")
+        for name, spec in index["skills"].items():
+            with self.subTest(skill=name):
+                self.assertIn(name, entry)
+                self.assertTrue((REPO / spec["path"]).is_file())
+
+        cases = [
+            (["cf-workflow-analyzer"], ["cf-workflow-analyzer"]),
+            (["workflow-adapter"], ["cf-workflow-analyzer", "workflow-adapter"]),
+            (["workflow-adapter", "cf-workflow-analyzer"], ["cf-workflow-analyzer", "workflow-adapter"]),
+            (["creative.segment_planning"], ["video-segment-planner"]),
+        ]
+        for selected, expected in cases:
+            with self.subTest(selected=selected):
+                doc = ce.creative_call("drama", "technical request", selected, story_source="none")
+                self.assertEqual([r["skill"] for r in doc["planned"]], expected)
+                self.assertEqual(doc["execution"], "NOT_RUN")
+        audio = ["audio.voice_generation", "audio.sfx_generation"]
+        doc = ce.creative_call("drama", "sound design", audio)
+        self.assertEqual(doc["execution"], "NOT_RUN")
+        for cid in audio:
+            self.assertIn(cid, doc["technical_check"]["audio_implementations"])
+
+    def test_browse_global_vs_projectless_brief(self):
+        bare = self._cli("knowledge", "browse")
+        self.assertEqual(bare.returncode, 0, bare.stderr)
+        self.assertNotIn("assignments", json.loads(bare.stdout))
+        missing = self._cli("knowledge", "browse", "--brief", "one take")
+        self.assertEqual(missing.returncode, 2)
+        self.assertIn("--route", missing.stderr)
+        self.assertIn("--brief", missing.stderr)
+        shot = self._cli("knowledge", "browse", "--brief", "one take",
+                         "--route", "drama", "--story-source", "none")
+        self.assertEqual(shot.returncode, 0, shot.stderr)
+        doc = json.loads(shot.stdout)
+        self.assertEqual([s["skill"] for s in doc["assignments"]], ["drama-director"])
+        self.assertNotIn("story-developer", [s["skill"] for s in doc["planned"]])
+        self.assertEqual(doc["execution"], "NOT_RUN")
+
     def test_creative_call_compact_overview_and_domain_expansion(self):
         import capability_engine as ce
         doc = ce.creative_call("drama", "丰富运镜", [])

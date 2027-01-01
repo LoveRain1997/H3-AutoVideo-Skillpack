@@ -69,18 +69,21 @@ def sha256_of(p: Path) -> str:
     return hashlib.sha256(p.read_bytes()).hexdigest()
 
 
-def prompt_set_digest(root: Path, route: str | None = None) -> str | None:
+def prompt_set_digest(root: Path, route: str | None = None, *, targets=None) -> str | None:
     """Hash the current prompt set (path + normalized bytes), not a version label.
 
     The audit receipt used to say "prompts/seg01.md @ v1"; after the prompt was
     edited the receipt still said PASS.  Binding the receipt to this digest makes
     every edit invalidate the old audit until it is re-run.
     """
-    files: list[Path] = []
-    pdir = root / "prompts"
-    if pdir.is_dir():
-        files = (sorted(pdir.glob("scene*.md")) if route == "galgame" else
-                 sorted(pdir.glob("seg*.md")) + sorted(pdir.glob("job*.md")))
+    # Preserve the historical seg-before-job digest order for standard names.
+    if targets is None and route in ("dance", "drama", "motion_transfer", "galgame"):
+        targets = rc.target_paths(root, route)
+    if targets is None:
+        files = [p for pat in ("seg*.md", "job*.md") for p in sorted((root / "prompts").glob(pat))]
+    else:
+        files = sorted((root / rel for rel in targets if rel.endswith(".md")),
+                       key=lambda p: (not p.name.startswith("seg"), p))
     if not files:
         return None
     h = hashlib.sha256()
@@ -357,14 +360,13 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
         """
         target_paths = prompt_targets
         if route == "drama":
-            ordered = sorted(target_paths, key=rc._sequence_key)
             plan_path = root / "task/drama/drama-plan.json"
             try:
                 plan = json.loads(plan_path.read_text(encoding="utf-8-sig"))
             except (OSError, ValueError):
                 plan = None
-            locales = rc.drama_local_design(plan) if isinstance(plan, dict) else []
-            if isinstance(plan, dict) and len(locales) == len(ordered):
+            locales = dict(rc._drama_design_items(plan)) if isinstance(plan, dict) else {}
+            if isinstance(plan, dict) and locales.keys() == target_paths.keys():
                 metadata = {"plan_id", "project_id", "plan_version", "status",
                             "created_at", "updated_at", "input_hashes", "review_refs"}
                 global_rows = [row for row in rows if row.get("artifact_id") != "drama_plan"]
@@ -377,7 +379,7 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
                     "director_intent": intent_resolution.get("intent_sha256"),
                 }))
                 result = {}
-                for target, local in zip(ordered, locales):
+                for target, local in locales.items():
                     result[target] = digest_bytes(canonical({
                         "global": global_digest,
                         "target": target,
@@ -434,7 +436,7 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
         except ValueError:
             execution_sources["project.manifest.json"] = "INVALID"
     execution = review_job_inputs(root, route)
-    prompt_sha = prompt_set_digest(root, route)
+    prompt_sha = prompt_set_digest(root, route, targets=prompt_targets)
     effects = _prompt_effects(root, execution)
     if effects:
         payload["prompt_effects"] = effects
@@ -772,6 +774,12 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
     ctx["artifact_entries"] = contract["routes"][route].get("artifact_contract", {})
 
     # 1. artifact presence / schema
+    bound_prompts = []
+    if route in ("dance", "drama") and scope in ("prompts", "build", "generate"):
+        try:
+            bound_prompts = [rel for _, rel in rc.job_bindings(root, route, plan=plan_doc)]
+        except (ValueError, TypeError, KeyError, AttributeError) as exc:
+            res.add("prompts", "BLOCKED", str(exc), "E_PROMPT_NAME", error=True)
     for aid, entry, req in resolve_requirements(contract, route, scope, ctx):
         if entry.get("producer") == "check_deliverables":
             # The checker's own output: it exists by the end of this very run,
@@ -838,13 +846,11 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
             pat = Path(base).name
             files = sorted(parent.glob(pat)) if parent.is_dir() else []
             exists = bool(files)
-            if aid == "prompts" and route == "dance":
-                custom_prompts = _dance_custom_prompt_files(root)
-                if custom_prompts:
-                    missing_custom = [rel for rel in custom_prompts if not (root / rel).is_file()]
-                    exists = not missing_custom
-                    if missing_custom:
-                        spec = f"显式声明的提示词文件缺失: {', '.join(missing_custom[:4])}"
+            if aid == "prompts" and bound_prompts:
+                missing = [rel for rel in bound_prompts if not (root / rel).is_file()]
+                exists = not missing
+                if missing:
+                    spec = f"声明的提示词文件缺失: {', '.join(missing[:4])}"
         else:
             p = root / spec
             exists = p.is_file() or p.is_dir()
@@ -902,37 +908,9 @@ def check_route(root: Path, contract: dict, route: str, scope: str,
         files = sorted(pdir.glob(pat)) if pdir.is_dir() else []
         src = prompts_entry.get("count_source", "")
         expected = None
-        custom_files = None
+        custom_files = bound_prompts or None
         if src == "drama_plan.jobs" and plan_doc is not None:
             expected = sum(len(sc.get("jobs", [])) for sc in plan_doc.get("scenes", []))
-            bound = []
-            has_custom = False
-            idx = 0
-            for sc_row in plan_doc.get("scenes") or []:
-                for job in (sc_row.get("jobs") or []):
-                    if not isinstance(job, dict):
-                        continue
-                    idx += 1
-                    default_rel = f"prompts/job{idx:02d}.md"
-                    rel = job.get("prompt_path") or job.get("prompt_file") or default_rel
-                    if job.get("prompt_path") or job.get("prompt_file"):
-                        has_custom = True
-                    bound.append(str(rel))
-            if has_custom:
-                custom_files = bound
-        elif route == "dance" and (root / "task/storyboard.json").is_file():
-            try:
-                import dance_jobs
-                sb_doc = load_json(root / "task/storyboard.json")
-                d_jobs = dance_jobs.jobs_for_storyboard(sb_doc)
-                has_custom = any(
-                    j.get("prompt_file") not in (f"prompts/seg{int(j.get('segment_index') or 1):02d}.md",
-                                                 f"prompts/seg{int(j.get('segment_index') or 1):02d}-j{int(j.get('job_index') or 1):02d}.md")
-                    for j in d_jobs)
-                if has_custom:
-                    custom_files = [str(j["prompt_file"]) for j in d_jobs]
-            except Exception:
-                pass
         if custom_files is None and src in ("transfer_plan.segments", "story_master.asset_plan"):
             pc = prompt_contract.load_route_contract(route, contract=contract)
             expected = prompt_contract._expected_count(root, pc, None)
@@ -1396,27 +1374,6 @@ def review_execution_errors(root: Path, route: str) -> list[dict]:
         # Galgame self-review is a creative responsibility, not a persisted report gate.
         return []
     return [{"code": "E_PROMPT_AUDIT_ROUTE", "reason": "unknown review route " + str(route)}]
-
-
-def _dance_custom_prompt_files(root: Path) -> list[str]:
-    """非默认命名的显式 dance 提示词路径；全部默认命名时返回空列表。"""
-    sb_path = root / "task/storyboard.json"
-    if not sb_path.is_file():
-        return []
-    try:
-        import dance_jobs
-        jobs = dance_jobs.jobs_for_storyboard(load_json(sb_path))
-    except Exception:
-        return []
-    custom = []
-    for job in jobs:
-        rel = str(job.get("prompt_file") or "").strip()
-        sidx = int(job.get("segment_index") or 1)
-        jidx = int(job.get("job_index") or 1)
-        defaults = {f"prompts/seg{sidx:02d}.md", f"prompts/seg{sidx:02d}-j{jidx:02d}.md"}
-        if rel and rel not in defaults:
-            custom.append(rel)
-    return custom
 
 
 def _check_prompt_naming(root: Path, res: Result) -> None:

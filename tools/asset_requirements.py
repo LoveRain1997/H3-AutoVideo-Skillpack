@@ -384,7 +384,7 @@ def _scope_values(rec: dict) -> list[str]:
     elif isinstance(eff, str) and eff:
         values.append(eff)
     scope = rec.get("scope")
-    if isinstance(scope, str) and scope:
+    if not values and isinstance(scope, str) and scope:
         values.append(scope)
     return values
 
@@ -527,6 +527,8 @@ def _job_views(plan: dict | None) -> dict[str, dict]:
                 "characters": chars,
                 "frame_characters": frame_chars,
                 "explicit_character_ids": explicit_char_ids,
+                "identity_selection": any("reference_character_ids" in holder
+                                          for holder in [job] + job_shots if isinstance(holder, dict)),
                 "props": props,
                 "declared_props": declared_props,
                 "location_asset_id": scene.get("location_asset_id"),
@@ -1417,8 +1419,7 @@ def fulfill(root: Path, requirement_id: str, file: str | Path, *, asset_id: str 
     target_jobs = sorted(set(str(x) for x in (jobs if jobs is not None else req.get("jobs") or []) if x))
     target_scenes = sorted(set(str(x) for x in (req.get("scenes") or []) if x))
     if kind == "character_identity":
-        # Identity assets are reused across jobs/episodes; build's visibility
-        # filter (character_id + frame_subjects) keeps off-screen characters out.
+        # Available for reuse. drama_binding.scoped projects actual Job assignments.
         effective_scope = ["all"]
     elif kind == "scene_environment" and target_scenes:
         effective_scope = [f"scene:{sid}" for sid in target_scenes]
@@ -1670,11 +1671,11 @@ def _asset_view_token(asset: dict) -> str | None:
     return str(view_role)
 
 
-def derive_job_reference_ids(plan: dict, doc: dict | None) -> dict[str, list[str]]:
+def derive_job_reference_ids(plan: dict, doc: dict | None, *, views=None) -> dict[str, list[str]]:
     """Derive per-Job reference ids from explicit director design declarations.
 
     Only binds what the director explicitly declared for the Job/scene:
-    ``scene_views`` (no implicit master), on-screen ``frame_subjects`` identity,
+    ``scene_views`` (no implicit master), ``reference_character_ids`` identity,
     explicit state/prop asset IDs (``state_timeline`` / ``reference_asset_ids`` /
     ``reference_ids``), reference-map bindings (``per_segment``, ``references``)
     and scopes explicitly naming this Job or its Shots. Never auto-injects scene
@@ -1682,7 +1683,7 @@ def derive_job_reference_ids(plan: dict, doc: dict | None) -> dict[str, list[str
     """
     if not isinstance(plan, dict) or not isinstance(doc, dict):
         return {}
-    views = _job_views(plan)
+    views = _job_views(plan) if views is None else views
     if not views:
         return {}
     assets = [a for a in (doc.get("assets") or []) if isinstance(a, dict)]
@@ -1741,10 +1742,11 @@ def derive_job_reference_ids(plan: dict, doc: dict | None) -> dict[str, list[str
     per_segment = doc.get("per_segment") or {}
     global_tokens = ("all", "全片", "*")
 
+    # Legacy plans without any identity selection still reuse registered visible identities.
+    explicit = any(v["identity_selection"] for v in views.values())
     out: dict[str, list[str]] = {jid: [] for jid in views}
     for jid, view in views.items():
-        identity_chars = {str(c) for c in (view.get("frame_characters") or set()) if c}
-        identity_chars.update(view.get("explicit_character_ids") or ())
+        identity_chars = view["explicit_character_ids" if explicit else "frame_characters"]
         state_ids = set(view.get("state_ids") or []) | set((view.get("visual_state_ids") or {}).keys())
         declared_props = set(view.get("declared_props") or [])
         loc = view.get("location_asset_id")
@@ -1792,7 +1794,9 @@ def derive_job_reference_ids(plan: dict, doc: dict | None) -> dict[str, list[str
                 continue
             cid = asset.get("character_id")
             hit = False
-            if cid and str(cid) in identity_chars:
+            if (cid and str(cid) in identity_chars and any(r.startswith("identity") for r in aroles)
+                    and asset.get("state_key") in (None, "", "base")
+                    and (not asset.get("effective_scope") or _scope_hits_any(asset, {jid}, scene_id))):
                 hit = True
             elif aid and aid in (state_ids | declared_props):
                 hit = True

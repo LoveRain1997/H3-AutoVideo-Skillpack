@@ -174,13 +174,9 @@ def compose_audit(project: Path, route: str, *, include_source_text=False) -> tu
         raise ValueError("no current prompt set")
     prefix = {"drama": "job", "galgame": "scene"}.get(route, "seg")
     all_prompts = sorted(project / name for name in basis["review_targets"])
-    dance_names = None
-    if route == "dance":
-        import dance_jobs
-        jobs = dance_jobs.jobs_for_root(project)
-        if any(not j["legacy_single_job"] for j in jobs):
-            dance_names = {Path(j["prompt_file"]).name for j in jobs}
-    if not all_prompts or (dance_names is None and any(
+    from prompt_master import job_bindings
+    declared = {name for _, name in job_bindings(project, route)}
+    if not all_prompts or (not declared and any(
             not re.fullmatch(prefix + r"\d+\.md", p.name) for p in all_prompts)):
         raise ValueError("wrong route or malformed prompt filenames")
     entries = cd.load_json(cd.CONTRACT)["routes"][route]["artifact_contract"]
@@ -192,12 +188,12 @@ def compose_audit(project: Path, route: str, *, include_source_text=False) -> tu
     # Reuse the declared generation-unit count (not the number of Shots).
     from h3_rules import prompt_contract
     pc = prompt_contract.load_route_contract(route)
-    expected = (len(dance_names) if dance_names is not None else
+    expected = (len(declared) if declared else
                 prompt_contract._expected_count(project, pc, None) if pc else None)
     if expected is None or expected <= 0 or len(all_prompts) != expected:
         raise ValueError(f"whole-work review needs all {expected} declared prompts; found {len(all_prompts)}")
-    expected_names = dance_names or {f"{prefix}{n:02d}.md" for n in range(1, expected + 1)}
-    if {p.name for p in all_prompts} != expected_names:
+    expected_names = declared or {f"prompts/{prefix}{n:02d}.md" for n in range(1, expected + 1)}
+    if set(basis["review_targets"]) != expected_names:
         raise ValueError("prompt filenames do not cover the declared generation sequence")
     import review_coverage as rc
     if include_source_text:

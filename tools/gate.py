@@ -155,8 +155,19 @@ def gate_detect_stage(root: Path, route: str) -> tuple[str, str]:
         if (root / "game/script.rpy").is_file():
             return "final", "Ren'Py 剧情脚本 game/script.rpy 已产出，按实际交付范围复核 game/*.rpy、资产与 G10"
         return "prompts", "story-master 已产出，game/script.rpy 待编写"
-    pat = GATE_PROMPT_PATTERN.get(route, "prompts/*.md")
-    prompts = sorted((root / "prompts").glob(Path(pat).name)) if (root / "prompts").is_dir() else []
+    from prompt_master import job_bindings
+    try:
+        bindings = job_bindings(root, route)
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        return "design", f"无法解析提示词清单（{plan}）：{exc}"
+    if bindings:
+        prompts = [root / rel for _, rel in bindings]
+        missing = [p.name for p in prompts if not p.is_file()]
+        if missing:
+            return "prompts", f"缺少 {len(missing)} 份执行提示词：{', '.join(missing[:4])}"
+    else:
+        pat = GATE_PROMPT_PATTERN.get(route, "prompts/*.md")
+        prompts = list((root / "prompts").glob(Path(pat).name))
     if not prompts:
         return "prompts", f"plan 在位（{plan}）但无提示词文件"
     if not (root / "project.json").is_file():

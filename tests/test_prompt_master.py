@@ -147,6 +147,107 @@ class PromptMasterSplitTests(unittest.TestCase):
                              {"prompts/seg01-j01.md", "prompts/seg01-j02.md"})
 
 
+    def test_custom_names_stay_bound_across_split_format_and_review(self):
+        import check_deliverables as cd
+        import review_coverage as rc
+        import final_format
+        from h3_rules import prompt_contract
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            plan = {"scenes": [{"jobs": [
+                {"job_id": "J01", "prompt_path": "prompts/zeta.md", "duration_seconds": 2},
+                {"job_id": "J02", "duration_seconds": 3},
+                {"job_id": "J03", "prompt_file": "prompts/alpha.md", "duration_seconds": 4}]}]}
+            write_json(root / "task/drama/drama-plan.json", plan)
+            master = root / pm.MASTER_REL
+            master.parent.mkdir()
+            master.write_text("".join(
+                f"<!-- JOB: J0{i} -->\nduration: {i+1}\n## H3 BODY\nbody {i}\n"
+                for i in (3, 1, 2)), encoding="utf-8")
+            pm.split_master(root)
+            expected = ["prompts/zeta.md", "prompts/job02.md", "prompts/alpha.md"]
+            targets = rc.targets(root, "drama")
+            self.assertEqual(set(targets), set(expected))
+            self.assertEqual(rc._review_order(root, "drama", targets), expected)
+            local = rc._drama_local_map(plan, targets)
+            self.assertEqual([local[p]["job"]["job_id"] for p in expected], ["J01", "J02", "J03"])
+            digest = cd.prompt_set_digest(root, "drama")
+            master.write_text("working notes", encoding="utf-8")
+            self.assertEqual(digest, cd.prompt_set_digest(root, "drama"))
+            (root / expected[0]).write_text("duration: 2\n## H3 BODY\nchanged\n", encoding="utf-8")
+            self.assertNotEqual(digest, cd.prompt_set_digest(root, "drama"))
+            result = final_format.collect(root)
+            self.assertNotIn("E_NAME_SEQUENCE", str(result))
+            self.assertNotIn("E_COUNT_MISMATCH", str(result))
+            (root / expected[1]).rename(root / "prompts/job04.md")
+            issues = prompt_contract.validate_design(root, "drama")
+            self.assertIn("E_COUNT_MISMATCH", {issue.code for issue in issues})
+            self.assertIn("E_PROMPT_NAME", {issue.code for issue in issues})
+            self.assertEqual(rc._drama_local_map(plan, ["prompts/job04.md"]), {})
+
+    def test_dance_custom_name_is_checked_by_both_standalone_rules(self):
+        import review_coverage as rc
+        import final_format
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            board = dance_board([{"id": "SEG01-J01", "shots": ["SEG01-SH01", "SEG01-SH02", "SEG01-SH03"],
+                                  "prompt_file": "prompts/intro.md"}])
+            write_json(root / "task/storyboard.json", board)
+            master = root / pm.MASTER_REL
+            master.parent.mkdir()
+            master.write_text("<!-- JOB: SEG01-J01 -->\n## H3 BODY\none\n", encoding="utf-8")
+            pm.split_master(root)
+            self.assertEqual(list(rc.targets(root, "dance")), ["prompts/intro.md"])
+            import gate
+            (root / "task/director-manuscript.md").write_text("direction", encoding="utf-8")
+            write_json(root / "project.json", {"mode": "dance"})
+            self.assertEqual(gate.gate_detect_stage(root, "dance")[0], "preflight")
+            result = final_format.collect(root)
+            for code in ("E_NO_SEGMENTS", "E_FIELD_NO_SEGMENTS", "E_NAME_SEQUENCE", "Traceback"):
+                self.assertNotIn(code, str(result))
+
+    def test_force_never_replaces_source_or_unrelated_files(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            master = root / pm.MASTER_REL
+            master.parent.mkdir()
+            text = "<!-- JOB: J01 -->\nbody\n"
+            master.write_text(text, encoding="utf-8")
+            for rel in ("../prompts/out.md", "/prompts/out.md", "task/director-manuscript.md",
+                        "prompts/a.json", pm.MASTER_REL):
+                with self.subTest(rel=rel):
+                    write_json(root / "task/drama/drama-plan.json", {"scenes": [
+                        {"jobs": [{"job_id": "J01", "prompt_file": rel}]}]})
+                    with self.assertRaises(pm.PromptMasterError):
+                        pm.split_master(root, force=True)
+                    self.assertEqual(master.read_text(encoding="utf-8"), text)
+            self.assertFalse((root / "prompts/out.md").exists())
+
+    def test_split_rolls_back_previous_job_on_second_write_failure(self):
+        from unittest.mock import patch
+        import os
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            drama_root(root)
+            master = root / pm.MASTER_REL
+            master.parent.mkdir()
+            master.write_text("<!-- JOB: J01 -->\nnew\n<!-- JOB: J02 -->\nsecond\n", encoding="utf-8")
+            first = root / "prompts/job01.md"
+            first.write_bytes(b"original\r\n")
+            replace = os.replace
+
+            def fail_second(src, dst):
+                if Path(dst).name == "custom-j02.md":
+                    raise PermissionError("busy")
+                return replace(src, dst)
+
+            with patch("os.replace", side_effect=fail_second):
+                with self.assertRaisesRegex(pm.PromptMasterError, "busy"):
+                    pm.split_master(root, force=True)
+            self.assertEqual(first.read_bytes(), b"original\r\n")
+            self.assertEqual(set(first.parent.iterdir()), {master, first})
+
+
 class WritingContextFactsTests(unittest.TestCase):
     def test_music_facts_filter_current_segment_and_time_only(self):
         with tempfile.TemporaryDirectory() as td:

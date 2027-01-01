@@ -78,8 +78,8 @@ def parse_front(text: str) -> dict:
 
 
 def audit(root: Path, prompts_dir: Path, rep: Report) -> dict:
-    files = sorted([p for p in prompts_dir.glob("*.md")
-                    if re.fullmatch(r"(?:seg|job)\d{2,3}(?:-j\d{2,3})?\.md", p.name, re.I)])
+    from prompt_master import dance_prompt_files
+    files = dance_prompt_files(root, prompts_dir)
     facts = {"segments": len(files), "total_seconds": 0.0,
              "timecode_styles": Counter(),
              "chain_ids": []}

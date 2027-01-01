@@ -48,7 +48,7 @@ Single-Input Creative Upgrade。所有创作共享的入口行为，不是新业
 
 ## 阶段执行卡
 
-先判断用户要交付什么，而不是先创建工程或安装模型。完整素材不是完整故事；全自动仅改变交互方式，不减少阶段，也不等于用户已确认。
+先判断交付物。无工程联合试排的 `--route` 只用 `dance`、`drama`、`motion_transfer`、`galgame`、`music`。故事开发、单独出图、线稿、工具接入与审片直接读专业入口，不把任务标签当路线参数。已有工程沿用原路线。全自动不替代确认或授权。
 
 | 用户目的与输入 | 路线及下一步 |
 |---|---|
@@ -61,6 +61,13 @@ Single-Input Creative Upgrade。所有创作共享的入口行为，不是新业
 | 舞蹈、已有音乐或歌词驱动编舞、卡点或无音乐正向编舞 | `dance` → `dance-director` 依据全曲与素材统一编舞和摄影 |
 | 小说只改编剧本 | `story-developer` 交付完整剧本即停，不进入视频工程 |
 | 完整剧本要制作视频或明确角色短片 | `drama` → `drama-director` 统一整集设计；原文事实与选角按需查 `novel-to-assets` |
+| 开放短片、单镜头、非叙事街景或纯动作场面 | `drama` → `drama-director`，试排用 `--story-source none`。从画面变化、调度和声音入手，不强加人物、故事或对白 |
+| 对打、武侠、动作特效 | AI 按时间轴选择主责。原创打斗归 `drama`，音乐主导的编舞归 `dance`，源片动作锁定归 `motion_transfer`。交锋读[武打调度](../../references/film-directing-knowledge/COMBAT-CHOREOGRAPHY.md)，涉及雨水、光效等因果另读[视效导演](../../references/film-directing-knowledge/VFX-DIRECTING.md)，区分现场表现与后期制作。用户无需点名技法，知识命中不证明引擎能执行 |
+| 指定画风或询问风格锁定 | 先查[风格包索引](../../references/style-packs/INDEX.md)的适用与排除条件，例如水墨武侠。无检索命中不代表没有风格包，项目采用遵守 L3 选择及镜头范围 |
+| 旁白、配音、环境声或事件音效 | 原路线导演先划分原声、H3 原生声与外部声，按需查[声音设计](../drama-director/references/audio-direction.md)。外部配音用 `audio.voice_generation`，环境及事件用 `audio.sfx_generation`。仅设计不生产，生成前核实授权，保留锁定音轨 |
+| 用户自带 ComfyUI 工作流 | `execution.workflow_analysis` → `cf-workflow-analyzer` 只读核实 API 格式、输入输出与连线。仅分析到此停止。要求接入才交 `workflow-adapter` 做 `image_map` / `video_map`，不猜节点或启动工作流 |
+| 已有镜头需拆段、规划长镜窗口或切音频 | `creative.segment_planning` → `video-segment-planner` 根据实际帧率、引擎边界与镜头时间轴映射 Job，技术分段不新增剪辑切点 |
+| 已有成片要求审查、找问题或返修 | [审核政策](../../REVIEW_POLICY.md) → 原路线导演。按授权检查实际影音与母稿的差异，标明受影响时间范围，区分已见事实与推测。只诊断不改片，返修限于授权范围 |
 | 目标音乐主导，可取舍源镜、重排节奏并原创编舞 | `dance` → `dance-director` 的 [fusion](../../core/quality/mv-directing.md#1a-先定谁的时间轴再做素材驱动的创意强化)，`video-reverse` 辅助取证 |
 | 参考视频反推、动作迁移、换人替换、翻拍/重制（动作迁移与翻拍） | `motion_transfer` → `video-reverse`：先判动作迁移 vs 翻拍；固定动作迁移走 §6B 模板，改动作/表情/分镜/剪辑走逐镜翻拍规范；源视频逐个分析、联合分析后再编译 |
 | 按需多格专业导演分镜 | `storyboard-lineart`：普通镜头不生图；只有显式 `lineart_keyframes` 才用通用 assets 生成中性人体代理 Cinematic Storyboard Lineart 并登记；不二次拼版；仅显式绑定 `reference-map.json` 才作 `camera_composition` 软参考 |

@@ -34,70 +34,73 @@ def _read_json(path: Path):
 
 
 def _safe_rel(root: Path, raw: str, *, error_label: str) -> str:
-    rel = Path(str(raw).replace("\\", "/")).as_posix().lstrip("./")
-    target = (root / rel).resolve()
-    if not rel or Path(rel).is_absolute() or not target.is_relative_to(root):
+    path = Path(str(raw).strip().replace("\\", "/"))
+    if (not path.name or path.anchor or ".." in path.parts or ":" in str(path)
+            or (root / path).resolve() != root / path):
         raise PromptMasterError(f"{error_label} 不是工程内相对路径：{raw!r}")
-    return rel
+    return path.as_posix()
+
+
+def job_bindings(root, route, *, plan=None, board=None):
+    """Execution order and names from the route's own Job resolver, including missing files."""
+    root = Path(root).resolve()
+    if route == "drama":
+        from drama_binding import job_prompt_rel
+        if plan is None:
+            plan = _read_json(root / "task/drama/drama-plan.json")
+        jobs = [job for scene in (plan or {}).get("scenes") or [] if isinstance(scene, dict)
+                for job in scene.get("jobs") or [] if isinstance(job, dict)]
+        pairs = [(job.get("job_id") or job.get("id"), job_prompt_rel(job, i))
+                 for i, job in enumerate(jobs, 1)]
+    elif route == "dance":
+        import dance_jobs
+        jobs = (dance_jobs.jobs_for_root(root) if board is None
+                else dance_jobs.jobs_for_storyboard(board))
+        pairs = [(job["id"], job["prompt_file"]) for job in jobs]
+    else:
+        return []
+    seen = set()
+    bindings = []
+    for jid, raw in pairs:
+        rel = _safe_rel(root, raw, error_label=f"{jid} 的 prompt_file")
+        if not rel.startswith("prompts/") or is_master_prompt_file(rel) or not rel.endswith(".md"):
+            raise PromptMasterError(f"{jid} 的执行提示词必须是 prompts/ 内独立的 Markdown 文件：{rel}")
+        if Path(rel) in seen:
+            raise PromptMasterError(f"多个 Job 指向同一提示词文件：{rel}")
+        seen.add(Path(rel))
+        bindings.append((jid, rel))
+    return bindings
+
+
+def dance_prompt_files(root, directory):
+    """Keep standalone checks usable for legacy folders and include every bound Job."""
+    root, directory = Path(root), Path(directory)
+    files = sorted(p for p in directory.glob("*.md")
+                   if re.fullmatch(r"(?:seg|job)\d{2,3}(?:-j\d{2,3})?\.md", p.name, re.I))
+    if directory.resolve() != (root / "prompts").resolve():
+        return files
+    bound = [root / rel for _, rel in job_bindings(root, "dance") if (root / rel).is_file()]
+    return list(dict.fromkeys(bound + files))
 
 
 def declared_prompt_targets(root) -> dict[str, str]:
-    """Map every declared Job/Segment id to its execution prompt file.
-
-    Reuses the existing drama-plan / storyboard contracts; no second job registry is created.
-    """
-    root = Path(root).resolve()
-    plan = _read_json(root / "task/drama/drama-plan.json")
-    if isinstance(plan, dict):
-        targets: dict[str, str] = {}
-        index = 0
-        for scene in plan.get("scenes") or []:
-            if not isinstance(scene, dict):
-                continue
-            for job in scene.get("jobs") or []:
-                index += 1
-                if not isinstance(job, dict):
-                    continue
-                jid = job.get("job_id") or job.get("id")
-                if not jid:
-                    continue
-                raw = (job.get("prompt_path") or job.get("prompt_file")
-                       or f"prompts/job{index:02d}.md")
-                rel = _safe_rel(root, raw, error_label=f"{jid} 的 prompt_file")
-                if jid in targets:
-                    raise PromptMasterError(f"drama-plan 中 Job 重复：{jid}")
-                if rel in targets.values():
-                    raise PromptMasterError(f"drama-plan 中多个 Job 指向同一提示词文件：{rel}")
-                targets[str(jid)] = rel
-        if targets:
-            return targets
-
-    board = _read_json(root / "task/storyboard.json")
-    if isinstance(board, dict):
-        try:
-            import dance_jobs
-            jobs = dance_jobs.jobs_for_storyboard(board)
-        except Exception as exc:  # noqa: BLE001 - surface the existing validator message
-            raise PromptMasterError(f"storyboard.json 的 Job 清单无法解析：{exc}") from exc
-        targets = {}
-        for job in jobs or []:
-            jid = str(job.get("id") or "")
-            rel_raw = str(job.get("prompt_file") or "")
-            if not jid or not rel_raw:
-                continue
-            rel = _safe_rel(root, rel_raw, error_label=f"{jid} 的 prompt_file")
-            if jid in targets:
-                raise PromptMasterError(f"storyboard.json 中 Job 重复：{jid}")
-            if rel in targets.values():
-                raise PromptMasterError(f"storyboard.json 中多个 Job 指向同一提示词文件：{rel}")
-            targets[jid] = rel
-        if targets:
-            return targets
-
-    raise PromptMasterError(
-        "无法定位工程提示词清单：需要 task/drama/drama-plan.json 的 scenes[].jobs[] "
-        "或 task/storyboard.json 的段/Job 定义"
-    )
+    """Split only to dedicated prompt files. An incomplete plan is never a partial split."""
+    try:
+        root = Path(root)
+        mode = (_read_json(root / "project.manifest.json") or {}).get("mode")
+        if not mode:
+            mode = "drama" if (root / "task/drama/drama-plan.json").is_file() else "dance"
+        pairs = job_bindings(root, mode)
+    except (ValueError, TypeError, KeyError, AttributeError) as exc:
+        raise PromptMasterError(f"Job 清单无法解析：{exc}") from exc
+    if not pairs:
+        raise PromptMasterError("无法定位工程提示词清单：需要 drama-plan.json 或 storyboard.json")
+    targets = {}
+    for jid, rel in pairs:
+        if not jid or str(jid) in targets:
+            raise PromptMasterError(f"Job 标识缺失或重复：{jid}")
+        targets[str(jid)] = rel
+    return targets
 
 
 def parse_master(text: str) -> list[tuple[str, str]]:
@@ -145,11 +148,8 @@ def split_master(root, *, master_rel: str = MASTER_REL, force: bool = False,
     root = Path(root).resolve()
     if not root.is_dir():
         raise PromptMasterError(f"工程目录不存在：{root}")
-    master_path = (root / master_rel).resolve()
-    if not Path(str(master_rel)).is_absolute() and master_path.is_relative_to(root):
-        master_display = master_path.relative_to(root).as_posix()
-    else:
-        master_display = str(master_rel)
+    master_display = _safe_rel(root, master_rel, error_label="母文件")
+    master_path = root / master_display
     if not master_path.is_file():
         raise PromptMasterError(f"母文件不存在：{master_rel}")
     try:
@@ -158,6 +158,8 @@ def split_master(root, *, master_rel: str = MASTER_REL, force: bool = False,
         raise PromptMasterError(f"母文件无法读取：{exc}") from exc
 
     targets = declared_prompt_targets(root)
+    if any(master_path == root / rel for rel in targets.values()):
+        raise PromptMasterError("母文件不能同时作为拆分目标")
     blocks = parse_master(master_text)
     master_ids = [jid for jid, _ in blocks]
     unknown = [jid for jid in master_ids if jid not in targets]
@@ -210,14 +212,15 @@ def split_master(root, *, master_rel: str = MASTER_REL, force: bool = False,
         result["status"] = "CONFLICT"
         return result
 
-    written = []
-    for row, (_, body) in zip(planned, blocks):
-        if row["action"] in ("create", "overwrite"):
-            target = root / row["prompt_file"]
-            target.parent.mkdir(parents=True, exist_ok=True)
-            with open(target, "w", encoding="utf-8", newline="\n") as handle:
-                handle.write(body)
-            written.append(row["prompt_file"])
-    result["written"] = written
+    outputs = {row["prompt_file"]: body.encode("utf-8")
+               for row, (_, body) in zip(planned, blocks)
+               if row["action"] in ("create", "overwrite")}
+    if outputs:
+        from artifact_compiler import _atomic_commit
+        try:
+            changes, _ = _atomic_commit(root, outputs)
+        except (OSError, ValueError, RuntimeError) as exc:
+            raise PromptMasterError(f"拆分提示词失败：{exc}") from exc
+        result["written"] = [item["path"] for item in changes if item["changed"]]
     result["status"] = "SPLIT"
     return result

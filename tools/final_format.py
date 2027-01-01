@@ -26,6 +26,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import engine_limits  # noqa: E402
 import dance_jobs  # noqa: E402
+from prompt_master import job_bindings  # noqa: E402
 from h3_rules.prompt_contract import parse_prompt, positive_picture_refs  # noqa: E402
 from h3_rules import drama, syntax  # noqa: E402
 
@@ -169,21 +170,25 @@ def check(root: Path, prompts: Path, plan: Path | None, r: R) -> None:
         plan_checks(plan_doc, r, engine=engine_limits.infer_engine(root))
     prompts, files, pat = collect_prompts(root, prompts)
     board = dance_jobs.read_storyboard(root) if plan_doc is None else None
-    explicit = dance_jobs.has_explicit_jobs(board)
-    if explicit:
-        try:
-            expected = [Path(job["prompt_file"]).name
-                        for job in dance_jobs.jobs_for_storyboard(board)]
-        except dance_jobs.DanceJobsError as exc:
-            r.fail("file-set", str(exc), "E_NAME_SEQUENCE")
-            return
-        actual = {f.name: f for f in files}
-        missing = sorted(set(expected) - actual.keys())
-        extra = sorted(actual.keys() - set(expected))
+    try:
+        if jobs and any(j.get("prompt_path") or j.get("prompt_file") for j in jobs):
+            expected = job_bindings(root, "drama", plan=plan_doc)
+            pat = "job*.md"
+        elif board and (root / "prompts").resolve() == prompts.resolve():
+            expected = job_bindings(root, "dance", board=board)
+        else:
+            expected = []
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        r.fail("file-set", str(exc), "E_NAME_SEQUENCE")
+        return
+    if expected:
+        ordered = [root / rel for _, rel in expected]
+        missing = [str(p) for p in ordered if not p.is_file()]
+        extra = sorted(str(p) for p in set(files).difference(ordered))
         if missing or extra:
             r.fail("file-set", f"missing={missing}, unexpected={extra}", "E_NAME_SEQUENCE")
             return
-        files = [actual[name] for name in expected]
+        files = ordered
     if not files:
         if plan_doc is not None:
             r.fail("file-set", f"plan exists but no segNN.md / jobNN.md under {prompts}",
@@ -199,7 +204,7 @@ def check(root: Path, prompts: Path, plan: Path | None, r: R) -> None:
     # {nn} expansion: zero-padded 2, 100+ widens to 3. Accept any sequential
     # numeric naming (job01..job99, job100..) not a fixed global width.
     nums = [int(re.sub(r"[^0-9]", "", n)) if re.sub(r"[^0-9]", "", n) else 0 for n in names]
-    if not explicit and nums != list(range(1, len(files) + 1)):
+    if not expected and nums != list(range(1, len(files) + 1)):
         r.fail("file-set", f"naming not {prefix}01..{prefix}NNN sequential: {names[:6]}…", "E_NAME_SEQUENCE")
     elif jobs and len(files) != len(jobs):
         r.fail("file-set", f"{len(files)} prompts vs {len(jobs)} jobs", "E_COUNT_MISMATCH")
@@ -244,8 +249,7 @@ def check(root: Path, prompts: Path, plan: Path | None, r: R) -> None:
         durations[f] = float(m.group(1)) if m else None
     if jobs:
         bad = []
-        for f, body in bodies.items():
-            idx = int(re.sub(r"[^0-9]", "", f.stem))
+        for idx, (f, body) in enumerate(bodies.items(), 1):
             if 0 < idx <= len(jobs) and durations[f] is not None:
                 if abs(durations[f] - float(jobs[idx - 1].get("duration_seconds") or 0)) > 0.05:
                     bad.append(f"{f.stem}:{durations[f]}!={jobs[idx-1].get('duration_seconds')}")
@@ -310,8 +314,7 @@ def check(root: Path, prompts: Path, plan: Path | None, r: R) -> None:
     # strictly increasing MM:SS.mmm cut inside the Job, and the count matches shot_refs.
     if job_mode:
         shot_bad = []
-        for f, body in bodies.items():
-            idx = int(re.sub(r"[^0-9]", "", f.stem))
+        for idx, (f, body) in enumerate(bodies.items(), 1):
             job = jobs[idx - 1] if jobs and 0 < idx <= len(jobs) else {}
             dur = durations.get(f)
             audit = drama.Audit()

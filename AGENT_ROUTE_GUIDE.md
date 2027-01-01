@@ -4,16 +4,21 @@
 
 ## 路线表
 
+括号内为联合试排的 `--route`。独立专业任务直接按[阶段执行卡](skills/intent-router/SKILL.md#阶段执行卡)选入口，不创建虚拟视频路线。
+
 | 路线 | 适用与主入口 | 默认交付 | 主来源 |
 | --- | --- | --- | --- |
-| 舞蹈 MV | 单/多人舞蹈、直播/舞台、非叙事节奏片 → `skills/dance-director/SKILL.md` | 设计稿或 H3 提示词；默认 `prompts` 范围 | 用户参考/BGM/编舞；`dance-choreography`、`h3-camera-director`、`h3-multimodal-prompt` |
-| 短剧 | 有剧情、对白、角色与场次的叙事片 → `skills/drama-director/SKILL.md` | 短剧方案或分镜/提示词；不默认配乐 | 用户剧本/角色/场次；`h3-camera-director`、`h3-multimodal-prompt` |
-| 动作迁移与翻拍 | 以参考视频为动作/镜头依据的重拍 → `skills/video-reverse/SKILL.md` 与 `intent-router` 的 `motion_transfer` | 反推方案或分段提示词 | 参考片、音乐、角色/场景参考 |
-| 音乐创作 | 歌曲、器乐、歌词、翻唱、改词 → `skills/music-director/SKILL.md` | 歌曲方案、歌词、Style/Audio 或音频 | 用户主题/歌词/参考曲/样音 |
+| 舞蹈 MV（`dance`） | 单/多人舞蹈、直播/舞台、非叙事节奏片 → `skills/dance-director/SKILL.md` | 设计稿或 H3 提示词；默认 `prompts` 范围 | 用户参考/BGM/编舞；`dance-choreography`、`h3-camera-director`、`h3-multimodal-prompt` |
+| 短剧（`drama`） | 叙事片、开放短片、无对白单镜头与原创对打 → `skills/drama-director/SKILL.md` | 短剧方案或分镜/提示词；不默认配乐 | 用户剧本/角色/场次；`h3-camera-director`、`h3-multimodal-prompt` |
+| 动作迁移与翻拍（`motion_transfer`） | 以参考视频为动作/镜头依据的重拍 → `skills/video-reverse/SKILL.md` 与 `intent-router` 的 `motion_transfer` | 反推方案或分段提示词 | 参考片、音乐、角色/场景参考 |
+| 音乐创作（`music`） | 歌曲、器乐、歌词、翻唱、改词 → `skills/music-director/SKILL.md` | 歌曲方案、歌词、Style/Audio 或音频 | 用户主题/歌词/参考曲/样音 |
 | 视觉资产/定妆 | 角色、场景、道具、风格设定 → `skills/asset-art-director/SKILL.md` | 设定方案或图像提示词；不因导航自动扩图 | 用户角色/风格/参考图 |
 | 分镜线稿 | 分镜网格、动作分解图、情节板 → `skills/storyboard-lineart/SKILL.md` | 线稿分镜方案或提示词 | 分镜/剧本/locator 设定 |
-| Galgame/视觉小说 | 分支叙事、角色对话、场景与配图 → `skills/galgame-director/SKILL.md` | 故事/分支/对白/视觉方案 | 设定集、大纲、分支需求 |
-| 动作/打斗/VFX 专项 | 按细分剧情显式选择的动作设计、武打、特效镜头 → 所属舞蹈/短剧导演路线 + 电影导演知识层（`COMBAT-CHOREOGRAPHY.md`、`DANCE-VFX.md`、`POST-PRODUCTION-VFX.md`） | 导演设计或镜头提示词 | 对应专业参考与动作证据 |
+| Galgame/视觉小说（`galgame`） | 分支叙事、角色对话、场景与配图 → `skills/galgame-director/SKILL.md` | 故事/分支/对白/视觉方案 | 设定集、大纲、分支需求 |
+| 动作/打斗/VFX 专项 | AI 按[阶段执行卡](skills/intent-router/SKILL.md#阶段执行卡)判断谁主导时间轴 | 动作和视效设计 | 武打、视效分别选读 |
+| 配音与音效 | 所属路线导演 → [声音设计](skills/drama-director/references/audio-direction.md) | 声音方案，按授权生产 | 原声、台词、环境及事件 |
+| 技术专项 | 自带 ComfyUI 工作流分析与适配、已有分镜分段 → [阶段执行卡](skills/intent-router/SKILL.md#阶段执行卡) | 接口事实、映射或分段 | 实际工作流、镜头表与引擎约束 |
+| 成片审查与修复 | [审核政策](REVIEW_POLICY.md)与原路线导演 | 问题定位，按委托返修 | 成片、交付约束及原稿 |
 | 通用 H3 提示词 | 已有明确镜头/参考/声音后写原生提示词 → `skills/h3-multimodal-prompt/SKILL.md` | 原生 H3 提示词 | 导演母稿、参考图/视频、Audio |
 | 学习与反推 | 从参考视频/优秀片段提取方法 → `skills/video-reverse/SKILL.md` | 反推报告或方法笔记 | 实际参考视频与抽帧证据 |
 

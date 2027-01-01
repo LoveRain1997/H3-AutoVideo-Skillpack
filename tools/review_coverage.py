@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 from h3_rules import prompt_contract
+from prompt_master import job_bindings
 import runtime_paths
 
 INDEPENDENT_VIDEO_ROUTES = frozenset({"dance", "drama"})
@@ -22,6 +23,8 @@ def target_paths(root, route):
         raise ValueError("unknown review route: " + str(route))
     patterns = ("scene*.md",) if route == "galgame" else ("seg*.md", "job*.md")
     paths = [p for pattern in patterns for p in (root / "prompts").glob(pattern) if p.is_file()]
+    if route in ("drama", "dance"):
+        paths.extend(root / rel for _, rel in job_bindings(root, route) if (root / rel).is_file())
     if route == "galgame":
         paths += [p for p in (root / "task/galgame/story-master.json", root / "task/galgame/assets.json",
                               root / "game/script.rpy") if p.is_file()]
@@ -179,6 +182,9 @@ def _review_order(root, route, targets):
             if len(set(names)) != len(names) or set(names) != set(targets):
                 raise ValueError("master/transfer-plan.json 与实际提示词集合不一致，请核对 prompt_file")
             return names
+    if route in ("drama", "dance"):
+        declared = [rel for _, rel in job_bindings(root, route) if rel in targets]
+        return declared + sorted(set(targets).difference(declared), key=_sequence_key)
     return sorted(targets, key=_sequence_key)
 
 
@@ -217,16 +223,10 @@ def _dependency_graph(root, route, targets, ordered):
     """Structured handoff/dependency graph; no semantic guessing from prose."""
     root = Path(root).resolve()
     ordered = list(ordered)
-    seq = {name: _sequence_key(name)[0] for name in ordered}
+    seq = {name: index for index, name in enumerate(ordered, 1)}
     meta = {name: {"index": seq[name], "id": Path(name).stem, "motion": set(),
                    "subjects": set(), "music_section": None, "scene": None,
                    "shots": set(), "lines": set()} for name in ordered}
-
-    def target_for_index(index):
-        for name in ordered:
-            if seq[name] == index:
-                return name
-        return None
 
     if route == "dance":
         storyboard = _json_doc(root, "task/storyboard.json") or {}
@@ -280,6 +280,7 @@ def _dependency_graph(root, route, targets, ordered):
                 for target in seg_target.get(item.get("segment_id")) or []:
                     meta[target]["music_section"] = str(section.get("id"))
     elif route == "drama":
+        from drama_binding import job_prompt_rel
         plan = _json_doc(root, "task/drama/drama-plan.json") or {}
         index = 0
         for scene_no, scene in enumerate(plan.get("scenes") or [], 1):
@@ -290,8 +291,10 @@ def _dependency_graph(root, route, targets, ordered):
                 scene_chars.update(_as_text_set(scene.get(key)))
             for job in scene.get("jobs") or []:
                 index += 1
-                target = target_for_index(index)
-                if target is None or not isinstance(job, dict):
+                if not isinstance(job, dict):
+                    continue
+                target = job_prompt_rel(job, index)
+                if target not in meta:
                     continue
                 meta[target]["id"] = str(job.get("job_id") or meta[target]["id"])
                 meta[target]["scene"] = str(scene_no)
@@ -600,7 +603,7 @@ def review_scope(root, basis, route, *, evidence=None):
                 context.add(other)
     handoffs = _handoffs_for(graph, required, context)
     return {"status": "REVIEW_REQUIRED", "review_mode": "incremental",
-            "required": stale, "context": sorted(context, key=_sequence_key),
+            "required": stale, "context": [p for p in ordered if p in context],
             "affected_handoffs": handoffs, "coverage": ev["coverage"], "evidence": ev,
             "g1_required": False, "g2_required": True, "g3_required": True}
 
@@ -631,7 +634,7 @@ def _artistic_brief(basis, route):
     return _artistic_text(brief)
 
 
-def drama_local_design(plan):
+def _drama_design_items(plan):
     """Ordered per-Job execution design slices for drama.
 
     Review requests keep timing, blocking state and execution contracts, not
@@ -659,7 +662,8 @@ def drama_local_design(plan):
         elif isinstance(value, str):
             yield value
 
-    rows = []
+    from drama_binding import job_prompt_rel
+    index = 0
     for scene in plan.get("scenes") or []:
         if not isinstance(scene, dict):
             continue
@@ -673,19 +677,27 @@ def drama_local_design(plan):
             profile_ids = {str(row["voice_profile_id"]) for row in scene_lines
                            if row.get("voice_profile_id")}
             profile_ids.update(token for token in tokens if token in profiles)
-            rows.append({
+            index += 1
+            yield job_prompt_rel(job, index), {
                 "scene": scene_slice,
                 "job": job_slice,
                 "dialogue_lines": scene_lines,
                 "voice_profiles": [profiles[pid] for pid in sorted(profile_ids) if pid in profiles],
-            })
-    return rows
+            }
+
+
+def drama_local_design(plan):
+    return [local for _, local in _drama_design_items(plan)]
 
 
 def _drama_local_map(plan, targets):
-    ordered = sorted(targets, key=_sequence_key)
-    locals_ = drama_local_design(plan) if isinstance(plan, dict) else []
-    return {target: local for target, local in zip(ordered, locals_)}
+    items = dict(_drama_design_items(plan))
+    result = {}
+    for target in targets:
+        rel = target if target in items else f"prompts/{target}.md"
+        if rel in items:
+            result[target] = items[rel]
+    return result
 
 
 def _drama_shared_context(plan, targets, included):
@@ -986,7 +998,7 @@ def _design_slices(root, route, targets, required):
     referenced IDs, avoiding repeated Scene payloads across Jobs.
     """
     root = Path(root).resolve()
-    ordered = sorted(targets, key=_sequence_key)
+    ordered = _review_order(root, route, targets)
     wanted = set(required)
     result = {}
     if route == "drama":
@@ -1160,7 +1172,7 @@ def verify_packet(raw, basis, route, root, *, evidence=None, scope=None):
                 raise ValueError("增量请求超出当前审核范围: " + ", ".join(sorted(outside)))
             expected_handoffs = list(scope["affected_handoffs"])
         else:
-            graph = _dependency_graph(root, route, targets, sorted(targets, key=_sequence_key))
+            graph = _dependency_graph(root, route, targets, _review_order(root, route, targets))
             expected_handoffs = _handoffs_for(graph, set(request_targets), set(context))
         if handoffs != expected_handoffs:
             raise ValueError("affected_handoffs 与当前依赖范围不一致")
@@ -1254,6 +1266,7 @@ def drama_job_focus(scene, job, shots, lines, start, end, clock, timeline, confl
 
 
 def _drama_shots(plan):
+    from drama_binding import job_prompt_rel
     from build_drama_job_context import _job_scene_window, _job_timeline
     lines = {line["line_id"]: line for line in plan.get("dialogue_lines", [])}
     rows = []
@@ -1265,7 +1278,7 @@ def _drama_shots(plan):
             start, end, clock = _job_scene_window(scene, job)
             timeline, _, conflicts = _job_timeline(scene, job, start, end)
             for row in drama_job_focus(scene, job, shots, lines, start, end, clock, timeline, conflicts):
-                rows.append(dict(row, job_id=job["job_id"], prompt=f"prompts/job{index:02d}.md"))
+                rows.append(dict(row, job_id=job["job_id"], prompt=job_prompt_rel(job, index)))
     return rows
 
 

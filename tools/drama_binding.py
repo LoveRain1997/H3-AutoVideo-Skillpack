@@ -71,11 +71,10 @@ def scoped(doc, plan):
             selected[job["job_id"]] = list(job.get("reference_ids") or [])
     # Job reference_ids is derived mechanically from director design and asset
     # relationships; legacy hand-written ids remain as an additional declaration.
-    try:
-        from asset_requirements import derive_job_reference_ids
-        derived = derive_job_reference_ids(plan, doc)
-    except Exception:
-        derived = {}
+    from asset_requirements import _job_views, derive_job_reference_ids
+    views = _job_views(plan)
+    explicit_identity = any(v["identity_selection"] for v in views.values())
+    derived = derive_job_reference_ids(plan, doc, views=views)
     for jid, ids in derived.items():
         if jid not in selected:
             continue
@@ -92,7 +91,11 @@ def scoped(doc, plan):
     candidates = Counter(link(row, "source") for row in assets if isinstance(row.get("role"), str))
     inferred = {}
     for i, asset in enumerate(assets):
-        if asset.get("effective_scope") or not isinstance(asset.get("role"), str):
+        role = asset.get("role")
+        reusable = (explicit_identity and isinstance(role, str) and role.startswith("identity")
+                    and asset.get("character_id") and not asset.get("keyframe_control")
+                    and asset.get("effective_scope") in (["all"], ["全片"], ["*"]))
+        if not isinstance(role, str) or (asset.get("effective_scope") and not reusable):
             continue
         key = link(asset, "source")
         if not key[0] or candidates[key] != 1:
@@ -110,7 +113,10 @@ def scoped(doc, plan):
             tokens.update(tag.split(":", 1)[1] for tag in scopes[jid])
             if not declared or tokens.intersection(declared):
                 jobs.append(jid)
-        if jobs:
+        if reusable:
+            # Narrow only this execution view, leaving the registered asset reusable.
+            assets[i] = dict(asset, effective_scope=jobs, scope=jobs)
+        elif jobs:
             inferred[i] = jobs
     # Per-Job scene view roles explicitly declared at Shot/Job level (scene_views);
     # never inject a default master view when the director did not declare it.
@@ -664,7 +670,7 @@ def job_prompt_rel(job, fallback_index):
     p = Path(rel)
     if not rel or p.is_absolute() or ".." in p.parts or re.match(r"^[A-Za-z]:", rel):
         raise ValueError(f"非法 prompt_file 相对路径：{rel!r}")
-    return rel
+    return p.as_posix()
 
 
 def _replace_h3_body(text, compiled_body):

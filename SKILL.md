@@ -1,6 +1,6 @@
 ---
 name: h3-autovideo-skillpack
-description: H3 AutoVideo 专业 AI 视频创作与制作入口：从一句话创意、故事/剧本、歌词/音乐、图片或参考视频出发，按用户目标主动发现能力与专业知识，覆盖故事开发、舞蹈与舞蹈 MV、短剧/剧集、动作迁移与翻拍、动作/打斗与视效设计、Galgame/互动叙事；统筹编舞、戏剧调度、表演、摄影/灯光、剪辑/声音/音乐、参考资产、首尾帧/关键帧/LoRA、H3 提示词、ComfyUI/Tela 执行、成片审查与修复。
+description: H3 AutoVideo 专业 AI 视频创作与制作入口：从一句话创意、故事/剧本、歌词/音乐、图片或参考视频出发，按用户目标主动发现能力与专业知识，覆盖故事开发、舞蹈与舞蹈 MV、短剧/剧集、动作迁移与翻拍、动作/打斗与视效设计、Galgame/互动叙事；统筹编舞、戏剧调度、表演、摄影/灯光、剪辑/声音/音乐、参考资产、首尾帧/关键帧/LoRA、H3 提示词、外部 ComfyUI 工作流分析与适配、H3 分段、TTS 配音与音效、ComfyUI/Tela 执行、成片审查与修复。
 ---
 
 # H3 AutoVideo 创作与生产入口
@@ -19,14 +19,15 @@ description: H3 AutoVideo 专业 AI 视频创作与制作入口：从一句话�
 
 - **故事与剧本**：故事种子、人物、世界观发展为完整故事包 → `story-developer`；小说或长剧本拆角色/场景/节段 → `novel-to-assets`。
 - **舞蹈 / MV**：整片命题、音乐结构与导演设计 → `dance-director`；编舞与动作链 → `dance-choreography`；摄影机与机位 → `h3-camera-director`；音乐事实 → `music-analysis`；歌曲/配乐/歌词 → `music-director`。
-- **短剧 / 剧集**：整集导演、剧情节奏、场面调度、表演与对白 → `drama-director`；镜头语言与连续性 → `h3-camera-director` / `h3-shot-continuity`；多模态提示词 → `h3-multimodal-prompt`。
+- **短剧 / 剧集 / 开放短片**：整集导演、剧情节奏、场面调度、表演与对白 → `drama-director`；镜头语言与连续性 → `h3-camera-director` / `h3-shot-continuity`；多模态提示词 → `h3-multimodal-prompt`。
 - **动作迁移 / 翻拍**：参考视频逐镜取证、动作拆解、保留与替换范围 → `video-reverse`；再按保留/重编范围接入舞蹈、短剧或迁移路线。
-- **动作 / 打斗与视效**：动作节奏、空间调度、武打与视效构思按所属舞蹈或短剧路线读取 [电影导演知识层](references/film-directing-knowledge/README.md)（如 `COMBAT-CHOREOGRAPHY`、`DANCE-VFX`、`POST-PRODUCTION-VFX`）；设计不等于已生成，执行仍按现有引擎能力与授权。
+- **动作 / 打斗与视效**由 AI 根据时间轴归属选主导演。原创对打、单镜头、舞蹈特效和源片迁移见[阶段执行卡](skills/intent-router/SKILL.md#阶段执行卡)。武打与 VFX 分开选读。指定水墨武侠等画风先查[风格包目录](references/style-packs/INDEX.md)，不自动加载案例。
 - **Galgame / 互动叙事**：路线、分支后果、状态与视觉小说演出 → `galgame-director`；Ren'Py 运行与构建 → `galgame-runtime`。
 - **视觉资产与前期**：角色身份/服装、场景、道具、开场关键帧、多视角与局部改绘 → `asset-art-director`；复杂调度线稿 → `storyboard-lineart`；参考权责与绑定 → `reference-mapper`。
-- **音乐与声音**：原创歌曲、配乐、歌词 → `music-director`；已有音乐的节拍与结构 → `music-analysis`；音频处理、修复、转写、分离、换声、扒谱按已登记能力选择，生成或处理前按权限确认。
-- **H3 视频生成与工程**：提示词、参考图、首尾帧、时间码关键帧与 LoRA 选择 → `h3-multimodal-prompt` / `reference-mapper`；构图、临时分段、构建、生成、续跑、字幕、合并与超分 → `python-script-generator` 与公共 CLI。
-- **审片与修复**：读取成片、帧表、切点与字幕事实后评审、定位问题并修改设计或提示词 → `dance-director` / `drama-director` 与现有审查入口；不把合同检查当艺术验收。
+- **音乐与声音**　原创配乐、歌词 → `music-director`，已有音乐分析 → `music-analysis`。角色配音、旁白与 TTS 查 `audio.voice_generation`，事件音效与环境声查 `audio.sfx_generation`。修复、转写、分离、换声、扒谱按已登记能力选择。
+- **H3 分段与执行**　提示词、参考槽、关键帧和 LoRA → `h3-multimodal-prompt` / `reference-mapper`。镜头映射到 Job、长镜窗口和音频切片 → `video-segment-planner`。构建、续跑、合并及后期 → `python-script-generator` 与公共 CLI。
+- **自带 ComfyUI 工作流**　分析接口 → [cf-workflow-analyzer](skills/cf-workflow-analyzer/SKILL.md)，需要接入时再交 [workflow-adapter](skills/workflow-adapter/SKILL.md)。
+- **成片审查与修复**　按[审核政策](REVIEW_POLICY.md)交原路线导演，基于可核实的画面、声音与切点定位问题。仅求诊断时到此停止。
 - **跨领域项目**：多业务关联交付 → `creative-orchestrator`；单领域任务不强制调用。
 
 ## 主动发现能力与专业知识
@@ -59,7 +60,7 @@ Skillpack 可以位于 Git 仓库、资产库/共享盘或任意安装根目录�
 ## 阶段恢复与执行
 
 - 每个新会话/压缩前发现 `task/reading-receipt.json`、`task/agent-progress.md`、`STAGE` 文件或 `task_context.json.stage`：从 `task advance` 返回的当前阶段与下一步 resume。
-- 推荐顺序：`status`（看环境/阶段）→ 选题与输入绑定 → `task advance P --json`（确认当前阶段、下一步、`task`、`section_queries`）→ 只读查询来源用 `task next P --json --brief` → 按阶段写入并 `--scope` 推进。`task advance` 推进失败时按其说明修复，不自创替代流程。
+- 推荐顺序：`status`（看环境/阶段）→ 选题与输入绑定 → `task advance P --json`（直接使用返回的 `task` 和下一步）→ 需核对来源时只读查询 `task next P --json --section sources` → 按阶段写入并 `--scope` 推进。`task advance` 推进失败时按其说明修复，不自创替代流程。
 - 每阶段以统一方式完成：读输入/参考 → 评估质量/可行性 → 写 `task/director-manuscript.md` → 运行 `python scripts/h3av.py check --project P --stage <阶段>` → 保存产物后用 `task advance` 或阶段交付入口推进。
 - `knowledge search --semantic "<完整专业问题>"` 用于创意/经验问题；精确术语用 `knowledge search <术语>`；需要能力事实用 `capability list --id`，不把语义命中当 Provider 能力权威。
 

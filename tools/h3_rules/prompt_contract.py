@@ -465,6 +465,14 @@ def validate_design(root: Path, route: str, *, plan: dict | None = None,
                       f"route-units 缺少 {route}.artifact_contract.prompts")]
 
     issues: list[Issue] = []
+    bindings = {}
+    if route in ("drama", "dance"):
+        from prompt_master import job_bindings
+        try:
+            bindings = {rel: i for i, (_, rel) in enumerate(
+                job_bindings(root, route, plan=plan), 1)}
+        except (ValueError, TypeError, AttributeError, KeyError) as exc:
+            issues.append(Issue("E_PROMPT_NAME", str(exc)))
     bc = build_config
     if bc is None:
         bc_path = root / "task" / "build-config.json"
@@ -482,7 +490,7 @@ def validate_design(root: Path, route: str, *, plan: dict | None = None,
             declared.extend(str(x.get("prompt_file")) for x in sc if isinstance(x, dict)
                             and x.get("prompt_file"))
         for value in declared:
-            if value != pc.filename_pattern:
+            if value != pc.filename_pattern and str(value).replace("\\", "/") not in bindings:
                 issues.append(Issue(
                     "E_PROMPT_NAME",
                     f"build-config.prompt_file={value!r} 与契约 {pc.filename_pattern!r} 不一致"))
@@ -491,73 +499,28 @@ def validate_design(root: Path, route: str, *, plan: dict | None = None,
     # prompts-master.md is the optional progressive-authoring container; never an execution prompt.
     files = sorted(p for p in pdir.glob("*.md")
                    if p.name.lower() != "prompts-master.md") if pdir.is_dir() else []
+    if bindings:
+        actual = {p.relative_to(root).as_posix() for p in files}
+        actual.update(rel for rel in bindings if (root / rel).is_file())
+        if not actual:
+            return issues
+        for rel in sorted(actual.difference(bindings)):
+            issues.append(Issue("E_PROMPT_NAME", f"{rel} 不属于当前 Job 清单", rel))
+        for rel, index in bindings.items():
+            if rel not in actual:
+                issues.append(Issue("E_COUNT_MISMATCH", f"缺少声明的提示词：{rel}", rel))
+                continue
+            issues.extend(validate_file(root / rel, pc))
+            issues.extend(validate_prompt_shots(root / rel, index, route, root, plan))
+        return issues
     if not files:
         return issues
-
-    explicit_jobs = []
-    if route == "dance":
-        try:
-            import dance_jobs
-            explicit_jobs = dance_jobs.jobs_for_root(root)
-        except Exception:
-            explicit_jobs = []
-        if explicit_jobs and not any(not j.get("legacy_single_job") for j in explicit_jobs):
-            explicit_jobs = []
-    if explicit_jobs:
-        expected_map = {job["prompt_file"]: job for job in explicit_jobs}
-        for path in files:
-            rel = path.relative_to(root).as_posix()
-            if rel not in expected_map:
-                issues.append(Issue("E_PROMPT_NAME",
-                                    f"{rel} 不属于当前多 Job 分镜的 prompt_file 清单", rel))
-                continue
-            issues.extend(validate_file(path, pc))
-            job = expected_map[rel]
-            issues.extend(validate_prompt_shots(path, int(job.get("job_index") or 1), route, root, plan))
-        missing = [rel for rel in expected_map if not (root / rel).is_file()]
-        for rel in missing:
-            issues.append(Issue("E_COUNT_MISMATCH", f"缺少多 Job 提示词：{rel}", rel))
-        if len(files) != len(expected_map) and not missing:
-            issues.append(Issue("E_COUNT_MISMATCH",
-                                f"{len(files)} 份提示词，契约要求 {len(expected_map)} 份（segment_plan）"))
-        return issues
-
-    # Explicitly declared prompt_file / prompt_path bindings may use custom names.
-    custom_prompts: dict[str, int] = {}
-    try:
-        if route == "dance":
-            import dance_jobs
-            for j in dance_jobs.jobs_for_root(root):
-                rel_pf = str(j.get("prompt_file") or "")
-                seg_idx, job_idx = int(j.get("segment_index") or 1), int(j.get("job_index") or 1)
-                defaults = {f"prompts/seg{seg_idx:02d}.md", f"prompts/seg{seg_idx:02d}-j{job_idx:02d}.md"}
-                if rel_pf and rel_pf not in defaults:
-                    custom_prompts[rel_pf] = seg_idx
-        else:
-            pdoc = plan
-            if pdoc is None and (root / "task/drama/drama-plan.json").is_file():
-                pdoc = json.loads((root / "task/drama/drama-plan.json").read_text(encoding="utf-8-sig"))
-            ordinal = 0
-            for sc in ((pdoc or {}).get("scenes") or []):
-                for j in (sc.get("jobs") or []):
-                    ordinal += 1
-                    pf = j.get("prompt_path") or j.get("prompt_file") if isinstance(j, dict) else None
-                    if pf:
-                        custom_prompts[str(pf).replace("\\", "/")] = ordinal
-    except Exception:
-        pass
 
     rx = _number_re(pc.filename_pattern)
     numbers: list[int] = []
     other_families: set[str] = set()
-    matched_custom: set[str] = set()
     for path in files:
         rel = path.relative_to(root).as_posix()
-        if rel in custom_prompts:
-            matched_custom.add(rel)
-            issues.extend(validate_file(path, pc))
-            issues.extend(validate_prompt_shots(path, custom_prompts[rel], route, root, plan))
-            continue
         m = rx.match(rel)
         if not m:
             issues.append(Issue("E_PROMPT_NAME",
@@ -577,20 +540,17 @@ def validate_design(root: Path, route: str, *, plan: dict | None = None,
             "prompts/ 下混放了不同路线的提示词命名："
             + "、".join(sorted(other_families))))
 
-    if numbers and not matched_custom:
+    if numbers:
         expected_seq = list(range(1, len(numbers) + 1))
         if sorted(numbers) != expected_seq:
             issues.append(Issue(
                 "E_PROMPT_SEQUENCE",
                 f"提示词序号必须从 01 连续；实际 {sorted(numbers)}"))
 
-    missing_custom = [rel for rel in custom_prompts if rel not in matched_custom]
-    for rel in missing_custom:
-        issues.append(Issue("E_COUNT_MISMATCH", f"缺少声明的提示词：{rel}", rel))
     expected = _expected_count(root, pc, plan)
-    if expected is not None and len(matched_custom) + len(numbers) != expected and not missing_custom:
+    if expected is not None and len(numbers) != expected:
         issues.append(Issue(
             "E_COUNT_MISMATCH",
-            f"{len(matched_custom) + len(numbers)} 份提示词，契约要求 {expected} 份（{pc.count_source}）"))
+            f"{len(numbers)} 份提示词，契约要求 {expected} 份（{pc.count_source}）"))
 
     return issues

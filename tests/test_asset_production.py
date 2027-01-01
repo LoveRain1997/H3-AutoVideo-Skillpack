@@ -339,6 +339,34 @@ class AssetProductionClosure(unittest.TestCase):
         new_gaps = {r["requirement_id"] for r in doc2["gaps"]}
         self.assertEqual(new_gaps, {"character_identity:CHAR-C"})
 
+    def test_visible_character_does_not_expand_director_identity_binding(self):
+        # Both shots show B. Only the first calls for B's reference.
+        self.plan["scenes"][0]["shots"][1]["reference_character_ids"].remove("CHAR-B")
+        (self.root / "task/drama/drama-plan.json").write_text(json.dumps(self.plan), encoding="utf-8")
+        self.fulfill_all()
+        refmap = json.loads((self.root / "task/reference-map.json").read_text(encoding="utf-8"))
+        identity = next(a for a in refmap["assets"] if a.get("asset_id") == "CHAR-B")
+        self.assertEqual(identity["effective_scope"], ["all"])
+        scoped = binding.scoped(refmap, self.plan)
+        bound = next(a for a in scoped["assets"] if a.get("asset_id") == "CHAR-B")
+        self.assertEqual(bound["effective_scope"], ["S01"])
+        self.assertEqual(identity["effective_scope"], ["all"])
+        derived = reqs.derive_job_reference_ids(self.plan, refmap)
+        self.assertIn("REF-CHAR-B", derived["S01"])
+        self.assertNotIn("REF-CHAR-B", derived["S02"])
+        slots, errors = binding.preview(self.root, self.plan)
+        self.assertEqual(errors, [])
+        self.assertIn("assets/images/char_b.png", [s["file"] for s in slots["S01"]])
+        self.assertNotIn("assets/images/char_b.png", [s["file"] for s in slots["S02"]])
+        # Moving the assignment must not regenerate B or inherit the original scope prose.
+        shots = self.plan["scenes"][0]["shots"]
+        shots[0]["reference_character_ids"].remove("CHAR-B")
+        shots[1]["reference_character_ids"].append("CHAR-B")
+        moved = reqs.derive_job_reference_ids(self.plan, refmap)
+        self.assertNotIn("REF-CHAR-B", moved["S01"])
+        self.assertIn("REF-CHAR-B", moved["S02"])
+        self.assertFalse(reqs.derive_requirements(self.root, self.plan)["gaps"])
+
     def test_reference_ids_derived_without_handwritten_job_field(self):
         self.fulfill_all(approve=True)
         refmap = json.loads((self.root / "task/reference-map.json").read_text(encoding="utf-8"))

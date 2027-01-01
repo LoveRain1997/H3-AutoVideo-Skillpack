@@ -35,6 +35,9 @@ from datetime import datetime
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
+if __package__ in (None, ""):
+    sys.path.insert(0, str(REPO / "tools"))
+from prompt_master import dance_prompt_files, job_bindings
 LIBRARY_REL = "references/source-library/dance-motion-chain-h3-Rev1.14.md"
 
 SEG_HEAD = re.compile(r"^##\s+SEG(\d{2})\b[^\n]*$", re.M)
@@ -214,10 +217,13 @@ def audit_segments(segments: list[tuple[str, str]], rep: Report) -> dict:
 def audit(root: Path, prompt_files: list[Path], merged: Path | None, rep: Report,
           design_file: Path | None = None) -> dict:
     segments: list[tuple[str, str]] = []
-    for p in prompt_files:
-        number = int(re.search(r"(\d+)", p.stem).group(1))
-        segments.append((f"SEG{number:02d}",
-                         p.read_text(encoding="utf-8", errors="ignore")))
+    labels = {root / rel: jid for jid, rel in job_bindings(root, "dance")} if prompt_files else {}
+    for ordinal, p in enumerate(prompt_files, 1):
+        label = labels.get(p)
+        if not label:
+            match = re.search(r"(\d+)", p.stem)
+            label = f"SEG{int(match[1]) if match else ordinal:02d}"
+        segments.append((label, p.read_text(encoding="utf-8", errors="ignore")))
     if merged and merged.is_file():
         segments = split_segments(merged.read_text(encoding="utf-8", errors="ignore"))
     if not segments:
@@ -241,8 +247,7 @@ def main(argv: list[str] | None = None) -> int:
     root = Path(args.root).expanduser().resolve()
     pdir = Path(args.prompts_dir)
     pdir = pdir if pdir.is_absolute() else root / pdir
-    files = sorted(p for p in pdir.glob("*.md")
-                   if re.fullmatch(r"(?:seg|job)\d{2,3}(?:-j\d{2,3})?\.md", p.name, re.I))
+    files = dance_prompt_files(root, pdir)
     merged = Path(args.merged_file) if args.merged_file else None
     if merged and not merged.is_absolute():
         merged = root / merged

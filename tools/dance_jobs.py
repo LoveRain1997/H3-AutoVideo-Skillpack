@@ -253,7 +253,7 @@ def _safe_prompt_rel(raw_value, default):
     p = Path(rel)
     if not rel or p.is_absolute() or ".." in p.parts or re.match(r"^[A-Za-z]:", rel):
         raise DanceJobsError(f"prompt_file 必须是工程内相对路径：{raw_value!r}")
-    return rel
+    return p.as_posix()
 
 
 def _legacy_job(seg, seg_index, shots, seconds):

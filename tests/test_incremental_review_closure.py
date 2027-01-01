@@ -860,6 +860,30 @@ class IncrementalReviewClosureTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "g2_targets"):
             self.signed_run(mutate=malformed)
 
+    def test_custom_drama_order_survives_review_and_local_edits(self):
+        make_drama_project(self.root)
+        path = self.root / "task/drama/drama-plan.json"
+        plan = json.loads(path.read_text(encoding="utf-8"))
+        names = ["prompts/zeta.md", "prompts/middle.md", "prompts/alpha.md"]
+        jobs = [job for scene in plan["scenes"] for job in scene["jobs"]]
+        for i, (job, rel) in enumerate(zip(jobs, names), 1):
+            job["prompt_file"] = rel
+            (self.root / f"prompts/job{i:02d}.md").rename(self.root / rel)
+        write_json(path, plan)
+        first = self.signed_run(route="drama")
+        self.assertEqual(first["required_targets"], names)
+        basis = cd.audit_basis(self.root, "drama")
+        self.assertEqual(rc.review_scope(self.root, basis, "drama")["status"], "COVERED")
+        jobs[1]["window_plan"] = {"schema": "window-plan/v1"}
+        write_json(path, plan)
+        scope = rc.review_scope(self.root, cd.audit_basis(self.root, "drama"), "drama")
+        self.assertEqual(scope["required"], [names[1]])
+        self.assertEqual(scope["context"], [names[0], names[2]])
+        self.assertEqual(self.signed_run(route="drama")["review_mode"], "incremental")
+        (self.root / names[0]).write_text("## H3 BODY\nchanged\n", encoding="utf-8")
+        scope = rc.review_scope(self.root, cd.audit_basis(self.root, "drama"), "drama")
+        self.assertEqual(scope["required"], [names[0]])
+
     def test_drama_job_edit_invalidates_only_that_target(self):
         make_drama_project(self.root)
         first = self.signed_run(route="drama")

@@ -413,8 +413,9 @@ def creative_call(route, request, selected, *, delivery=None, music_source=None,
     import reading_receipt as rr
     standalone = rr.standalone_routes()
     if spec is None and route not in standalone:
-        raise ValueError("创作试排指定 --route " + " / ".join(
-            list(units["routes"]) + sorted(k for k in standalone if k not in units["routes"])))
+        raise ValueError("--brief 创作试排指定 --route " + " / ".join(
+            list(units["routes"]) + sorted(k for k in standalone if k not in units["routes"]))
+                         + "。未定路线先用 knowledge browse 浏览，独立任务查 skills/intent-router/SKILL.md")
     if spec is not None:
         director = spec["director"]
         route_skills = list(spec.get("skills") or [])
@@ -441,6 +442,10 @@ def creative_call(route, request, selected, *, delivery=None, music_source=None,
             selected.append(providers.pop())
         elif len(owners) == 1 and {"generated_image", "music_candidate"}.intersection(cap.get("produces", [])):
             selected.append(owners[0])
+    # The adapter consumes verified API graph facts. Analysis alone never schedules adaptation.
+    if "workflow-adapter" in selected:
+        selected = [name for name in selected if name != "cf-workflow-analyzer"]
+        selected.insert(selected.index("workflow-adapter"), "cf-workflow-analyzer")
     # A route lists available specialties. Do not assign every owner in the route.
     selected = list(dict.fromkeys(selected))
     if music_source is not None and (route != "dance" or music_source not in {"original", "existing", "none"}):
