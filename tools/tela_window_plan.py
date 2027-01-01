@@ -60,8 +60,11 @@ def production_limit_for(strategy: str | None, fps: int | None = None, *,
 
     Ordinary single_pass is bounded by the 15 s target duration; Tela's 651
     frame engine boundary is a provider capability, not a creative target.
+    windowed_long_video and multi_shot are both multi-window production forms:
+    the former windows one uninterrupted shot, the latter renders storyboard
+    shots separately and stitches them, so the Job bound is the segment cap.
     """
-    if str(strategy or "") == "windowed_long_video":
+    if str(strategy or "") in ("windowed_long_video", "multi_shot"):
         cap = max_segment_seconds
         if cap is None:
             cap = float(production_policy().get("max_segment_seconds") or 600)
