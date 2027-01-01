@@ -10,7 +10,7 @@
 用户意图与约束
   → 业务线导演 Skill（drama-director / dance-director / h3-camera-director）
   → 本知识层：提供术语、判断、例外与反例
-  → 现有 Schema 产物：drama-plan / art-direction / dance-composition / storyboard
+  → 现行产物：唯一艺术权威 `task/director-manuscript.md` + 最小执行合同（短剧 `drama-plan`、舞蹈 `storyboard/v2`、动作迁移 `transfer-plan` 等）+ AI 直接编写的 H3 提示词；旧 `art-direction` / `dance-composition` 仅 legacy 兼容
   → H3 多模态提示词：执行权威
   → Runner / 引擎
 ```
@@ -72,7 +72,7 @@
 | P2 人物与资产 | 身份、服装状态、表演状态、道具、声音 | 舞者身份、服装状态、身体能力 | `ASSET-STATES.md` + 现有 `reference-mapper` |
 | P3 空间调度 | 场景基线、关系线、位置、支撑、遮挡、路径 | 舞者空间变化、支撑、搭档关系、镜头协同 | `BLOCKING.md`（短剧）/ `DANCE-SPACE.md`（舞蹈） |
 | P4 分镜与表演 | 观看目的、表演拍、可见信息、焦点、剪辑理由；可选开场英雄特写与 `still_design` 三层画面意图；武打/特效/特摄场次写攻防链与特效事件 | 舞句、动作路径、镜头揭示、段间交接；可选开场英雄特写与 `still_design` | `ACTING.md` + `CAMERA-EDIT-SOUND.md` + `COMPOSITION.md` + `VISUAL-NARRATIVE.md` + `OPENING-HERO-KEYFRAME.md` + `CHOREOCINEMATOGRAPHY.md` + 按需 `LIGHTING-REVEAL.md` + `SLOW-SONG-ACCENTS.md` / `DAMPED-KINETIC-CHOREOGRAPHY.md` / `COMBAT-CHOREOGRAPHY.md` / `VFX-DIRECTING.md` |
-| P5 提示词 | 编译进 Ref2VA 六段式 | 编译进现有舞蹈提示词字段 | 各卡片的 H3 落点 |
+| P5 提示词 | 直接写成 Ref2VA 六段式 | 直接写成现有舞蹈提示词字段 | 各卡片的 H3 落点 |
 | 落笔取舍 | 设计与正文对齐 | [落笔提示](../../core/quality/prompt-self-audit.md) | 独立评审按需调用 |
 
 **调用纪律**：先判断，再落 Schema，最后写提示词。不要在写提示词时临时翻术语，把“概念”直接塞进正文；正文只写当前镜头真正需要看到和听到的东西。

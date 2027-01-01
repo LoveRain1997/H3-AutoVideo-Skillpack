@@ -1380,6 +1380,11 @@
           ],
           "exclude_prefixes": [
             ".local-dev/",
+            "tests/",
+            "research-archive/",
+            "packaging/",
+            "development/",
+            "apps/",
             "references/capability-abstraction/"
           ]
         },

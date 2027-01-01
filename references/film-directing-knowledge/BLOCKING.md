@@ -2,7 +2,7 @@
 
 > 本文件把 OmniAiLab 的 BLOCKING 方法转成 H3 可用的**空间判断**，不搬它的米制坐标和固定间距。
 >
-> 权威边界：短剧的站位数据仍写入 `schemas/drama-plan-v2.schema.json` 的 `blocking`；舞蹈的空间关系写入 `dance-quality-system/schemas/storyboard.schema.json` 的镜头设计，不把舞者锁成静态站位。H3 提示词是执行权威，`blocking` 不是提示词正文。
+> 权威边界：短剧的站位数据仍写入 `schemas/drama-plan-v2.schema.json` 的 `blocking`；舞蹈的空间关系写进 `task/director-manuscript.md` 与 H3 提示词，不把舞者锁成静态站位，也不送入 `storyboard/v2`。H3 提示词是执行权威，`blocking` 不是提示词正文。
 
 ## 1. 五条原则
 
@@ -91,7 +91,7 @@
 6. **镜头关系**：摄影机是旁观、跟随、环绕、贴近还是被舞者穿过；镜头在舞者的哪一侧。
 7. **结束状态**：最后一帧的重心、朝向、手位、视线、与下一舞句的接口。
 
-写进自然语言母稿与 H3 提示词；`storyboard` 只保留摄影机、轨迹、时间与执行绑定等机器所需字段，不把舞句散文塞回 JSON，也不另起一份舞蹈 JSON。
+写进自然语言母稿与 H3 提示词；`storyboard` 只保留镜头时间、生成单元与真实承接等执行字段，不把舞句散文塞回 JSON，也不另起一份舞蹈 JSON。
 
 ## 4. 遮挡与画面层
 

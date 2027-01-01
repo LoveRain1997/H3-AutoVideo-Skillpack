@@ -37,12 +37,13 @@
 - **库里没有的东西登记缺口，不得发明**：`gaps[]` 写 `layer / need / workaround`。
 - 查编号：`python dance-quality-system/check_composition.py find <关键词> [--catalog motion]`。创作检索优先 `h3av knowledge search --motion`，跨族查询动作机制；可用 `--exclude-motion N1` 暂避已用动作寻找新方案。分类不限制风格，编号去重不等于身体机制去重。
 
-## 4. 三个产物
+## 4. 现行产物
 
 | 产物 | schema | 谁写 | 内容 |
 |---|---|---|---|
-| 编排方案 | `schemas/dance-composition.schema.json` | 导演 AI | AI 综合编舞后的真实结果：一支完整的舞；每个动作的身体描述与来源方式（沿用库 / 改编 / 原创）；Hero；静止段；可选的分节说明 |
-| 分镜计划 | `schemas/storyboard.schema.json` | 导演 AI | 每段的文字镜头设计母稿（Shot Timeline）：必写 `id`/`start`/`end`/`size`/`camera`/`motion_refs`（非舞蹈镜可空数组）；`music_event`/`music_interval`、动作与状态细节、转场编号与 `transition_note`、机位 `path`/`end_position` 等按作品与镜头需要选写。`check_composition.py` 只对结构/引用/镜头时间覆盖与 `E_SHOT_*` 类事实报错，转场说明、未写的描述性字段与可选机位段均只作 NOTE 交导演/评审核对 |
+| 导演母稿 | 无 schema（自然语言） | 导演 AI | 唯一艺术权威 `task/director-manuscript.md`：完整编舞、舞句与身体机制、表演、空间、摄影与剪辑设计；不要求写成艺术 JSON |
+| 最小镜头执行时间轴 | `schemas/storyboard.schema.json`（v2） | 导演 AI | 只记执行事实：段落与镜头的 `id`/`start`/`end`、生成单元/策略、真实承接与资产依赖；不承载机位、构图、表演事件等艺术字段。`check_composition.py` 只对结构/引用/镜头时间覆盖与 `E_SHOT_*` 类事实报错 |
+| 动作库 ID 兼容映射（可选） | `schemas/dance-composition.schema.json`（legacy） | 导演 AI | 仅在需要动作库 ID 追溯或旧 v1 工程兼容时保留；新工程不要求填写 |
 | 艺术审核 | 无 schema，评审结论返回会话或结构化证据 | 审核者（独立会话） | 整部作品五问作答 + 一张待改清单；不评分、不编号；不默认落盘 `task/art-review.md` |
 
 模板在 `templates/`，一套填好的单段示例在 `examples/`。
@@ -78,9 +79,9 @@
 
 | 角色 | 谁 | 做什么 | 不做什么 |
 |---|---|---|---|
-| 导演 AI | 编舞的会话 | 写编排方案与分镜，按返修建议修改 | 不给自己的方案打分 |
+| 导演 AI | 编舞的会话 | 写导演母稿与最小执行时间轴，按返修建议修改 | 不给自己的方案打分 |
 | 合同检查器 | `check_composition.py` | 查 schema、编号、引用、权限、时间、连续性 id | 不评价好坏，不按条数/标签给结论 |
-| 独立评审 AI | 没有参与编舞的另一个会话 | 对照库原文、真实素材与创作目标逐维打分，写证据与返修建议 | 不改方案 |
+| 独立评审 AI | 没有参与编舞的另一个会话 | 对照库原文、真实素材与创作目标逐条列证据与返修建议 | 不改方案 |
 
 **AI 不允许自己给自己打分。** 检查器只核对声明（评审 id ≠ 编舞者 id、`involved_in_choreography: false`），核对不了会话是否真的独立——这条纪律靠流程保证。
 

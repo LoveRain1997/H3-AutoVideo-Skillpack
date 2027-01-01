@@ -496,7 +496,7 @@ def main(argv: list[str] | None = None) -> int:
         rows = ["# 提示词艺术自检（§9.1 机检）", "",
                 f"- 工程：`{root}`", f"- 计划：`{plan_p}`", f"- 覆盖：{len(jobs)} 个 Job", ""]
         fmt_codes = ("E_SECTION_MISSING", "E_SECTION_ORDER", "E_MODE_FIELD_MIX",
-                     "E_SHOT_SYNTAX", "E_SHOT_SEQUENCE", "E_SHOT_COUNT",
+                     "E_SHOT_SYNTAX", "E_SHOT_SEQUENCE",
                      "E_DIALOGUE_NOT_IN_D", "E_SPEAKER_ID_MISSING")
         fmt_pass = not any(f["code"] in fmt_codes for f in aud.errors)
         rows += ["## 十条清单", "",

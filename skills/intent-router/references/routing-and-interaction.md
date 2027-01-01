@@ -98,11 +98,11 @@ AI 在生成任何产物前先读用户输入，判定 `mode`，写进 `project.
 
 | 当前阶段 | 先读 | 产出到哪 |
 |---|---|---|
-| P0A 主题/结构 | `DIRECTING.md` + `GLOSSARY.md` | 短剧自然语言导演母稿与 H3 提示词；舞蹈 `art-direction.visual_thesis` |
-| P1 风格/类型/视点 | `DIRECTING.md` + `CAMERA-EDIT-SOUND.md` | 短剧自然语言导演母稿与镜头设计；舞蹈 `art-direction` |
+| P0A 主题/结构 | `DIRECTING.md` + `GLOSSARY.md` | 短剧与舞蹈的自然语言导演母稿和 H3 提示词；不写进执行 JSON |
+| P1 风格/类型/视点 | `DIRECTING.md` + `CAMERA-EDIT-SOUND.md` | 短剧与舞蹈的导演母稿和镜头设计/提示词 |
 | P2 资产 | `ASSET-STATES.md` + `reference-mapper` | `reference-map.json`；不新建资产系统 |
-| P3 空间 | 短剧 `BLOCKING.md`；舞蹈 `DANCE-SPACE.md` | 短剧自然语言空间调度与提示词，执行 JSON 只留角色 id/外观状态绑定；舞蹈 `storyboard.dancer_space` |
-| P4 分镜/表演 | `ACTING.md` + `CAMERA-EDIT-SOUND.md` | Shot 时间/引用与自然语言表演/镜头提示词（`performance_events` 仅保留真实时间） |
+| P3 空间 | 短剧 `BLOCKING.md`；舞蹈 `DANCE-SPACE.md` | 短剧自然语言空间调度与提示词，执行 JSON 只留角色 id/外观状态绑定；舞蹈写进导演母稿与提示词（`storyboard/v2` 不承载 `dancer_space`） |
+| P4 分镜/表演 | `ACTING.md` + `CAMERA-EDIT-SOUND.md` | Shot 执行时间轴与自然语言表演/镜头提示词（艺术表演事件写进母稿，legacy `performance_events` 仅兼容读取） |
 | P5 提示词 | 各卡片的 H3 落点 | 现有 H3 六段式或舞蹈字段 |
 
 **纪律**：`image_only`、纯技术测试、素材整理不需要读全套；但只要进入导演设计，先判断再落 Schema，最后写提示词。知识层不产出 JSON，不替代 `drama-director` / `dance-director`。

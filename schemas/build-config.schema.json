@@ -96,10 +96,6 @@
       "type": "string",
       "default": "output/merged.mp4"
     },
-    "prompts_merged_file": {
-      "type": "string",
-      "default": "全部提示词合并.md"
-    },
     "workflows": {
       "type": "array",
       "description": "任务用到的 API 工作流文件。加节点、补连线这类拓扑编辑不在这里做，由 AI 直接编辑 API 文件后落盘；这里只做复制、删节点、改输入值和静态校验。engine=tela 时每项都是包内 Tela 单节点参数模板：source 以 skillpack:// 开头直接引用包内文件，用 set_inputs 改参数",

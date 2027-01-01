@@ -2,7 +2,7 @@
 
 > 舞蹈不能用短剧的 `blocking` 把舞者钉在标记点上。舞者在动，空间关系也在变；要记录的是**舞句层面的空间结构**，不是每一帧的坐标。
 >
-> 产物仍写进 `task/storyboard.json` 的镜头设计；可选字段 `dancer_space` 只是让这套关系可核查，不新增舞蹈 JSON。
+> 产物写进唯一艺术权威 `task/director-manuscript.md` 的舞句/镜头段落与 H3 提示词；`storyboard/v2` 只承载最小执行时间轴，不保存 `dancer_space` 等艺术字段（legacy v1 仅兼容读取），不新增舞蹈 JSON。
 
 ## 1. 一个舞句一份空间谱
 
@@ -55,35 +55,16 @@
 - 镜头运动由哪个动作触发？落到什么构图？是提前到位、同步跟随，还是等动作释放后再动？
 - 一个镜头里可以有多段动作；切点要落在观众“多看到什么”上，不是落在每个八拍。
 
-## 5. Schema 落点
+## 5. 母稿落点
 
-`storyboard.json` 的每个 shot 可以写可选对象：
+在 `task/director-manuscript.md` 对应舞句/镜头段落中用自然语言写清以下关系（可按舞句用列表组织，不是提交给机器的 JSON）：
 
-```json
-"dancer_space": {
-  "stage_anchor": "以舞台中心与后方屏幕为锚点",
-  "axis": "A—B 主关系线；A 在画左，B 在画右",
-  "dancers": [
-    {
-      "dancer_id": "A",
-      "entry_zone": "舞台左后",
-      "exit_zone": "舞台中前",
-      "support": "右脚支撑，左脚点地",
-      "weight": "重心从后向前转移",
-      "facing": "正面朝观众，胸口略偏B",
-      "path": "沿弧线切到B的右侧，经过镜头前景",
-      "partner_relation": "从B身后绕到右侧，形成短暂遮挡后交换",
-      "screen_layer": "crossing",
-      "camera_relation": "摄影机在关系线左侧，跟随横移"
-    }
-  ],
-  "phrase_handoff": "结束在中前区，右脚支撑，左手仍在B肩后，下一句从这一接触点继续"
-}
-```
+- `stage_anchor`：以舞台/场景的哪个可见地标为空间锚点。
+- `axis`：主关系线及人物在画左/画右的初始方位。
+- 每位舞者：进入区域、离开区域、支撑、重心、朝向、动作路径、搭档关系、画面层（`foreground` / `midground` / `background` / `crossing`）、与摄影机的物理关系。
+- `phrase_handoff`：句尾所在区域、支撑、手位与下一句从何处接续。
 
-- `dancer_id` 用项目里已有的角色/舞者 ID，不新建一套编号。
-- `screen_layer` 与短剧一致：`foreground` / `midground` / `background` / `crossing`。
-- 没有变化就不填；填了就要和 `composition`、`camera`、`start_state`/`end_state` 对得上。
+`dancer_id` 用项目里已有的角色/舞者 ID，不新建一套编号。没有变化就不写；写进母稿和提示词的空间关系必须与镜头构图、摄影机位置、句首/句尾状态一致。legacy `storyboard/v1` 的 `dancer_space` 只作旧工程兼容读取，不要求新工程填写。
 
 ## 6. H3 正文怎么写
 
@@ -101,7 +82,7 @@
 - [ ] 空间变化有累积意义，还是每句都在换位置？
 - [ ] 越轴是有意的吗？观众能重新定位吗？
 - [ ] 有没有把舞者钉在静态标记点上？
-- [ ] `dancer_space` 与 `composition`/`camera`/`start_state`/`end_state` 一致吗？
+- [ ] 母稿/提示词里的空间关系与镜头构图、摄影机位置、句首/句尾状态一致吗？
 
 ## 8. 反模式
 

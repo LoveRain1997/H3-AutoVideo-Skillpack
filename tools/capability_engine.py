@@ -1263,7 +1263,32 @@ def _cmd_list(args) -> int:
                          ensure_ascii=False, indent=2))
         return 0
     if args.json:
-        print(json.dumps(catalog, ensure_ascii=False, indent=2))
+        category_labels = {c.get("id"): c.get("label") for c in (catalog.get("categories") or [])
+                           if isinstance(c, dict)}
+        caps = index["capabilities"]
+        capabilities = []
+        for cid, cap in caps.items():
+            impls = index["implementations"].get(cid) or []
+            capabilities.append({
+                "id": cid,
+                "label": cap.get("label") or cid,
+                "summary": cap.get("summary") or "",
+                "category": cap.get("category"),
+                "category_label": category_labels.get(cap.get("category")),
+                "default_necessity": cap.get("default_necessity"),
+                "owner_skills": list(cap.get("owner_skills") or []),
+                "implementation_count": len(impls),
+                "providers": sorted({str(i.get("provider")) for i in impls if i.get("provider")}),
+            })
+        payload = dict(catalog)
+        payload.update({
+            "view": "catalog_overview",
+            "capability_count": len(capabilities),
+            "implementation_count": len(catalog.get("implementations") or []),
+            "capabilities": capabilities,
+            "usage": f"顶层 capabilities 是可直接遍历的扁平能力列表（{len(capabilities)} 项）；按需用 capability list --domain <板块> 或 --id <能力ID> 查候选与实现细节。",
+        })
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
         return 0
     print("产品支持能力（能力目录登记内容；不代表本机已安装或可执行——本机状态用 "
           "python scripts/h3av.py doctor / doctor --capability <分组>）")

@@ -12,8 +12,8 @@
 | 音乐戏剧结构 | 乐句、层次、情绪、高潮、留白、歌词事件与节拍；音乐时间点是证据，不是逐拍切镜的要求 | `task/music-analysis.json` + 导演母稿的音乐戏剧结构段落 |
 | 舞蹈调度 | 动作机制、身体高度、支撑、舞句、Hero、演员空间、动作发展的因果链（完整 Rev1.14 在场） | `task/director-manuscript.md`（动作库 ID 映射兼容时可选写 `task/dance-composition.json`） |
 | 摄影与灯光指导 | 观看位置、构图、视差、焦点与光色关系 | 导演母稿的整片摄影基准与镜头设计 |
-| 剪辑指导 | 镜头组合、镜头时长、切点、视觉呼吸、遮挡揭示、动作跨切、段间连续 | `task/storyboard.json` 的镜头关系 + `task/creative_decisions.json` |
-| 生成导演 | 把以上设计编译成 H3 提示词：多参考图权责、时间轴、Shot 结构、音频、身体状态、引擎能力 | `prompts/segNN.md` |
+| 剪辑指导 | 镜头组合、镜头时长、切点、视觉呼吸、遮挡揭示、动作跨切、段间连续 | 剪辑设计写 `task/director-manuscript.md`；执行事实写 `task/storyboard.json` 的镜头起止、生成单元、真实承接与 `transition_kind`（重大取舍按需记 `task/common/decisions.jsonl`） |
+| 生成导演 | 把以上设计直接写成 H3 原生提示词：多参考图权责、时间轴、Shot 结构、音频、身体状态、引擎能力 | `prompts/segNN.md` |
 
 六个域不是六段流水线。导演始终有最终决定权：摄影指导可以提出镜头方案，但用不用，由导演按音乐、动作发展和观众的视觉体验判断。
 

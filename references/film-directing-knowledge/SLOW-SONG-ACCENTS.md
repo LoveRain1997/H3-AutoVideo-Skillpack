@@ -153,4 +153,4 @@ BPM 只给时间位置，不自动等于“值得切的重音”。切点应结�
 - 注册 ID：`L2.slow_rhythm_accents`；路由：`dance`、`motion_transfer`；状态 `available`。
 - 触发：慢歌/Ballad/抒情舞段被写成匀速摆拍；用户提到卡点、重拍、动作制动、节奏层次、卡点 LoRA；需要设计慢歌编舞/剪辑节奏时。
 - 排除：快节奏纯炫技卡点、没有音乐驱动或用户明确要求完全匀速/冥想式流动时，不强制使用。
-- 落点：写进 `dance-composition` 的动作节奏说明、`storyboard` 的 `motion_detail` 时间轴与 H3 提示词动作描述；不新建 JSON/Gate。
+- 落点：写进 `task/director-manuscript.md` 的动作与节奏段落及 H3 提示词动作描述；`storyboard/v2` 只保留最小执行时间轴，不承载动作艺术字段，不新建 JSON/Gate。

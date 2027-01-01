@@ -54,7 +54,7 @@
 | 路线 | 世界状态载体 | 当前能力与边界 |
 |---|---|---|
 | 短剧 | 自然语言导演母稿与 H3 原生提示词承载剧情/表演状态；`drama-plan.json` 的 `scenes[].blocking.state_timeline` 只保存稳定视觉状态资产生效快照（`state_id`、`at`、角色 `appearance_state_asset_ids`、道具 `visual_state_asset_id`） | `tools/drama_state.py` 只做 `state_at`、`job_world_state`、`state_errors`、真实续接 `binding_errors` / `seam_evidence` 与 `visual_binding_errors`；不比较文字状态，不生成 `handoff`，不检查事件理由。`build_drama_job_context.py` 只投影视觉资产绑定 `appearance_state_bindings` 与最小时间窗。 |
-| 舞蹈/MV | `storyboard.json` 的段落 `start_state` / `end_state`、`dancer_space` 等自由文本；`dance-composition` 的 motion expansion 引用边界状态 | **缺口：没有 Drama 式结构化角色/道具时间线**。当前跨路线测试只比较边界状态 ID 与接缝要求，不代表 Dance 已具备同等语义验证。MV Director 2.0 当前阶段（M3）明确保持「自由文本状态 + `dancer_space` + 现有边界状态」边界，不把 Drama Schema 硬套给舞蹈，也不新建复杂人体 Schema；是否结构化由 R2 真实生成验证证明必须后再另立最小字段评审。 |
+| 舞蹈/MV | 段落与镜头的起落状态、空间谱、表演事件写在唯一艺术权威 `task/director-manuscript.md` 与 H3 提示词；`storyboard/v2` 只保留镜头时间、生成单元、真实承接等最小执行字段（legacy v1 的 `start_state` / `end_state` / `dancer_space` 仅兼容读取） | **缺口：没有 Drama 式结构化角色/道具时间线**。当前跨路线测试只比较边界状态 ID 与接缝要求，不代表 Dance 已具备同等语义验证。当前阶段明确保持「自由文本状态 + 母稿 + 最小执行合同」边界，不把 Drama Schema 硬套给舞蹈，也不新建复杂人体 Schema；是否结构化由真实生成验证证明必须后再另立最小字段评审。 |
 | 动作迁移 | `transfer-plan.json` / `motion-sequence.json` 的分段目标与源动作证据 | 源视频是动作/摄影证据，不自动成为目标人物、服装、场景权威。 |
 | Galgame | `story-master.json` + 节点/路线状态与 `visual_asset_plan` | 只继承当前分支已选状态；未选分支不进入当前分支。 |
 

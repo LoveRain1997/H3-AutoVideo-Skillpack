@@ -17,15 +17,15 @@
 - 产物写入 `task/director-manuscript.md` 的镜头设计与提示词；`task/storyboard.json`（`storyboard/v2`）只保留 **Shot Timeline** 最小执行字段（镜头是导演单位，与导演设计的动作共用同一条时间轴）；每个动作点的北京时间 = 机位响应的同一时间；每次运动必须有触发动作与落幅。
 - **Segment 是生成窗口，Shot 是导演镜头，两者没有一一对应关系。** 一个生成段可以是一个连续长镜头，也可以是「全身 → 手部特写 → 回到人物」，还可以是局部动作遮挡后切到面部揭示；一个镜头也可以跨过生成边界（后一段首镜头用 `continued_from` 指回前一段末镜头，两边机位设计是同一套）。是否切镜、何时切镜由导演决定；镜头数量、运动次数、景别种类都不是质量指标。
 - 场景要素（天体、天气、地面、光向）默认随参考图风格与歌词/歌词分析；用户要求放开创作时按用户意图执行，只须在 `source` 里注明依据类型。文件名、项目标题、上一轮摘要不算依据，但也不构成创作限制。
-- 写完 `storyboard.json` 才允许编译提示词；缺这份产物，阶段门禁（`python scripts/h3av.py check`）按产物合同直接报 `E_ARTIFACT_MISSING`。
+- 先把最小镜头执行时间轴落到 `task/storyboard.json`（`storyboard/v2`：镜头起止、生成单元、真实承接），再由 AI 依据 `task/director-manuscript.md` 与执行时间轴直接写正式提示词；`storyboard.json` 不编译或改写艺术设计。缺这份执行时间轴时，阶段门禁（`python scripts/h3av.py check`）按产物合同报 `E_ARTIFACT_MISSING`。
 
-Each **shot** is designed once, in three judgments, then compiled verbatim into the prompt:
+Each **shot** is designed once, in three judgments, then written directly and faithfully into the prompt by the AI (not compiled from an art JSON):
 
 | Judgment | Question | Written as |
 |---|---|---|
-| Viewing purpose | What new information or feeling must this shot deliver, and why must it exist now? | `visual_goal` + `necessity` (one sentence; "makes it more cinematic" is not a reason) |
-| Visual realisation | What framing, physical viewpoint, perspective, focal character, focus, foreground and movement let the viewer see it? | `size` / `subject` / `composition` / `camera` block / `focus` / `foreground` |
-| Time and editing | When does it begin, when does it reach its visual accent, how does it leave, and how does it relate to the next shot? | `start` / `end` / `transition_kind`（执行字段）；入出态与剪辑设计写在导演母稿与提示词 |
+| Viewing purpose | What new information or feeling must this shot deliver, and why must it exist now? | Director manuscript: `visual_goal` + `necessity` (one sentence; "makes it more cinematic" is not a reason) |
+| Visual realisation | What framing, physical viewpoint, perspective, focal character, focus, foreground and movement let the viewer see it? | Director manuscript + prompt: `size` / `subject` / `composition` / `camera` / `focus` / `foreground` |
+| Time and editing | When does it begin, when does it reach its visual accent, how does it leave, and how does it relate to the next shot? | Execution timeline: `start` / `end` / `transition_kind`；入出态与剪辑设计写在导演母稿与提示词 |
 
 Not every shot needs every change. One continuous take, a locked camera and an unmoving focus are all mature directing choices when they are the reason for the shot.
 
@@ -115,7 +115,7 @@ The viewpoint comes from a real camera at a physically plausible position in the
 
 ## MV 摄影：观看关系写在 `camera` 字段
 
-整片 MV 摄影规则见 [mv-directing.md](../../../core/quality/mv-directing.md) §4；写入现有 `storyboard.json` 的 `camera` / `still_design`，不另建摄影表：
+整片 MV 摄影规则见 [mv-directing.md](../../../core/quality/mv-directing.md) §4；写入导演母稿的镜头设计并直接写成提示词，`storyboard/v2` 只保留镜头起止、生成单元、真实承接与 `motion_refs` 等最小执行字段，不另建摄影表：
 
 - **物理观察位置**：承载、相对人物的方位、高度、距离、朝向，以及人物与环境/前景的空间关系；物理关系必须能独立执行。焦距/角度/距离数字只能作辅助风格锚点，且须与物理关系一致，不替代或矛盾。
 - **运动与视差**：见[轨迹 §5A](trajectory-and-review.md)，先分开人物与相机的世界运动，再判断画面中谁移动。

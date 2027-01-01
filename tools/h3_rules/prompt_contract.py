@@ -224,13 +224,14 @@ def validate_file(path: Path, contract: PromptContract) -> list[Issue]:
 
 
 def _dance_segment(root: Path, index: int) -> tuple[dict | None, Issue | None]:
-    """The storyboard is the only Shot authority for a dance segment."""
+    """Load the minimal Shot execution timeline for a dance segment."""
     path = root / "task" / "storyboard.json"
     if not path.is_file():
         return None, Issue(
             "E_SHOT_DESIGN_MISSING",
-            "dance prompt has no task/storyboard.json: write the Shot Timeline "
-            "before prompts; a Segment is a generation window, not one shot",
+            "dance prompt has no task/storyboard.json execution timeline: "
+            "record the minimal shot timeline after the director manuscript, "
+            "before writing prompts; a Segment is a generation window, not one shot",
             str(path))
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))

@@ -581,8 +581,25 @@ def git_tracked_files() -> list[str] | None:
     return [ln.strip().replace("\\", "/") for ln in (r.stdout or "").splitlines() if ln.strip()]
 
 
+# 开发 / 研究 / 打包源码不属于生产 Skill 包，也不进入 PACKAGE_MANIFEST.json。
+# 保留在 git 仓库用于回归、构建与审计，不随安装包分发、不进入语义语料与默认上下文。
+DEV_ONLY_PREFIXES = (
+    "tests/",
+    "research-archive/",
+    "packaging/",
+    "development/",
+    "apps/",
+    ".local-dev/",
+)
+
+
+def is_dev_only_path(path: str) -> bool:
+    normalized = str(path).replace("\\", "/").lstrip("./")
+    return any(normalized.startswith(prefix) for prefix in DEV_ONLY_PREFIXES)
+
+
 def manifest_coverage(mf: dict | None = None) -> dict:
-    """清单与「git 跟踪的文件」的差集：漏登记 / 已失效条目。
+    """清单与「git 跟踪的生产文件」的差集：漏登记 / 已失效条目。
 
     0.19.1 曾把清单从 538 补到 644；2026-12-14 又漂了 16 个文件。手工登记注定漏，
     所以这里给出机器可读的差集，doctor 与测试都用它，不再靠人记得。
@@ -592,7 +609,8 @@ def manifest_coverage(mf: dict | None = None) -> dict:
     tracked = git_tracked_files()
     if tracked is None:
         return {"available": False, "missing": [], "orphan": []}
-    track = {p for p in tracked if p != "PACKAGE_MANIFEST.json" and (REPO / p).is_file()}
+    track = {p for p in tracked if p != "PACKAGE_MANIFEST.json"
+             and not is_dev_only_path(p) and (REPO / p).is_file()}
     return {"available": True,
             "missing": sorted(track - listed),
             "orphan": sorted(listed - track)}
@@ -1259,7 +1277,7 @@ def sync_manifest(*, check=False) -> int:
 
     for path, f in list(by_path.items()):
         p = REPO / path
-        if not p.is_file():
+        if not p.is_file() or is_dev_only_path(path):
             dropped.append(path)
             del by_path[path]
             continue

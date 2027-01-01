@@ -21,12 +21,13 @@
 <project>/
 ├── project.manifest.json      # 项目身份 / 素材登记 / 用户确认
 ├── task/director-manuscript.md # 唯一艺术权威（自然语言导演母稿）
+├── task/storyboard.json       # dance / MV 最小镜头执行时间轴（storyboard/v2）
 ├── prompts/                   # 实际 H3 提示词（唯一模型输入）
 ├── inputs/ 或 reference/      # 实际参考素材（保留原文件名）
 ├── <路线最小执行 JSON>
-│   ├── dance:  task/art-direction.json, task/dance-composition.json, task/storyboard.json,
-│   │           task/cuts_manifest.json, task/music-analysis.json, task/reference-map.json
-│   ├── drama:  task/drama/drama-plan.json（剧情/台词/表演/分镜权威）, task/common/, task/reference-map.json
+│   ├── dance:  task/storyboard.json, task/cuts_manifest.json, task/music-analysis.json,
+│   │           task/reference-map.json（旧 art-direction / dance-composition 仅兼容旧工程）
+│   ├── drama:  task/drama/drama-plan.json（最小执行合同）, task/common/, task/reference-map.json
 │   ├── motion_transfer: master/motion-sequence.json, master/transfer-plan.json, task/reference-map.json
 │   └── galgame: task/galgame/story-master.json（故事/角色/分支/场景权威）, task/galgame/assets.json
 ├── task/build-config.json     # 构建配置（AI 编辑源；生成工作流与 project.json 的输入）

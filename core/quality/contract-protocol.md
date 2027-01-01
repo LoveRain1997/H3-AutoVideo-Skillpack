@@ -33,7 +33,7 @@
 {
   "schema_version": "contract-result/v1",
   "route": "dance",
-  "artifact": "dance-composition.json",
+  "artifact": "storyboard.json",
   "artifact_sha256": "<sha256>",
   "state": "CONTRACT_PASS",
   "checks": [{"check_id": "json_schema", "status": "PASS"},

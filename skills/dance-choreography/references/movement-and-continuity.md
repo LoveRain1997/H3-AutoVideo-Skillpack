@@ -21,7 +21,7 @@
 | 改编库动链 | 同上，另加 `adaptations[]`（field / from / to / reason） | 同上 + 改编项格式 |
 | 原创或综合编排 | `chain: null`，`source: null`，`description` 写清身体机制；可加 `custom.name` | 身体描述非空 |
 
-- **按动作来源划界。** 原样引用保留真实相位；重排重音、放慢、延展、卡农或再现仍有库来源，保留编号和引句，用 `adaptations[]` 说明保留与改变。独立原创再分出 `chain: null`、`source: null`，勿为消除提示抹去出处。`range` 写实际舞句时间，同步分镜的 `motion_refs`、`motion_detail` 与提示词。检索时钟与 `CHAIN-DURATION` 只供试排，见[舞句发展](composition-workflow.md#从动作发展出舞句)。
+- **按动作来源划界。** 原样引用保留真实相位；重排重音、放慢、延展、卡农或再现仍有库来源，保留编号和引句，用 `adaptations[]` 说明保留与改变。独立原创再分出 `chain: null`、`source: null`，勿为消除提示抹去出处。`range` 写实际舞句时间，同步 `storyboard/v2` 的 `motion_refs` 与正式提示词；动作细节艺术描述写在导演母稿，不塞进 JSON（legacy `motion_detail` 仅兼容读取）。检索时钟与 `CHAIN-DURATION` 只供试排，见[舞句发展](composition-workflow.md#从动作发展出舞句)。
 
 - **不是每一段、每个动作或每句 H3 动作短语都要映射到库条目。** 连接动作、动作衔接、变奏、组合与适配是正常编舞工作，不需要额外授权。用户当前的创作要求就是授权依据。
 - **`permission.level`（L0/L1/L2）只是来源方式的历史标记**，不决定能不能改编、能不能原创、要不要授权。`authorization` 字段保留作可选追溯。

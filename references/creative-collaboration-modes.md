@@ -67,8 +67,8 @@
 | 风格与编舞 | 以用户风格和动作要求检索动作库编排 | 主动选素材，提组合、变奏、动作链与发展，重要选择共同确认 | 自建动作语言、融合方式、记忆点与发展弧线 |
 | 人物表演 | 按给定性格与表演要求实现 | 依人设和歌词提表演与口型覆盖变化 | 自建全曲表演弧线；口型策略独立决定 |
 | 摄影剪辑 | 严格实现给定机位、运镜、转场 | 提有实质差异的镜头方案并共同定调 | 自行完成摄影、剪辑节奏与转场设计 |
-| 全曲设计与分段 | 按既定设计补全 `art-direction`/`dance-composition`/`storyboard` 并编译分段 | 方向确认后完成全曲设计，负责切分与姿态衔接 | 完成全曲设计与分段，整体交付审核 |
-| H3 编译 | 忠实转写为对应引擎提示词 | 引擎无法表达时提替代实现 | 自行转换并提交检查结果 |
+| 全曲设计与分段 | 按既定方向写完整导演母稿、最小执行时间轴与分段原生提示词 | 方向确认后完成全曲设计，负责切分与姿态衔接 | 完成全曲设计与分段，整体交付审核 |
+| H3 提示词写作 | 忠实写成对应引擎的原生提示词 | 引擎无法表达时提替代实现 | 自行转换并提交检查结果 |
 
 固定规则：动作库是知识来源不是报号菜单或配额表，沿用条目按知识协议溯源，交付不是 ID 拼接；表演与对口型是两个独立决定；全曲设计是分段唯一创作依据；摄影写物理机位、运动路径与结束构图，不堆通用运镜词。
 
@@ -127,7 +127,7 @@
 留痕复用既有产物，不新建无读取方的锁定数据库：
 
 - `task/common/decisions.jsonl` 仅在有重大取舍时追加一行（见 `core/quality/deliverables.md`）；短剧/OS 线同时遵循 `task/common/user-contract.json` 与 `canon`。
-- 舞蹈线写 `task/creative_decisions.json`，或在 `dance-composition.json`、`storyboard.json`、参考映射、`prompts/segNN.md` 就地标注。
+- 舞蹈线把重大取舍写进 `task/director-manuscript.md` 对应段落（重大用户决策也可按需追加到 `task/common/decisions.jsonl`），或在参考映射、`prompts/segNN.md` 就地标注；legacy `creative_decisions.json` / `dance-composition.json` / v1 `storyboard.json` 仅作旧工程兼容读取。
 - 迁移线在统一迁移/批次方案与 `prompts/segNN.md`（文件名以 `build-config.json` 的 `scenes[].prompt_file` 为准）就地标注。
 - 外观与改编类变更以用户当轮明确授权为准，不得由 AI 以“自由发挥”自行扩大。
 

@@ -6,7 +6,7 @@
 > **阶段推进（唯一入口 `scripts/h3av.py`；权威口径见仓库根 `REVIEW_POLICY.md` 统一入口章）**
 > 日常用 `python scripts/h3av.py task advance <项目根> --json` 推进。
 > 检查含合同层（上游产物存在/数量/schema/引用/新鲜度）与格式层（E_* 编号/时间码/字段族/标签）。BLOCKED 按每条 ERROR 的 Path/Reason/Action 修，`N_*` 是提示不是修复令，`NOT_RUN` 是依赖缺失；PASS 才能宣布阶段完成，格式层单独 PASS 不算。
-# Skill: H3 Multimodal Prompt Writing (Dance) and Compilation (Drama)
+# Skill: H3 Multimodal Prompt Writing (Dance & Drama)
 
 ## 阶段执行卡
 
@@ -22,7 +22,7 @@
 按 [短剧创作契约](../../../references/drama-creative-contract.md) 准备原文、人物资产、技法依据与验收标准。新短剧由当前 AI 直接读取完整 Job 上下文并写作，按需交宿主原生独立子代理/独立会话审核；`tools/drama_session.py` 仅保留为明确授权的外部实验，不是正常工作流（见本 Skill 入口）。G7 在 Scene 台词事件上标注同步关系，G8 关联人物、摄影和构图，固定机位与有触发的复合路径均可。成片审核只用对应真实音视频，缺片记 NOT_RUN。独立评审保留证据，风格建议不扣结构分。
 
 ## Goal
-For dance: write each segment as one complete H3 prompt from the integrated choreography, camera, reference and audio design. For `mode=drama`: compile one Job of the director plan. Both use the correct official video-generation mode.
+Write each segment as one complete H3 prompt from the integrated choreography, camera, reference and audio design. For `mode=drama`, write each Job's prompt from the director manuscript and the minimal execution plan. Both use the correct official video-generation mode.
 
 ## 0. 写作前置：素材在场，不是门
 
@@ -33,7 +33,7 @@ For dance: write each segment as one complete H3 prompt from the integrated chor
 两条路线的写作方式不同：
 
 - **Dance 路线——导演整合写作。** 每段 prompt 由 AI 从导演母稿（`task/director-manuscript.md`，整支舞的整合编舞与镜头设计）、`storyboard.json`（最小执行时间轴）、音乐时间轴与参考图出发写成一段完整连贯的 H3 prompt：本段在全片中的作用与情绪、动作的实际执行过程与姿态传递、重拍与歌词事件、人物/服装/场景与参考图权责、镜头构图与物理机位、运镜触发、剪辑与段间衔接，以及当前 H3 模式要求的字段与多模态标签。动作库机制、音乐、人物、环境与摄影在正文里融合成流畅的舞蹈表达；为动作清晰、H3 可执行性和段间衔接做合理的表达与局部适配是允许的。不是把 chain description 原样拼进 prompt，也不要求正文出现动作库编号。整支舞的构思与母稿一致；不为单段跑通而重置人物、机位或光线。
-- **Drama 路线——读计划编译。** `mode=drama` 的提示词依据 `task/drama/drama-plan.json` 编译（§9），不在编译时新增动作、换机位、改光向、添道具；计划不需要 approved 才能读取。
+- **Drama 路线——依据母稿与最小执行合同直接写作。** `mode=drama` 的提示词依据 `task/director-manuscript.md`、`task/drama/drama-plan.json` 最小执行字段与当前 Job 上下文由 AI 直接写成（§9），写作时不得新增动作、换机位、改光向、添道具；计划不需要 approved 才能读取。
 
 ## Design model — six layers, one document
 

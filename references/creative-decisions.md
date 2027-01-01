@@ -23,7 +23,7 @@
 | 本文件字段 | 实际读取代码 | 对账作用 |
 |---|---|---|
 | `boundaries[].from` / `to`（段或 Job 编号）与 `transition.type`、`transition.camera_relation`、`transition.continuity_reference` | `tools/entry_preparation.py` `seam_requirement()` / `reference_errors()` | 判定接缝需要状态承接的级别与来源；核对声明的视觉继承引用与实际绑定的 `runtime_refs` / `addguide` 是否一致 |
-| 同上 `boundaries` 行的 `transition`、`addguide` 子对象 | `tools/knowledge_architecture.py` `_dance_seams()` → `dance_direction()` | 在舞蹈 Job 写词上下文中投影相邻接缝的转场与引导参考信息（与 `art-direction.json` 的 `boundary_intent` 区分来源） |
+| 同上 `boundaries` 行的 `transition`、`addguide` 子对象 | `tools/knowledge_architecture.py` `_dance_seams()` → `dance_direction()` | 在舞蹈 Job 写词上下文中投影相邻接缝的转场与引导参考信息（边界艺术意图写在 `director-manuscript.md`；legacy `art-direction.json` 的 `boundary_intent` 仅兼容读取） |
 | `boundaries[].transition.decision`、`boundaries[].addguide.decision` | `tools/final_format.py` `decisions_checks()` | 校验 `decision` 取值属于四个合法枚举，报 `E_DECISIONS_VALUE`（只核文件内显式写出的值） |
 | `boundaries[]` 行顶层 `execution_status`（可选） | `tools/final_format.py` `decisions_checks()` | 已写出时校验属于 `APPLIED` / `SKIPPED` / `DEFERRED`，报 `E_DECISION_EXECUTION_STATUS`；不写仅给非阻断 NOTE `N_DECISION_STATUS_ABSENT` |
 | `workflow_capability[].feature` / `available` / `evidence` | `tools/final_format.py` `decisions_checks()` + `_capability_evidence_errors()` | 对照 `templates/tela/profiles.json` 的 `upstream.supported` 能力位与证据指向的真实工作流/模板文件（sha256、节点 `mode`/`class_type` 或 Tela 槽位、`reachable`、引擎一致性）核验，失败报 `E_DECISIONS_CAPABILITY`；未登记 `feature` 只给非阻断 NOTE `N_FEATURE_UNREGISTERED` |
@@ -32,7 +32,7 @@
 
 ### 接缝声明要点（`boundaries[]`）
 
-- 只记**两个独立生成的视频/Job 之间**怎么接；同一镜头内部的切镜是剪辑设计，写在 `storyboard.json` 的切点与镜头字段，不写进这里。
+- 只记**两个独立生成的视频/Job 之间**怎么接；同一镜头内部的切镜是导演母稿里的剪辑设计，执行字段写 `storyboard.json` 的镜头起止、生成单元与 `transition_kind`，不写进这里。
 - `transition.type`：`normal_reference`（默认，用上一段前部普通软参考图，不取尾帧强锁姿态）、`addguide`（ComfyUI 真实接通 `MiniMaxH3AddGuide` 引导链时才用；Tela 没有 AddGuide，写 `unsupported`）、`hard_cut` / `camera_reset` / `occlusion`（换观察方式不等于世界状态自动断开）、`none`。
 - `continuity_reference` 是对执行器说的实话，写了就必须在构建输入里真有对应绑定：
   - `previous_early_frames` → `to` 段/Job 的 `runtime_refs` 中确有来自 `from` 段的参考项，否则 `entry_preparation.reference_errors` 报错；

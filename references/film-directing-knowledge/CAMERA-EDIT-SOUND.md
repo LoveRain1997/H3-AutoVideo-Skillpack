@@ -1,6 +1,6 @@
 # CAMERA · EDIT · SOUND · 摄影、剪辑与声音联合设计
 
-> 本文件把“电影感”拆成可执行的观看关系：机位为什么在这里、切点为什么在这一刻、声音为什么先于画面。它不是新的分镜格式，最终仍写进现有 `shots[].camera_design`、`audio_direction`、自然语言镜头提示词与 H3 对应字段。
+> 本文件把“电影感”拆成可执行的观看关系：机位为什么在这里、切点为什么在这一刻、声音为什么先于画面。它不是新的分镜格式，最终写进唯一艺术权威 `task/director-manuscript.md`、最小执行字段与 H3 原生提示词（短剧 job 的 `shots[].camera_design` 等现有执行字段按当路线最小合同保留）。
 >
 > 来源术语与概念指向来自 OmniAiLab AI Director v2.4.0；本文为 H3 操作化改写，不复制原文。
 
@@ -77,13 +77,13 @@
 
 ## 5. H3 落点
 
-| 设计 | 短剧字段 | 舞蹈字段 | H3 正文 |
+| 设计 | 短剧最小执行字段 | 舞蹈 `director-manuscript.md` / 提示词 | H3 正文 |
 |---|---|---|---|
-| 机位/运动 | `shots[].camera_design` | `shots[].camera` | `detailed_description` 的摄影机句 |
-| 构图/前景 | `composition` / `foreground` | `composition` / `foreground` | 同一段的空间句 |
-| 切点 | 自然语言导演母稿 / 镜头提示词（不写 `edit_relation`、`cut_in_reason`、`cut_out_reason` JSON） | `cut_reason_in/out` | 段内时间轴与切点句 |
-| 环境声 | `audio_direction` / `sound_events` | 声音设计 | `overall_soundscape` |
-| 观众配乐 | `audio_direction.audience_score` | 音乐分析/导演构思 | `non_diegetic_music` |
+| 机位/运动 | `shots[].camera_design` | 镜头段落的物理机位、构图与运动设计 | `detailed_description` 的摄影机句 |
+| 构图/前景 | `composition` / `foreground` | 镜头段落的空间层次与遮挡 | 同一段的空间句 |
+| 切点 | 自然语言导演母稿 / 镜头提示词（不写 `edit_relation`、`cut_in_reason`、`cut_out_reason` JSON） | 母稿中的切点理由与前后态；执行时间轴记 `transition_kind` 与镜头的 `start`/`end` | 段内时间轴与切点句 |
+| 环境声 | `audio_direction` / `sound_events` | 声音设计段落 | `overall_soundscape` |
+| 观众配乐 | `audio_direction.audience_score` | 音乐分析/导演构思段落 | `non_diegetic_music` |
 | 画内音乐 | `sound_events` | 声音设计 | `detailed_description` 的声源句 |
 
 提示词正文只写当前镜头需要看到/听到的结果，不写“三角形原理”“视觉分句”这些术语名。

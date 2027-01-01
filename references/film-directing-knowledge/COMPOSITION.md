@@ -44,12 +44,12 @@
 
 ## 6. H3 落点（不新增字段）
 
-| 判断 | 短剧 `drama-plan` | 舞蹈 `storyboard` | 文字怎么写 |
+| 判断 | 短剧 `drama-plan` | 舞蹈 `director-manuscript.md` / 提示词 | 文字怎么写 |
 |---|---|---|---|
-| 视觉中心 / 层级 | `shots[].composition.visual_hierarchy` | `shots[].composition` | 第一眼看到什么、第二眼看到什么 |
-| 景别与入画主体 | `shots[].composition.shot_size` / `frame_subjects` | `shots[].size` / `subject` | 主体在画面的位置与占比关系 |
-| 前中后景与遮挡 | `shots[].composition.foreground` / `background`；`blocking` | `shots[].foreground` / `dancer_space` | 谁遮谁、中景发生什么、背景交代什么 |
-| 尺度反差 / 负空间 | `shots[].composition` + 场景 `art_direction` | `shots[].composition` | 用参照物写大小，用空位写意义 |
-| 分镜静帧 | `shots[].still_design.composition`（可选） | `shots[].still_design.composition`（可选） | 导演为静帧写清视觉中心、前中后景、遮挡、视线、负空间、几何与光影层次 |
+| 视觉中心 / 层级 | `shots[].composition.visual_hierarchy` | 镜头段落的视觉中心与层次描述 | 第一眼看到什么、第二眼看到什么 |
+| 景别与入画主体 | `shots[].composition.shot_size` / `frame_subjects` | 镜头段落的景别、主体位置与占比 | 主体在画面的位置与占比关系 |
+| 前中后景与遮挡 | `shots[].composition.foreground` / `background`；`blocking` | 空间段落的谁遮谁、中景内容与背景关系 | 谁遮谁、中景发生什么、背景交代什么 |
+| 尺度反差 / 负空间 | `shots[].composition` + 场景 `art_direction` | 镜头段落的参照物大小与留白安排 | 用参照物写大小，用空位写意义 |
+| 分镜静帧 | `shots[].still_design.composition`（可选） | 导演为静帧写清视觉中心、前中后景、遮挡、视线、负空间、几何与光影层次；`storyboard/v2` 不承载构图艺术字段 | 导演为静帧写清视觉中心、前中后景、遮挡、视线、负空间、几何与光影层次 |
 
 提示词正文只写观众看见的画面事实，不写"非对称平衡""动态几何"这类术语名。构图不设固定规则数量，不要求每镜都同时使用多种构图手法；是否使用、用哪一种由导演按镜头目的决定，优先服从用户要求与参考图权责（见 `../KNOWLEDGE_INDEX.md` §3）。
