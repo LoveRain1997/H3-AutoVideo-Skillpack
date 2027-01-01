@@ -219,7 +219,7 @@ class WritingContextFactsTests(unittest.TestCase):
                 path.write_bytes(b"fixture")
             write_json(root / "task/reference-map.json", {
                 "references": [
-                    {"id": "huo_redgold", "file": "assets/main.png", "role": "identity_costume",
+                    {"id": "identity_main", "file": "assets/main.png", "role": "identity_costume",
                      "scopes": ["all"]},
                     {"id": "ref_b", "file": "assets/local.png", "role": "pose_structure",
                      "scopes": ["SEG01-J02"]},
@@ -228,7 +228,7 @@ class WritingContextFactsTests(unittest.TestCase):
                     {"id": "ref_extra", "file": "assets/extra.png", "role": "prop",
                      "scopes": ["SEG02-J02"]}],
                 "assets": [
-                    {"label": "<Picture 1>", "asset_id": "huo_redgold", "character_id": "CHAR-A",
+                    {"label": "<Picture 1>", "asset_id": "identity_main", "character_id": "CHAR-A",
                      "role": "identity_costume", "source": "assets/main.png",
                      "controls": ["identity"], "preserve": ["face"], "forbid": ["scene_swap"],
                      "scope": "全片", "effective_scope": ["all"],
@@ -259,7 +259,7 @@ class WritingContextFactsTests(unittest.TestCase):
                                                  scope_tokens={job_id})
 
             first = facts("SEG01-J01")
-            self.assertEqual([r["asset_id"] for r in first["asset_files"]], ["huo_redgold"])
+            self.assertEqual([r["asset_id"] for r in first["asset_files"]], ["identity_main"])
             self.assertEqual(first["asset_files"][0]["file"], "assets/main.png")
             self.assertEqual(first["asset_files"][0]["status"], "available")
             self.assertEqual(first["asset_files"][0]["controls"], ["identity"])
@@ -268,7 +268,7 @@ class WritingContextFactsTests(unittest.TestCase):
 
             local = facts("SEG01-J02")
             self.assertEqual([r["asset_id"] for r in local["asset_files"]],
-                             ["huo_redgold", "ref_b"])
+                             ["identity_main", "ref_b"])
 
             rebound = facts("SEG02-J01")
             self.assertEqual([r["asset_id"] for r in rebound["asset_files"]], ["alt_main"])
@@ -281,7 +281,7 @@ class WritingContextFactsTests(unittest.TestCase):
 
             inherited_reference = facts("SEG02-J02")
             self.assertEqual([r["asset_id"] for r in inherited_reference["asset_files"]],
-                             ["huo_redgold", "ref_extra"])
+                             ["identity_main", "ref_extra"])
 
 
 if __name__ == "__main__":
