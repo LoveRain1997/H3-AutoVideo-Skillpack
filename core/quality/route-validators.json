@@ -131,7 +131,8 @@
       ],
       "input_refs": [
         "project.manifest.series",
-        "drama_plan.scenes", "task/common/series-bible.json"
+        "drama_plan.scenes",
+        "task/common/series-bible.json"
       ],
       "emits": [
         "DRAMA_SERIES_EMPTY",
@@ -413,7 +414,6 @@
         "task/route_graph.md",
         "task/route_graph.json",
         "task/visual_asset_plan.md",
-        "task/knowledge_trace.json",
         "task/prompt-audit.md",
         "task/art-review.md",
         "task/review-request.md",

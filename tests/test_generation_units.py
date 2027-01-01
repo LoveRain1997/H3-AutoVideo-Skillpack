@@ -29,7 +29,7 @@ def _phases(shot_id):
 
 def dance_board():
     sid = "SEG01-SH01"
-    return {"schema": "storyboard/v1", "segments": [{
+    return {"schema": "storyboard/v2", "segments": [{
         "id": "SEG01", "seconds": 20,
         "shots": [{
             "id": sid, "start": 0, "end": 20, "dance_phrase_id": "P1",
@@ -70,7 +70,7 @@ class DanceGenerationUnitMapTests(unittest.TestCase):
         board["segments"][0]["shots"][0].update(start_state="opening", end_state="finish",
                                                  handoff_point="final pose")
         jobs = dance_jobs.jobs_for_storyboard(board)
-        designs = dance_jobs.design_by_prompt(jobs, {})
+        designs = dance_jobs.design_by_prompt(jobs)
         edges = dance_jobs.phrase_neighbors(jobs, designs, 1)
         self.assertNotIn("end_state", edges["previous"])
         self.assertNotIn("handoff_point", edges["previous"])
@@ -222,14 +222,6 @@ class SchemaTests(unittest.TestCase):
             ],
         }]}
         jsonschema.Draft202012Validator(schema).validate(doc)
-        legacy_schema = json.loads((REPO / "dance-quality-system/schemas/storyboard.v1.schema.json")
-                                   .read_text(encoding="utf-8"))
-        legacy = {"schema": "storyboard/v1", "segments": [{
-            "id": "SEG01", "seconds": 10,
-            "shots": [schema_shot(sid, 0, 10, generation_units=units)],
-            "jobs": doc["segments"][0]["jobs"],
-        }]}
-        jsonschema.Draft202012Validator(legacy_schema).validate(legacy)
 
         drama_schema = json.loads((REPO / "schemas/drama-plan-v2.schema.json")
                                   .read_text(encoding="utf-8"))

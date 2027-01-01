@@ -78,14 +78,15 @@ class DanceReferenceAnalysisContract(unittest.TestCase):
                 "audio_source_id": "MA", "analysis_status": "complete",
                 "full_analysis": {"section_readings": [{"id": "P1", "manifest_ranges": [
                     {"segment_id": "SEG01", "local_start": 0, "local_end": 4.5}]}]}})
-            save("art-direction.json", {"director_intent": {
-                "creative_mode": "fusion", "reference_inputs": [
-                    {"reference_id": "VA", "source_type": "video", "adaptation_status": "adopted",
-                     "authority_scope": ["composition"], "adopted_reason": "借开场构图",
-                     "applicable_targets": ["SEG01-SH01"]},
-                    {"reference_id": "VB", "source_type": "video", "adaptation_status": "adopted",
-                     "authority_scope": ["motion"], "adopted_reason": "借手部动作",
-                     "applicable_targets": ["SEG01-SH02"]}]}})
+            save("reference-map.json", {"references": [], "assets": [],
+                "creative_direction": {
+                    "creative_mode": "fusion", "reference_inputs": [
+                        {"reference_id": "VA", "source_type": "video", "adaptation_status": "adopted",
+                         "authority_scope": ["composition"], "adopted_reason": "借开场构图",
+                         "applicable_targets": ["SEG01-SH01"]},
+                        {"reference_id": "VB", "source_type": "video", "adaptation_status": "adopted",
+                         "authority_scope": ["motion"], "adopted_reason": "借手部动作",
+                         "applicable_targets": ["SEG01-SH02"]}]}})
             dra.save_reference(root / "task/reference-analysis.json", {
                 "reference_id": "VA", "source": {"duration_seconds": 6, "sha256": sha_a},
                 "analysis_status": "director_reviewed", "gaps": [],

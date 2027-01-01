@@ -166,7 +166,7 @@ python dance-quality-system/check_composition.py catalogs
 python dance-quality-system/check_composition.py find 平转 --catalog motion
 
 # 3. 结构自检 + 事实，写出报告（不阻断写作）
-python dance-quality-system/check_composition.py check task/dance-composition.json \
+python dance-quality-system/check_composition.py check \
     --storyboard task/storyboard.json --gate-status task/gate_status.json
 ```
 

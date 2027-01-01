@@ -26,7 +26,7 @@
 ├── inputs/ 或 reference/      # 实际参考素材（保留原文件名）
 ├── <路线最小执行 JSON>
 │   ├── dance:  task/storyboard.json, task/cuts_manifest.json, task/music-analysis.json,
-│   │           task/reference-map.json（旧 art-direction / dance-composition 仅兼容旧工程）
+│   │           task/reference-map.json（含机器可读 creative_direction、表演事件与参考绑定）
 │   ├── drama:  task/drama/drama-plan.json（最小执行合同）, task/common/, task/reference-map.json
 │   ├── motion_transfer: master/motion-sequence.json, master/transfer-plan.json, task/reference-map.json
 │   └── galgame: task/galgame/story-master.json（故事/角色/分支/场景权威）, task/galgame/assets.json

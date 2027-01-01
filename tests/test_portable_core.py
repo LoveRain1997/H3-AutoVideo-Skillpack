@@ -344,7 +344,7 @@ class TestDirectorOpportunities(unittest.TestCase):
 
 
 class TestGateRepair(unittest.TestCase):
-    def test_format_and_decisions_are_separate_checks(self):
+    def test_format_check_calls_collect_once_and_reports_crash(self):
         import importlib.util
         from unittest.mock import patch
         spec = importlib.util.spec_from_file_location("test_gate_cli", CORE)
@@ -353,18 +353,14 @@ class TestGateRepair(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             (root / "task").mkdir()
-            (root / "task/creative_decisions.json").write_text("{}", encoding="utf-8")
             import final_format
             with patch.object(final_format, "collect", side_effect=[
-                    {"errors": [{"check": "prompts/job01.md", "code": "E_TEST_FORMAT", "detail": "broken"}]},
-                    {"errors": []}]) as called:
+                    {"errors": [{"check": "prompts/job01.md", "code": "E_TEST_FORMAT", "detail": "broken"}]}]) as called:
                 state, issues, _ = cli._gate_format_check(root)
-                self.assertEqual(called.call_count, 2)
-                self.assertIsNone(called.call_args_list[0].kwargs["decisions"])
-                self.assertEqual(called.call_args_list[1].kwargs["decisions"], root / "task/creative_decisions.json")
+                called.assert_called_once_with(root, project=root)
                 self.assertEqual(state, "BLOCKED")
                 self.assertEqual(issues[0]["code"], "E_TEST_FORMAT")
-            with patch.object(final_format, "collect", side_effect=[{"errors": []}, ValueError("checker crashed")]):
+            with patch.object(final_format, "collect", side_effect=ValueError("checker crashed")):
                 state, issues, _ = cli._gate_format_check(root)
                 self.assertEqual(state, "NOT_RUN")
                 self.assertEqual(issues[-1]["code"], "E_FORMAT_NOT_RUN")

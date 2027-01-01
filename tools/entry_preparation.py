@@ -511,7 +511,7 @@ def seam_errors(jid, entry, previous_id, requirement, carriers, *, uncertain=Fal
 
 
 def _plan_seam_rows(root):
-    """Project explicit seam facts from storyboard/plan itself (independent of creative_decisions.json)."""
+    """Project explicit seam facts from storyboard/plan itself."""
     root = Path(root)
     route = "dance" if (root / PLANS["dance"]).is_file() else (
         "drama" if (root / PLANS["drama"]).is_file() else None)
@@ -576,52 +576,9 @@ def _plan_seam_rows(root):
     return [merged[k] for k in order]
 
 
-def legacy_decisions_active(root):
-    """Whether legacy creative_decisions.json may still act as a seam overlay.
-
-    New projects keep seams on the authority itself (director-manuscript +
-    storyboard, or drama-plan); only old projects without those masters read it.
-    """
-    root = Path(root)
-    return not ((root / "task/director-manuscript.md").is_file()
-                or (root / "task/drama/drama-plan.json").is_file())
-
-
 def _boundaries(root):
-    """Seam rows from storyboard/plan explicit facts, overlaid by legacy creative_decisions.json.
-
-    Legacy boundaries are a compatibility override only for old projects without
-    a manuscript / drama-plan; new projects use explicit transition facts on the
-    plan/storyboard itself.
-    """
-    root = Path(root)
-    base = _plan_seam_rows(root)
-    overrides = []
-    path = root / "task/creative_decisions.json"
-    if path.is_file() and legacy_decisions_active(root):
-        try:
-            overrides = [row for row in (read(path).get("boundaries") or []) if isinstance(row, dict)]
-        except (OSError, ValueError, AttributeError):
-            overrides = []
-    if not overrides:
-        return base
-    merged = {str(r.get("to") or "").lower(): dict(r) for r in base if r.get("to")}
-    order = [str(r.get("to") or "").lower() for r in base if r.get("to")]
-    for row in overrides:
-        key = str(row.get("to") or "").lower()
-        if not key:
-            continue
-        if key in merged:
-            prev_t = merged[key].get("transition") or {}
-            new_t = row.get("transition") or {}
-            row_merged = {**merged[key], **row}
-            if isinstance(prev_t, dict) and isinstance(new_t, dict):
-                row_merged["transition"] = {**prev_t, **new_t}
-            merged[key] = row_merged
-        else:
-            merged[key] = row
-            order.append(key)
-    return [merged[k] for k in order]
+    """Seam rows from explicit transition facts on storyboard / plan itself."""
+    return _plan_seam_rows(root)
 
 
 def reference_errors(rows, carriers_of):

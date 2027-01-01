@@ -524,31 +524,22 @@ def derive_dance_segments(root: Path, storyboard_path: Path,
                           cuts_path: Path | None = None, *, audio_outputs=None) -> tuple[dict, dict]:
     """Derive task/segment-plan.json from storyboard Shot Timeline.
 
-    task/storyboard.json（v2 最小执行合同）与 task/director-manuscript.md 为权威；
-    task/dance-composition.json 仅作可选兼容输入。本函数按 storyboard 真实镜头时间轴
-    与 jobs_for_storyboard 派生 Job，不自动按乐句或时长拆分 Shot。
+    task/storyboard.json（v2 最小执行合同）与 task/director-manuscript.md 是权威；
+    本函数按 storyboard 真实镜头时间轴与 jobs_for_storyboard 派生 Job，
+    不自动按乐句或时长拆分 Shot。
     cuts_manifest 仅提供显式音频文件路径（不猜测）。
     """
     sb = read_json(storyboard_path, "storyboard")
-    if not isinstance(sb, dict) or not isinstance(sb.get("segments"), list) or not sb["segments"]:
+    if not isinstance(sb, dict) or sb.get("schema") != "storyboard/v2":
+        raise GenError("task/storyboard.json 必须是 storyboard/v2（旧 storyboard/v1 已移除）")
+    if not isinstance(sb.get("segments"), list) or not sb["segments"]:
         raise GenError("task/storyboard.json 缺少 segments")
-    legacy_v1 = sb.get("schema") == "storyboard/v1"
-    comp_path = root / "task/dance-composition.json"
-    manuscript = root / "task/director-manuscript.md"
-    # Compatibility input only: once the sole artistic authority exists, the old
-    # choreography file must not leak design fields into the execution build.
-    legacy_comp = comp_path if comp_path.is_file() and (legacy_v1 or not manuscript.is_file()) else None
-    comp = read_json(comp_path, "dance-composition") if legacy_comp else {}
-    comp_segs = comp.get("segments") if isinstance(comp, dict) and isinstance(comp.get("segments"), list) else []
-    comp_by_id = {str(s.get("id")): s for s in comp_segs if isinstance(s, dict) and s.get("id")}
     cuts_path = Path(cuts_path) if cuts_path is not None else root / "task/cuts_manifest.json"
     cuts = read_json(cuts_path, "cuts_manifest") if cuts_path.is_file() else {}
     cut_segs = cuts.get("segments") if isinstance(cuts, dict) and isinstance(cuts.get("segments"), list) else []
     ids = [s.get("id") if isinstance(s, dict) else None for s in sb["segments"]]
     if any(not isinstance(i, str) or not i.strip() for i in ids) or len(set(ids)) != len(ids):
         raise GenError("task/storyboard.json segments[].id 缺失或重复")
-    if legacy_v1 and legacy_comp is not None and (len(comp_by_id) != len(comp_segs) or set(comp_by_id) != set(ids)):
-        raise GenError("task/dance-composition.json segments[].id 必须唯一且与 storyboard 逐段对应")
     if cuts_path.exists() and len(cut_segs) != len(ids):
         raise GenError("task/cuts_manifest.json segments 数量与 storyboard 不符")
     segments = []
@@ -600,7 +591,6 @@ def derive_dance_segments(root: Path, storyboard_path: Path,
     for n, st in enumerate(sb["segments"], 1):
         if not isinstance(st, dict):
             raise GenError(f"storyboard 第 {n} 段不是对象")
-        comp_seg = comp_by_id.get(st["id"], {})
         shots = [s for s in (st.get("shots") or []) if isinstance(s, dict)]
         shot_ends = [float(s["end"]) for s in shots if isinstance(s.get("end"), (int, float))]
         fallback_seconds = max(shot_ends) if shot_ends else sum(
@@ -619,17 +609,14 @@ def derive_dance_segments(root: Path, storyboard_path: Path,
         if (("start" in cut) != ("end" in cut)
                 or ("start_sec" in cut) != ("end_sec" in cut)):
             raise GenError(f"{sid} cuts_manifest.start/end 必须成对提供")
-        duration_checks = ([(comp_seg, {"seconds": seconds})] if legacy_v1 else []) + [
-            (cut, {"seconds": seconds, "length": seconds, "duration": seconds,
-                   "duration_sec": seconds, "duration_seconds": seconds,
-                   "start_sec": elapsed, "end_sec": elapsed + seconds,
-                   "start": elapsed, "end": elapsed + seconds})
-        ]
-        for row, fields in duration_checks:
+        for row, fields in [(cut, {"seconds": seconds, "length": seconds, "duration": seconds,
+                                   "duration_sec": seconds, "duration_seconds": seconds,
+                                   "start_sec": elapsed, "end_sec": elapsed + seconds,
+                                   "start": elapsed, "end": elapsed + seconds})]:
             for field, expected in fields.items():
                 if field in row and (type(row[field]) not in (int, float)
                                      or not abs(row[field] - expected) <= 0.001):
-                    raise GenError(f"{sid} {'cuts_manifest' if row is cut else 'dance-composition'}.{field}"
+                    raise GenError(f"{sid} cuts_manifest.{field}"
                                    f"={row[field]} 与 storyboard 预期 {expected:.3f}s 不符")
         elapsed += seconds
         audio_raw = cut.get("audio_file") or cut.get("file")
@@ -654,7 +641,7 @@ def derive_dance_segments(root: Path, storyboard_path: Path,
             if cut.get("audio_driver_sha256") and parents[found.resolve()] != cut["audio_driver_sha256"]:
                 raise GenError(f"{sid} cuts_manifest 独立驱动轨内容已改变 {driver_raw}")
             driver_rel = found.resolve().relative_to(root.resolve()).as_posix()
-        ap = st.get("action_previsualization") or comp_seg.get("action_previsualization")
+        ap = st.get("action_previsualization")
         vd = st.get("visual_dependencies")
         jobs = by_segment[st["id"]]
         explicit = not (len(jobs) == 1 and jobs[0]["legacy_single_job"])
@@ -719,7 +706,6 @@ def derive_dance_segments(root: Path, storyboard_path: Path,
     if audio_outputs is not None and any(sha(src) != digest for src, digest in parents.items()):
         raise GenError("切片期间音频源文件发生变化，未写入")
     sb_sha = sha(storyboard_path)
-    comp_sha = sha(legacy_comp) if legacy_comp else None
     out = {
         "schema_version": "segment-plan/v1",
         "generated_from": {
@@ -728,8 +714,6 @@ def derive_dance_segments(root: Path, storyboard_path: Path,
             "storyboard": rel(root, storyboard_path),
             "storyboard_sha256": sb_sha,
             **({"audio_slices": slices} if slices else {}),
-            "composition": rel(root, legacy_comp) if legacy_comp else None,
-            "composition_sha256": comp_sha,
         },
         "segments": segments,
     }

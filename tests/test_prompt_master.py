@@ -27,9 +27,8 @@ def drama_root(root: Path):
 
 def dance_board(jobs):
     def shot(sid, start, end):
-        return {"id": sid, "start": start, "end": end, "motion_refs": ["M01"],
-                "subject": "舞者", "size": "full", "start_state": "站", "end_state": "转"}
-    return {"schema": "storyboard/v1", "segments": [{
+        return {"id": sid, "start": start, "end": end, "motion_refs": ["M01"]}
+    return {"schema": "storyboard/v2", "segments": [{
         "id": "SEG01", "seconds": 6,
         "shots": [shot("SEG01-SH01", 0, 2), shot("SEG01-SH02", 2, 4), shot("SEG01-SH03", 4, 6)],
         "jobs": jobs,

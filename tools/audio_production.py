@@ -318,7 +318,16 @@ def register(root, args):
 
 def performance_events(root, route):
     """Only the selected director master owns timed events. Never infer them from prose."""
-    if route not in ("dance", "motion_transfer"):
+    if route == "dance":
+        path = local(root, "task/reference-map.json")
+        if not path.is_file():
+            return []
+        doc = read(path)
+        direction = doc.get("creative_direction") if isinstance(doc, dict) else None
+        if not isinstance(direction, dict):
+            return []
+        return validate_events(direction.get("performance_events", []))
+    if route != "motion_transfer":
         return []
     import director_intent
     for rel in director_intent.ROUTE_MASTERS[route]:

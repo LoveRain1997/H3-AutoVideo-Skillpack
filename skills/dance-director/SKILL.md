@@ -33,7 +33,7 @@ description: Direct a whole dance MV from music, visual references and user inte
 2. 用 reference-mapper 建立人物、服装、世界、身体姿态及机位的权责；有音频才执行 music-analysis，以真实拍点和切段清单为证据。映射前仅在用户明确授权后实看素材内容并写清观察；多人作品为每个角色准备独立干净身份卡，源帧只作证据不冒充身份权威。有参考视频时先抽取证据再设计（按 §1A 逐源审看与取舍，先明确表演如何发展为舞蹈，再落分镜）。多源融合先拆素材粒度再定镜头：区分整段、镜头、事件与机制继承，按目标母带乐句和定稿实测时间重排，不按输入文件顺序或数量分配镜头；跨来源组合、连续性策略与原创桥接见 `references/directing-and-continuity.md`。从设计上降低生成难度：脚步、跳跃、落地与全身位移优先安排带地面线的全身镜，腰胯以上表演才用中近景；多人队形先给每人移动通道与前后景层。只认可测试片的效果、否定其未授权内容，不把局部测试扩成整片规则。
 3. 用 [整片导演方法](../../core/quality/mv-directing.md) 确定观众为什么持续看这支舞；选一处关键乐句比较持续观看和换视点各保住了什么。多人舞给每个人独立动机、运动通道与回应时差，让主次变化和交叉换位在画内可见；静止、重复或反高潮成立与否取决于音乐和观看意图。有原唱时在分镜前先落实 [唱句与镜头时间](references/deliverables.md#原唱与镜头时间)，按用户意图确定纯舞、重点句或全唱，分镜和写词使用同一份 `audit-basis` 的 `dance_review.singing`。
 4. **先保护完整舞句，再切镜**：按 [跨段连排](../dance-choreography/references/composition-workflow.md#跨段连排) 试演相邻乐句；运动中切镜让下一镜接住上一镜正在转移的重心、速度或视觉焦点；把舞者与机位运动分别说清，别在每个生成窗口末尾收势。独立剪辑可换景别、用遮挡或声音桥；物理同镜续接按 [连续性政策](../../references/generation-continuity-policy.md) 绑定实际媒体。生产窗口不制造切点。
-5. 以 `task/director-manuscript.md` 为编舞与全片艺术唯一源，`task/storyboard.json` 记录真实 Shot 最小时间轴；母稿用自然语言写清动作来源（按需）、身体机制、舞句发展与剪辑关系，秒级表演与摄影细节在原生 H3 提示词展开。`task/dance-composition.json` 仅在显式使用动作库 ID 映射或旧工程兼容时按需保留。仅措辞或表现力度变化直接改提示词并核对相邻接点；意图、时序或绑定变化才同步母稿与 storyboard 时间轴。不另出导演卡或重复艺术时间轴。
+5. 以 `task/director-manuscript.md` 为编舞与全片艺术唯一源，`task/storyboard.json` 记录真实 Shot 最小时间轴；母稿用自然语言写清动作来源（按需）、身体机制、舞句发展与剪辑关系，秒级表演与摄影细节在原生 H3 提示词展开。仅措辞或表现力度变化直接改提示词并核对相邻接点；意图、时序或绑定变化才同步母稿与 storyboard 时间轴。不另出导演卡或重复艺术时间轴。
 6. 普通镜头靠表演、构图和提示词完成；要精确限定某个状态时按 [关键帧导演](../../references/film-directing-knowledge/KEYFRAME-DIRECTING.md) 比较首尾帧、关键帧和动作分解；确需跨格表现调度时才声明 `lineart_keyframes`，按 [专业分镜](../storyboard-lineart/SKILL.md) 控制空间与机位。按 [生图与绑定](../../IMAGE_GEN.md) 处理授权和实际槽位。
 7. 先定镜头与声音切点，再按 [交付规则](references/deliverables.md) 分配 Segment 和 Job；真实时间轴交给编译器派生分段、编号与音频切片。
 8. **写词入口**：逐 Job 取 `knowledge context --project P --job <JOB>`，按[整片优先 · 渐进式创作](../../core/quality/whole-work-first.md)读取母稿与相邻提示词原文（母文件 `prompts-master.md` 中已完成块优先于旧切分文件）、当前 `music_facts`、当前有效参考资产与关联成片；参考资产首次查看后，相同且未变化的图继承视觉认知，不强制每个 Job 重复读取，新增/换绑/修改/冲突或上下文中断时按需重看画面；N 用 `--before/--after` 按关联调整，未写后续读设计，非连续伏笔/Callback 从 `ordered_jobs` 查。当前 Job 独立成文并自检后再进入下一 Job；`music_facts` 只帮助理解风格、乐句、演唱与能量反差，默认卡点由当前支持的卡点 LoRA 承担（职责见 [mv-directing §2B](../../core/quality/mv-directing.md)），不把分析写成密集时间戳/逐拍表。上下文不拼进 H3 输入，不新增回执/摘要缓存/关系 JSON。
@@ -41,7 +41,7 @@ description: Direct a whole dance MV from music, visual references and user inte
 
 ## 关键交付
 
-- 全片艺术权威：`task/director-manuscript.md`；最小执行时间轴：`task/storyboard.json`（`storyboard/v2`）。`reference-map.json` 在有参考/资产绑定时使用；`creative_context.json`、`art-direction.json`、`dance-composition.json` 仅在明确兼容或特殊工具消费时需要，不默认必填。
+- 全片艺术权威：`task/director-manuscript.md`；最小执行时间轴：`task/storyboard.json`（`storyboard/v2`）。`reference-map.json` 在有参考/资产绑定、机器可读创作方向或表演事件时使用；不另建 `art-direction.json`、`dance-composition.json` 或 `creative_decisions.json`。
 - 有音频时保留实测 music-analysis 和脚本生成 cuts_manifest。
 - 原生提示词默认写 `prompts/segNN.md`（同一 Segment 拆多个 Job 时 `prompts/segNN-jMM.md`），也可显式声明 `prompt_file`/`prompt_path` 指定 `prompts/` 下文件名；逐 Job 渐进创作时可先追加到 `prompts/prompts-master.md`（每 Job 以独占行 `<!-- JOB: <job_id> -->` 分隔），全部完成后用 `python scripts/h3av.py task split-prompts <工程>` 切分。`segment-plan.json`、`project.json` 等执行产物由脚本派生，不手写；禁止创建 `task/master-prompt.md`（它与 `prompts/prompts-master.md` 不是同一文件）。
 - 同一世界权威跨段不漂移；身份、服装和光线不得在编译时被重设计。用户授权的变化明确记录。按身体支撑、朝向、动作状态与摄影位置设计衔接。

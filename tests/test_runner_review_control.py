@@ -342,7 +342,7 @@ class IncrementalCycleTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             write_json(root / "project.manifest.json", {"mode": "dance", "delivery_scope": "prompts"})
-            write_json(root / "task/dance-composition.json", {"segments": "bad"})
+            write_json(root / "task/storyboard.json", {"schema": "storyboard/v2", "segments": "bad"})
             before = sorted(root.rglob("*"))
             proc = subprocess.run([sys.executable, "-X", "utf8", "-B", str(REPO / "scripts/h3av.py"),
                                    "check", "--stage", "all", "--project", td, "--json"], capture_output=True)
@@ -351,7 +351,7 @@ class IncrementalCycleTests(unittest.TestCase):
             self.assertEqual(sorted(root.rglob("*")), before)
             self.assertEqual(set(doc["stages"]), {"design", "prompts"})
             errors = [i for i in doc["issues"] if i["code"] == "E_SCHEMA_INVALID"]
-            self.assertGreater(len(errors), 1)
+            self.assertGreaterEqual(len(errors), 1)
             self.assertTrue(any(i.get("actual_type") == "string" and i.get("expected_type") == "array"
                                 and i.get("field_path") == "$.segments" for i in errors), errors)
 

@@ -242,10 +242,13 @@ class CLISurfaceTests(unittest.TestCase):
             self.assertEqual(described.returncode, 0, described.stderr)
             doc = json.loads(described.stdout)
             self.assertEqual(doc["route"], "dance")
-            self.assertTrue(any(a["artifact_id"] == "dance_composition" for a in doc["artifacts"]))
-            art = self._run("inspect", "--project", str(root), "--artifact", "dance_composition", "--json", env=env)
+            ids = {a["artifact_id"] for a in doc["artifacts"]}
+            self.assertIn("storyboard", ids)
+            for retired in ("dance_composition", "art_direction", "creative_decisions"):
+                self.assertNotIn(retired, ids)
+            art = self._run("inspect", "--project", str(root), "--artifact", "storyboard", "--json", env=env)
             self.assertEqual(art.returncode, 0, art.stderr)
-            self.assertIn("available_resources", json.loads(art.stdout))
+            self.assertEqual(json.loads(art.stdout)["path"], "task/storyboard.json")
             compiled = self._run("compile", "--project", str(root), "--json", env=env)
             self.assertEqual(compiled.returncode, 0, compiled.stderr)
             self.assertEqual(json.loads(compiled.stdout)["status"], "COMPILED")

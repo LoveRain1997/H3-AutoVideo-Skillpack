@@ -214,7 +214,6 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
             "review_targets": [],
             "review_receipt_path": "music-review.md",
             "material_read_plan": [],
-            "adopted_motion_read_plan": [],
             "note": "Music audit-basis: own director_intent_sha256 plus "
                     "intent_dependency_sha256 (upstream route fingerprint/status when "
                     "serves is declared). Upstream changes invalidate old music review "
@@ -227,7 +226,6 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
         entries = dict(entries, series_bible={"type": "ai_authored", "path": "task/common/series-bible.json"})
     rows = []
     execution_sources = {}
-    adopted_motion_read_plan = []
     for aid, entry in sorted(entries.items()):
         if entry.get("type") != "ai_authored" or aid in ("prompts", "capability_registry") or (route == "galgame" and aid == "canon_ledger"):
             continue
@@ -265,8 +263,6 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
                     pass
             rows.append({"artifact_id": aid, "path": f.relative_to(root).as_posix(),
                          "state": "PRESENT", "sha256": digest_bytes(data)})
-            if route == "dance" and aid == "dance_composition":
-                adopted_motion_read_plan = reading_receipt.adopted_motion_sources(json.loads(data))
     if route == "galgame":
         story = root / "task/galgame/story-master.json"
         extra = ["task/galgame/assets.json", "game/script.rpy"]
@@ -353,10 +349,9 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
 
         Mechanism changes (delivery_scope, preview policy, request serialization,
         plan timestamps/version) never enter this fingerprint.  Dance segment-local
-        design lives in the storyboard and dance-composition segments; drama
-        scene/job-local design lives in the drama-plan scene slice with its job,
-        referenced dialogue lines and voice profiles.  Global intent/style/reference
-        changes still invalidate every target.
+        design lives in the storyboard; drama scene/job-local design lives in the
+        drama-plan scene slice with its job, referenced dialogue lines and voice
+        profiles.  Global intent/style/reference changes still invalidate every target.
         """
         target_paths = prompt_targets
         if route == "drama":
@@ -397,7 +392,7 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
                 "director_intent": intent_resolution.get("intent_sha256"),
             }))
             return {path: global_digest for path in target_paths}
-        local_ids = ("storyboard", "dance_composition")
+        local_ids = ("storyboard",)
         global_rows = [row for row in rows
                        if row.get("artifact_id") not in set(local_ids) | {"segment_plan"}]
         global_digest = digest_bytes(canonical({
@@ -409,10 +404,7 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
         for target in target_paths:
             design = local_map.get(target)
             # Missing or malformed bindings must not make an old approval reusable.
-            # The minimal v2 slice is storyboard_segment alone; legacy projects may
-            # still include dance_composition_segment.
-            local = (design if design and ("storyboard_segment" in design
-                                           or "dance_composition_segment" in design) else rows)
+            local = design if design and "storyboard_segment" in design else rows
             result[target] = digest_bytes(canonical({
                 "global": global_digest, "target": target, "local": local,
             }))
@@ -424,9 +416,9 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
     review = rc.shot_review(root, route) if route in rc.INDEPENDENT_VIDEO_ROUTES else None
     if review and review.get("singing"):
         payload["singing_source_sha256"] = review["singing"]["source_sha256"]
-    if adopted_motion_read_plan:
-        payload["adopted_motion_evidence"] = [{k: r[k] for k in ("chain_id", "path", "state", "entry_sha256")
-                                                if k in r} for r in adopted_motion_read_plan]
+    payload = {"route": route, "material_state": material_state, "inputs": rows,
+               "director_intent": intent_resolution,
+               "review_policy_sha256": policy_hash}
     manifest_path = root / "project.manifest.json"
     if manifest_path.is_file():
         try:
@@ -478,7 +470,6 @@ def audit_basis(root: Path, route: str, *, context_result=None) -> dict:
             "review_job_inputs": execution,
             **({f"{route}_review": review} if review is not None else {}),
             "material_read_plan": material_read_plan,
-            "adopted_motion_read_plan": adopted_motion_read_plan,
             "note": "Freshness snapshot only; matching hashes do not prove review was performed. "
                     "director_intent_sha256 binds review evidence to the declared top-director intent; "
                     "changing the intent invalidates old review receipts. "
@@ -557,9 +548,6 @@ def schema_check(path: Path, schema_rel: str | None) -> tuple[str, list[dict]]:
         schema.pop("$id", None)
         data = path.read_bytes()
         instance = json.loads(data)
-        if schema_rel == "dance-quality-system/schemas/storyboard.schema.json" \
-                and isinstance(instance, dict) and instance.get("schema") == "storyboard/v1":
-            return schema_check(path, "dance-quality-system/schemas/storyboard.v1.schema.json")
         cached = b'"$ref"' not in schema_bytes and b'"$dynamicRef"' not in schema_bytes and len(data) < 1024 * 1024
         if cached:
             failures = _pure_schema_errors(schema_bytes, data)
@@ -1482,7 +1470,7 @@ _FORBIDDEN = {
     "motion_transfer": ["task/video_forensics.json", "task/choreography_breakdown.json",
                         "task/segment_plan.json"],
     "galgame": ["task/character_bible.md", "task/world_scene_bible.md", "task/route_graph.md",
-                "task/route_graph.json", "task/visual_asset_plan.md", "task/knowledge_trace.json"],
+                "task/route_graph.json", "task/visual_asset_plan.md"],
 }
 
 

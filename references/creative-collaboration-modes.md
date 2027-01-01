@@ -127,7 +127,7 @@
 留痕复用既有产物，不新建无读取方的锁定数据库：
 
 - `task/common/decisions.jsonl` 仅在有重大取舍时追加一行（见 `core/quality/deliverables.md`）；短剧/OS 线同时遵循 `task/common/user-contract.json` 与 `canon`。
-- 舞蹈线把重大取舍写进 `task/director-manuscript.md` 对应段落（重大用户决策也可按需追加到 `task/common/decisions.jsonl`），或在参考映射、`prompts/segNN.md` 就地标注；legacy `creative_decisions.json` / `dance-composition.json` / v1 `storyboard.json` 仅作旧工程兼容读取。
+- 舞蹈线把重大取舍写进 `task/director-manuscript.md` 对应段落（重大用户决策也可按需追加到 `task/common/decisions.jsonl`），或在参考映射、`prompts/segNN.md` 就地标注。
 - 迁移线在统一迁移/批次方案与 `prompts/segNN.md`（文件名以 `build-config.json` 的 `scenes[].prompt_file` 为准）就地标注。
 - 外观与改编类变更以用户当轮明确授权为准，不得由 AI 以“自由发挥”自行扩大。
 

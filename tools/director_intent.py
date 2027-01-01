@@ -6,7 +6,7 @@ No new required project file is introduced. The shared optional contract
 `schema: director-intent/v1` may be embedded in any existing route master:
 
   drama            task/drama/drama-plan.json          top-level / episode_engine director_intent
-  dance            task/art-direction.json             top-level director_intent
+  dance            task/director-manuscript.md        sole artistic authority (not a JSON master)
   motion_transfer  master/transfer-plan.json           top-level director_intent
                    master/motion-sequence.json         fallback location
   galgame          task/galgame/story-master.json      top-level director_intent
@@ -21,12 +21,13 @@ upstream resolution under `inherited` (with pin status), so downstream model
 adapters and review read one inherited decision instead of two opinions.
 
 Older masters without the explicit block are resolved from route-specific
-declared fields (drama episode_engine style/rhythm, dance art-direction
-treatment, motion transfer authority/claims, galgame visual style + adaptation
-policy, music plan style/tempo/goal fields). If no decision exists, the result
-is explicitly `declared: false` / strategy `undecided`; this helper never
-invents a default aesthetic, rhythm or genre. A present but unreadable/invalid
-master is an error, never silently downgraded to undeclared.
+declared fields (drama episode_engine style/rhythm, motion transfer authority/claims,
+galgame visual style + adaptation policy, music plan style/tempo/goal fields). Dance
+projects declare intent in task/director-manuscript.md; there is no JSON fallback.
+If no decision exists, the result is explicitly `declared: false` / strategy
+`undecided`; this helper never invents a default aesthetic, rhythm or genre.
+A present but unreadable/invalid master is an error, never silently downgraded
+to undeclared.
 """
 
 from __future__ import annotations
@@ -43,7 +44,8 @@ ROUTE_SEPARATORS = ("/", ":", "-", ".")
 
 ROUTE_MASTERS = {
     "drama": ("task/drama/drama-plan.json",),
-    "dance": ("task/art-direction.json",),
+    # Dance creative authority is task/director-manuscript.md, not a JSON master.
+    "dance": (),
     "motion_transfer": ("master/transfer-plan.json", "master/motion-sequence.json"),
     "galgame": ("task/galgame/story-master.json",),
     # Music is both a standalone route (no video project required) and a
@@ -214,7 +216,7 @@ def creative_handoff(route, *, story_source=None, stage=None, design_verified=Fa
     unbound = draft or "reference_map" in blocked or "E_ASSET_IDENTITY_GAP" in codes
     design_verified = bool(not draft and design_verified and not unbound
                            and not blocked.intersection({"creative_context", "music_analysis", "cuts_manifest",
-                                                         "art_direction", "storyboard", "dance_composition",
+                                                         "storyboard",
                                                          "drama_plan", "lyric_analysis", "motion_sequence",
                                                          "transfer_plan"})
                            and not codes.intersection({"E_CONTRACT_NOT_RUN", "E_STAGE_CHECK_NOT_RUN"}))
@@ -518,49 +520,6 @@ def _legacy_drama(plan: dict) -> dict | None:
     return _normalize_explicit(intent, "drama")
 
 
-DANCE_FIELDS = (
-    "visual_thesis", "type_contract", "audience_experience", "core_emotion",
-    "performance_grammar", "camera_language", "editing_grammar",
-    "sound_dramaturgy", "music_dramaturgy", "choreographic_arc",
-    "visual_motif", "spatial_design",
-)
-
-
-def _legacy_dance(art: dict) -> dict | None:
-    style_brief = {k: art[k] for k in DANCE_FIELDS if _text(art.get(k))}
-    if not style_brief:
-        return None
-    goal = next((_text(art.get(k)) for k in ("type_contract", "audience_experience",
-                                             "visual_thesis", "core_emotion") if _text(art.get(k))), "")
-    rhythm = {"strategy": "declared_in_art_direction"}
-    if _text(art.get("editing_grammar")):
-        rhythm["rationale"] = _text(art.get("editing_grammar"))
-    elif _text(art.get("music_dramaturgy")):
-        rhythm["rationale"] = _text(art.get("music_dramaturgy"))
-    execution = {k: art[k] for k in ("performance", "camera", "editing", "sound") if _text(art.get(k))}
-    camera = art.get("camera_language")
-    if isinstance(camera, dict):
-        camera = "；".join(_text(v) for v in camera.values() if _text(v))
-    if _text(camera):
-        execution["camera"] = camera
-    for src, dst in (("performance_grammar", "performance"), ("editing_grammar", "editing"),
-                     ("sound_dramaturgy", "sound")):
-        if _text(art.get(src)):
-            execution[dst] = art[src]
-    intent = {
-        "schema": SCHEMA,
-        "task_type": "dance",
-        "creative_goal": goal or "由艺术构思声明",
-        "style_brief": style_brief,
-        "rhythm": rhythm,
-        "execution_intent": execution,
-        "creative_priorities": [],
-        "review_focus": [],
-        "legacy_source": "art-direction",
-    }
-    return _normalize_explicit(intent, "dance")
-
-
 def _legacy_motion_transfer(master: dict) -> dict | None:
     """Derive intent from existing motion-sequence/transfer-plan creative fields."""
     schema = master.get("schema_version")
@@ -686,7 +645,6 @@ def _legacy_music(plan: dict) -> dict | None:
 
 LEGACY_RESOLVERS = {
     "drama": _legacy_drama,
-    "dance": _legacy_dance,
     "motion_transfer": _legacy_motion_transfer,
     "galgame": _legacy_galgame,
     "music": _legacy_music,
@@ -904,8 +862,8 @@ def verify_resolution_fresh(doc: dict, project: Path, route: str | None = None) 
 
 
 def resolve_for_plan(plan: dict, route: str = "drama") -> dict:
-    if route not in ROUTE_MASTERS:
-        raise DirectorIntentError("E_ROUTE_UNKNOWN", f"未知业务路线：{route}")
+    if route not in ROUTE_MASTERS or not ROUTE_MASTERS[route]:
+        raise DirectorIntentError("E_ROUTE_UNKNOWN", f"该路线没有 JSON 母稿：{route}")
     return resolve_from_master(route, plan, ROUTE_MASTERS[route][0])
 
 
@@ -1003,10 +961,6 @@ def resolve_for_project(project: Path, route: str) -> dict:
     project = Path(project)
     existing: list[tuple[str, dict]] = []
     masters = list(ROUTE_MASTERS[route])
-    if route == "dance" and (project / "task/director-manuscript.md").is_file():
-        # The manuscript is the sole artistic authority once present; legacy
-        # art-direction.json is neither read nor allowed to compete with it.
-        masters = []
     for rel in masters:
         path = project / rel
         if not path.is_file():

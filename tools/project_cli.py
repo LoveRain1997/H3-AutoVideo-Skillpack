@@ -2864,7 +2864,6 @@ def recovery_context(project: Path, route, *, max_bytes=RECOVERY_VALUE_BYTES):
     lock = (cc.get("computed") or {}).get("lock") if isinstance(cc.get("computed"), dict) else None
     section("recorded_context_lock", cc_rel, "/computed/lock", cc_state, lock)
     for name, rel, jsonl in (
-        ("creative_decisions", "task/creative_decisions.json", False),
         ("major_decisions", "task/common/decisions.jsonl", True),
     ):
         state, value = load(rel, jsonl=jsonl)
@@ -2877,7 +2876,7 @@ def recovery_context(project: Path, route, *, max_bytes=RECOVERY_VALUE_BYTES):
     artifacts = []
     for aid, entry in entries.items():
         rel = entry.get("path", "")
-        if not rel or aid in ("creative_context", "creative_decisions", "decisions"):
+        if not rel or aid in ("creative_context", "decisions"):
             continue
         if route == "galgame" and aid == "canon_ledger":
             artifacts.append({"artifact_id": aid, "path": "task/galgame/story-master.json",

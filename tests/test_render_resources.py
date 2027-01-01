@@ -84,7 +84,12 @@ class Resources(unittest.TestCase):
         cfg = dict(engine="tela", mode="dance", engine_lock=engine_lock.build_lock("tela"),
                    output=dict(fps=24, megapixels=1), scenes={"from": "segment_plan"})
         (task/"build-config.json").write_text(json.dumps(cfg))
-        board = dict(segments=[dict(id="SEG01", seconds=8, shots=[{}, {}, {}])])
+        board = {"schema": "storyboard/v2", "segments": [{
+            "id": "SEG01", "seconds": 8, "shots": [
+                {"id": "SEG01-SH01", "start": 0, "end": 2.5},
+                {"id": "SEG01-SH02", "start": 2.5, "end": 5.5},
+                {"id": "SEG01-SH03", "start": 5.5, "end": 8.0},
+            ]}]}
         (task/"storyboard.json").write_text(json.dumps(board))
         plan = task/"segment-plan.json"
         first = cd.discover(self.root)

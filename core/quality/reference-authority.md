@@ -114,7 +114,7 @@
 
 ## 4. 现有系统落地
 
-- 舞蹈：`task/reference-map.json`（含 `creative_direction` 的参考输入授权）与 `task/storyboard.json` / 母稿记录授权状态和逐段参考权责；旧工程才兼容读取 `art-direction.json` / `dance-composition.json` / `creative_decisions.json`。
+- 舞蹈：`task/reference-map.json`（含 `creative_direction` 的参考输入授权）与 `task/storyboard.json` / 母稿记录授权状态和逐段参考权责。
 - 短剧：已有 asset-registry（canonical_asset_id、variant_of、state_key、effective_scope、immutable/mutable_dimensions 等）、Scene 最小视觉状态快照 `state_timeline`（角色 `appearance_state_asset_ids`、道具 `visual_state_asset_id`）与 reference-map 记录状态与实际绑定。资产需求由 drama-plan 的画内出场角色、`location_asset_id`、道具与 state_timeline 的 `appearance_state_asset_ids`、`visual_state_asset_id` 及同一资产登记的 `requests[]` 自动推导；`task advance` 在 design 后、提示词编写与构建前以 `PRODUCE_ASSETS` 暴露缺口，`assets fulfill` 将选定图机械登记并绑定参考权责与槽位，已有角色身份资产按 `character_id` 跨集复用。未登记的声明状态报缺口，不拿同名或排除法顶位。设计记录不等于模型收到：Job 上下文 `appearance_state_bindings` 将声明状态与解析后的 Picture 槽逐项对照，`unbound_asset_ids` 非空表示尚未进入模型，须补实际绑定或关键帧 `state_asset_ids`。
 - Galgame：已有 story-master 的角色/场景 bible、visual_asset_plan，task/galgame/assets.json 的 `file`/canonical_asset_id/variant_of/state_key/refs、`game/images/` 资产文件与 galgame_assets.py / galgame_renpy.py 资产客户端，以及 Ren'Py 工程 `game/*.rpy`。不得新建视频 project.json 或另一套母版数据库。
 - 设计/提示词交付可以保留待生成资产，不能声称图片已完成。执行前使用现有资产、引用、授权、哈希和实际能力合同核对文件及绑定。生成图片存在不证明它视觉正确；没有视觉能力时明确未验证，依既有授权/人工确认政策处理，不强制宿主 AI 识图。

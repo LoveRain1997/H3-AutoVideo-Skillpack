@@ -26,12 +26,8 @@ def write_json(path: Path, doc):
 def shot(sid, start, end, **extra):
     row = {
         "id": sid, "start": start, "end": end,
-        "motion_refs": ["M01"], "motion_detail": "走位",
-        "visible_action_focus": "身体", "subject": "舞者", "size": "full",
-        "visual_goal": "看清动作", "start_state": "站", "end_state": "转",
-        "handoff_point": "下一镜接手", "transition_in": "TR-01",
+        "motion_refs": ["M01"],
         "transition_kind": "hard_cut",
-        "transition_note": "硬切入下一镜", "camera": {"viewpoint": "中景"},
     }
     row.update(extra)
     return row
@@ -43,10 +39,9 @@ def board_doc(*, continued=False):
     if continued:
         s1["continues_as"] = s2["id"]
         s2["continued_from"] = s1["id"]
-        s2["transition_in"] = None
-        s2["transition_note"] = None
+        s2["transition_kind"] = "continuous_camera"
     return {
-        "schema": "storyboard/v1",
+        "schema": "storyboard/v2",
         "segments": [{
             "id": "SEG01", "seconds": 4, "shots": [s1, s2],
             "jobs": [

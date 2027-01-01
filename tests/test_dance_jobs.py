@@ -25,8 +25,7 @@ def write_json(path: Path, doc):
 
 
 def shot(sid, start, end, **extra):
-    row = {"id": sid, "start": start, "end": end, "motion_refs": ["M01"],
-           "subject": "舞者", "size": "full", "start_state": "站", "end_state": "转"}
+    row = {"id": sid, "start": start, "end": end, "motion_refs": ["M01"]}
     row.update(extra)
     return row
 
@@ -41,7 +40,7 @@ def silent_wav(path: Path, seconds=6, rate=8000):
 
 
 def board(jobs):
-    return {"schema": "storyboard/v1", "segments": [{
+    return {"schema": "storyboard/v2", "segments": [{
         "id": "SEG01", "seconds": 6,
         "shots": [shot("SEG01-SH01", 0, 2), shot("SEG01-SH02", 2, 4),
                   shot("SEG01-SH03", 4, 6)],
@@ -63,8 +62,6 @@ class DanceJobPartitionTests(unittest.TestCase):
             task = Path(td) / "task"
             self.assertEqual(dance_jobs.search_tempo(td), (None, None))
             self.assertNotIn("beat_projection_s", dance_jobs.timing_view(entry))
-            write_json(task / "dance-composition.json", {"work": {"bpm": 80}})
-            self.assertEqual(dance_jobs.search_tempo(td)[0], 80)
             write_json(task / "music-analysis.json", {"full_analysis": {"tempo": {"bpm": 100}}})
             tempo, source = dance_jobs.search_tempo(td)
             self.assertEqual(source, "music-analysis.json")
@@ -90,12 +87,9 @@ class DanceJobPartitionTests(unittest.TestCase):
                     end_state="low", handoff_point="still travelling")
         doc["segments"].append({"id": "SEG02", "seconds": 2, "shots": [
             shot("SEG02-SH01", 0, 2, camera={"trajectory": "tilt up"})]})
-        comp = {"segments": [{"id": "SEG01", "motions": [
-            {"id": "M01", "range": [2, 5], "description": "heel lifts"}]}]}
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             write_json(root / "task/storyboard.json", doc)
-            write_json(root / "task/dance-composition.json", comp)
             jobs = dance_jobs.jobs_for_storyboard(doc)
             (root / "prompts").mkdir()
             (root / jobs[0]["prompt_file"]).write_text(
@@ -112,10 +106,7 @@ class DanceJobPartitionTests(unittest.TestCase):
                             "start_state", "end_state"):
                 self.assertNotIn(art_key, prev)
             self.assertEqual(review_coverage._artistic_text({"asset": {"path": "secret"}}), {"asset": {}})
-            motion, = prev["motions_at_cut"]
-            self.assertTrue(motion["continues_out"])
-            self.assertEqual(motion["description"], "heel lifts")
-            self.assertEqual(motion["elapsed_motion_s"], [0, 2])
+            self.assertNotIn("motions_at_cut", prev)
             self.assertNotIn("draft_excerpt", prev)
             self.assertNotIn("draft_excerpt", neighbors["next"])
             refs = ka.writing_context(root, "dance", job_id=jobs[1]["id"])["context_refs"]
@@ -147,7 +138,6 @@ class DanceJobPartitionTests(unittest.TestCase):
             doc = board(JOBS)
             doc["singing"] = "none"
             write_json(root / "task/storyboard.json", doc)
-            write_json(root / "task/dance-composition.json", {"segments": [{"id": "SEG01"}]})
             write_json(root / "task/music-analysis.json", {"analysis_scope": "full",
                 "analysis_status": "complete", "full_analysis": {"section_readings": [
                     {"id": "B", "interpretation": "leave space", "manifest_ranges": [
@@ -178,27 +168,21 @@ class DanceJobPartitionTests(unittest.TestCase):
             rebound = rc.dance_local_design(root)
             self.assertEqual(rebound["prompts/seg01-j02.md"]["music_window"], {"status": "CHECK_CUT_BINDING"})
 
-    def test_job_context_keeps_whole_work_and_user_decisions_not_isolated_fragment(self):
+    def test_job_context_keeps_user_decisions_not_isolated_fragment(self):
         # R06: local Job context projects the 8 required context relations rather
         # than only the current fragment; no new memory system or forced 5s split.
         import knowledge_architecture as ka
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             write_json(root / "task/storyboard.json", board(JOBS))
-            write_json(root / "task/dance-composition.json", {"segments": [{"id": "SEG01", "motions": [{"id": "M01"}]}]})
-            write_json(root / "task/art-direction.json", {
-                "visual_thesis": "冷蓝逆光慢起", "camera_language": {"unifying": "低位凝视"},
-                "director_intent": {"schema": "director-intent/v1", "task_type": "dance",
-                                    "creative_goal": "冷蓝逆光慢起", "style_brief": "克制"}})
             write_json(root / "task/common/user-contract.json", {
                 "goal": "舞蹈MV", "constraints": [{"kind": "hard", "text": "锁死固定机位"}],
                 "creative_freedom": ["动作细节"]})
             ctx = ka.writing_context(root, "dance", job_id="SEG01-J02")
             job = ctx["job"]
-            # 1 整片艺术方向 + 2 当前段落作用 + 3 当前镜头设计
-            self.assertEqual(job["whole_work"]["camera_language"], {"unifying": "低位凝视"})
             self.assertIn("segment_id", job)
             self.assertIn("design", job)
+            self.assertIn("director_manuscript", ctx)
             # 4 前后镜头关系 + 5 人物状态（艺术内容由导演母稿承载，邻镜边只留执行事实与读取指针）
             self.assertEqual(job["neighbors"]["previous"]["job_id"], "SEG01-J01")
             self.assertEqual(job["neighbors"]["previous"]["design_source"], "task/director-manuscript.md")
@@ -239,201 +223,6 @@ class DanceJobPartitionTests(unittest.TestCase):
                              {"ambience_beds", "diegetic_music", "non_diegetic_score"})
         self.assertIsInstance(dctx["picture_slots"], list)
         self.assertEqual(dctx["user_contract"]["hard_constraints"][0]["text"], "禁止改原台词")
-
-    def test_dance_writer_and_review_resume_at_the_same_motion_phase(self):
-        import knowledge_architecture
-        import review_coverage
-        comp = {"work": {"bpm": 80}, "segments": [{
-            "id": "SEG01", "tempo_contract": {"bpm": 100, "beat_seconds": 0.6, "first_beat_s": 0.4,
-                "events": [{"beat": 6, "time_s": 4, "body": "换重心"}]},
-            "motions": [{"id": "M01", "range": [1, 5], "chain": "K41"}]}]}
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            write_json(root / "task/storyboard.json", board(JOBS))
-            write_json(root / "task/dance-composition.json", comp)
-            review = review_coverage.dance_local_design(root)
-            jobs = dance_jobs.jobs_for_storyboard(board(JOBS))
-            first, second = [review[j["prompt_file"]] for j in jobs]
-            self.assertEqual([r["job_s"] for r in first["motion_windows"]], [[1, 2], [2, 4]])
-            self.assertTrue(first["motion_windows"][1]["continues_out"])
-            writer = knowledge_architecture.dance_job_context(root, "dance", jobs[1]["id"])["job"]["design"]
-            self.assertEqual(writer["motion_windows"], second["motion_windows"])
-            self.assertEqual(writer["chain_timing"]["K41"]["bpm"], 100)
-            self.assertNotIn("music_cues", first)
-            self.assertEqual(writer["music_cues"], [{"job_s": 0, "beat": 6, "body": "换重心"}])
-            row, = writer["motion_windows"]
-            self.assertEqual(row["job_s"], [0, 1])
-            self.assertEqual(row["elapsed_motion_s"], [3, 4])
-            self.assertTrue(row["continues_in"])
-            self.assertFalse(row["continues_out"])
-            self.assertEqual(json.loads((root / "task/dance-composition.json").read_bytes()), comp)
-
-    def test_job_context_carries_whole_work_and_seam_decisions(self):
-        import knowledge_architecture
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            write_json(root / "task/storyboard.json", board(JOBS))
-            write_json(root / "task/dance-composition.json", {
-                "work": {"bpm": 80}, "segments": [{"id": "SEG01", "motions": []}]})
-            write_json(root / "task/art-direction.json", {
-                "director_intent": {
-                    "schema": "director-intent/v1", "task_type": "dance",
-                    "creative_goal": "one continuous turn phrase",
-                    "style_brief": "neutral warm-white base exposure",
-                },
-                "visual_thesis": "one continuous turn phrase",
-                "camera_language": {"unifying": "full body with readable weight shift"},
-                "editing_grammar": "cut on the weight transfer",
-                "remembered_image": "two silhouettes on the floor",
-                "high_points": [{"segment": "SEG01", "reason": "turn lands on the beat"},
-                                {"segment": "SEG02", "reason": "not this job"}],
-                "boundary_intent": [{"from": "SEG01-J01", "to": "SEG01-J02",
-                                     "audience_sees": "hands pass through the frame edge",
-                                     "continuity_kind": "full_body"}],
-            })
-            write_json(root / "task/creative_decisions.json", {"boundaries": [
-                {"from": "SEG01", "to": "SEG01", "transition": {"type": "hard_cut", "reason": "generic"}},
-                {"from": "SEG01-J01", "to": "SEG01-J02",
-                 "transition": {"type": "hard_cut", "decision": "use", "reason": "exact job seam"},
-                 "addguide": {"decision": "not_use", "reason": "new angle"}},
-            ]})
-            ctx = knowledge_architecture.dance_job_context(root, "dance", "SEG01-J02")
-            job = ctx["job"]
-            self.assertEqual(job["director_intent"]["creative_goal"], "one continuous turn phrase")
-            self.assertNotIn("visual_thesis", job["whole_work"])
-            self.assertEqual(job["whole_work"]["remembered_image"], "two silhouettes on the floor")
-            self.assertEqual(job["whole_work"]["camera_language"]["unifying"],
-                             "full body with readable weight shift")
-            self.assertEqual(job["whole_work"]["editing_grammar"], "cut on the weight transfer")
-            self.assertIn("整片母稿高于局部派生", job["whole_work"]["authority"])
-            self.assertEqual([r["segment"] for r in job["whole_work"]["high_points"]], ["SEG01"])
-            seam = job["seams"]["previous"]
-            self.assertEqual((seam["from"], seam["to"]), ("SEG01-J01", "SEG01-J02"))
-            self.assertEqual(seam["scope"], "job")
-            self.assertEqual(seam["transition"]["reason"], "exact job seam")
-            self.assertEqual(seam["addguide"]["decision"], "not_use")
-            self.assertEqual(seam["audience_sees"], "hands pass through the frame edge")
-            self.assertEqual(job["neighbors"]["previous"]["job_id"], "SEG01-J01")
-            self.assertNotIn("next", job["seams"])
-
-    def test_short_direction_and_substrings_survive_in_writer_and_review(self):
-        import knowledge_architecture as ka
-        import review_coverage as rc
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            write_json(root / "task/storyboard.json", board(JOBS))
-            art = {"visual_thesis": "月下独舞", "core_emotion": "静",
-                   "camera_language": {"unifying_trait": "贴地", "intentional_change": "上摇"},
-                   "cinematic_grammar": "背光后缓慢移近",
-                   "director_intent": {"schema": "director-intent/v1", "task_type": "dance",
-                                       "creative_goal": "背光后缓慢移近看清眼神", "style_brief": "静"}}
-            write_json(root / "task/art-direction.json", art)
-            writer = ka.dance_job_context(root, "dance", "SEG01-J02")["job"]["whole_work"]
-            shared = rc._shared_design(root, "dance", {}, [], {})["whole_work"]
-            for key in ("visual_thesis", "core_emotion", "camera_language", "cinematic_grammar"):
-                self.assertEqual(writer[key], art[key])
-                self.assertEqual(shared[key], art[key])
-
-    def test_art_only_seam_has_endpoints_scope_and_both_views(self):
-        import knowledge_architecture as ka
-        import review_coverage as rc
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            write_json(root / "task/storyboard.json", board(JOBS))
-            write_json(root / "task/dance-composition.json", {"segments": [{"id": "SEG01"}]})
-            seam = {"from": "SEG01-J01", "to": "SEG01-J02", "audience_sees": "hands pass frame",
-                    "continuity_kind": "full_body"}
-            write_json(root / "task/art-direction.json", {"boundary_intent": [seam]})
-            review = rc.dance_local_design(root, with_references=True)
-            for job, edge in zip(JOBS, ("next", "previous")):
-                view = ka.dance_job_context(root, "dance", job["id"])["job"]
-                self.assertEqual(view["seams"], {edge: {**seam, "scope": "job"}})
-                self.assertEqual(review[view["prompt_file"]]["seams"], view["seams"])
-            self.assertFalse((root / "task/creative_decisions.json").exists())
-
-    def test_job_context_seams_follow_real_boundaries_across_segments(self):
-        import knowledge_architecture
-        jobs = [
-            {"id": "SEG01-J01", "shots": ["SEG01-SH01"]},
-            {"id": "SEG02-J01", "shots": ["SEG02-SH01"]},
-            {"id": "SEG02-J02", "shots": ["SEG02-SH02"]},
-            {"id": "SEG03-J01", "shots": ["SEG03-SH01"]},
-        ]
-        multi = {"schema": "storyboard/v1", "segments": [
-            {"id": "SEG01", "seconds": 2, "shots": [shot("SEG01-SH01", 0, 2)], "jobs": [jobs[0]]},
-            {"id": "SEG02", "seconds": 4, "shots": [shot("SEG02-SH01", 0, 2), shot("SEG02-SH02", 2, 4)],
-             "jobs": [jobs[1], jobs[2]]},
-            {"id": "SEG03", "seconds": 2, "shots": [shot("SEG03-SH01", 0, 2)], "jobs": [jobs[3]]},
-        ]}
-        comp = {"work": {"bpm": 80}, "segments": [
-            {"id": "SEG01", "motions": []}, {"id": "SEG02", "motions": []}, {"id": "SEG03", "motions": []}]}
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            write_json(root / "task/storyboard.json", multi)
-            write_json(root / "task/dance-composition.json", comp)
-            write_json(root / "task/art-direction.json", {
-                "director_intent": {"schema": "director-intent/v1", "task_type": "dance",
-                                    "creative_goal": "boundary test", "style_brief": "neutral base"},
-                "high_points": [{"segment": "SEG01", "reason": "previous segment high"},
-                                {"segment": "SEG02-J01", "reason": "current internal high"},
-                                {"segment": "SEG03", "reason": "next segment high"}],
-            })
-            write_json(root / "task/creative_decisions.json", {"boundaries": [
-                {"from": "SEG01", "to": "SEG02", "transition": {"type": "hard_cut", "reason": "segment fallback"}},
-                {"from": "SEG02", "to": "SEG02", "transition": {"type": "hard_cut", "reason": "wrong same-segment rule"}},
-                {"from": "SEG02-J01", "to": "SEG02-J02",
-                 "transition": {"type": "new_angle", "reason": "internal job seam"}},
-                {"from": "SEG02", "to": "SEG03", "transition": {"type": "hard_cut", "reason": "tail to next segment"}},
-            ]})
-            first = knowledge_architecture.dance_job_context(root, "dance", "SEG01-J01")["job"]
-            self.assertNotIn("previous", first.get("seams", {}))
-            self.assertEqual((first["seams"]["next"]["from"], first["seams"]["next"]["to"]), ("SEG01", "SEG02"))
-            self.assertEqual(first["seams"]["next"]["scope"], "segment")
-
-            middle = knowledge_architecture.dance_job_context(root, "dance", "SEG02-J01")["job"]
-            self.assertEqual(middle["seams"]["previous"]["transition"]["reason"], "segment fallback")
-            self.assertEqual(middle["seams"]["next"]["transition"]["reason"], "internal job seam")
-            self.assertEqual(middle["seams"]["next"]["scope"], "job")
-            self.assertEqual([r["segment"] for r in middle["whole_work"]["high_points"]],
-                             ["SEG01", "SEG02-J01"])
-
-            tail = knowledge_architecture.dance_job_context(root, "dance", "SEG02-J02")["job"]
-            self.assertEqual(tail["seams"]["previous"]["transition"]["reason"], "internal job seam")
-            self.assertEqual(tail["seams"]["next"]["transition"]["reason"], "tail to next segment")
-            self.assertEqual(tail["seams"]["next"]["scope"], "segment")
-            self.assertEqual([r["segment"] for r in tail["whole_work"]["high_points"]],
-                             ["SEG02-J01", "SEG03"])
-
-            last = knowledge_architecture.dance_job_context(root, "dance", "SEG03-J01")["job"]
-            self.assertEqual(last["seams"]["previous"]["transition"]["reason"], "tail to next segment")
-            self.assertNotIn("next", last.get("seams", {}))
-
-    def test_job_context_seam_prefers_exact_job_then_mixed_then_segment(self):
-        import knowledge_architecture
-        jobs = [{"id": "SEG01-J01", "shots": ["SEG01-SH01"]},
-                {"id": "SEG02-J01", "shots": ["SEG02-SH01"]}]
-        multi = {"schema": "storyboard/v1", "segments": [
-            {"id": "SEG01", "seconds": 2, "shots": [shot("SEG01-SH01", 0, 2)], "jobs": [jobs[0]]},
-            {"id": "SEG02", "seconds": 2, "shots": [shot("SEG02-SH01", 0, 2)], "jobs": [jobs[1]]},
-        ]}
-        comp = {"work": {"bpm": 80}, "segments": [{"id": "SEG01", "motions": []}, {"id": "SEG02", "motions": []}]}
-        exact = {"from": "SEG01-J01", "to": "SEG02-J01", "transition": {"type": "hard_cut", "reason": "exact"}}
-        mixed = {"from": "SEG01", "to": "SEG02-J01", "transition": {"type": "hard_cut", "reason": "mixed"}}
-        segment = {"from": "SEG01", "to": "SEG02", "transition": {"type": "hard_cut", "reason": "segment"}}
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            write_json(root / "task/storyboard.json", multi)
-            write_json(root / "task/dance-composition.json", comp)
-            write_json(root / "task/art-direction.json", {
-                "director_intent": {"schema": "director-intent/v1", "task_type": "dance",
-                                    "creative_goal": "priority test", "style_brief": "neutral base"}})
-            for rows, reason, scope in (([segment, mixed, exact], "exact", "job"),
-                                        ([segment, mixed], "mixed", "mixed"),
-                                        ([segment], "segment", "segment")):
-                write_json(root / "task/creative_decisions.json", {"boundaries": rows})
-                seam = knowledge_architecture.dance_job_context(root, "dance", "SEG02-J01")["job"]["seams"]["previous"]
-                self.assertEqual(seam["transition"]["reason"], reason)
-                self.assertEqual(seam["scope"], scope)
 
     def test_design_reading_plan_surfaces_whole_work_and_director_method(self):
         import reading_receipt
@@ -514,14 +303,6 @@ class DanceJobPartitionTests(unittest.TestCase):
         doc["segments"][0]["action_previsualization"] = {"status": "required", "reason": "test"}
         with self.assertRaisesRegex(dance_jobs.DanceJobsError, "下沉到具体 jobs"):
             dance_jobs.jobs_for_storyboard(doc)
-
-    def test_legacy_storyboard_remains_single_job(self):
-        doc = {"segments": [{"id": "SEG01", "seconds": 4,
-                             "shots": [shot("SEG01-SH01", 0, 4)]}]}
-        jobs = dance_jobs.jobs_for_storyboard(doc)
-        self.assertEqual([(j["id"], j["legacy_single_job"], j["prompt_file"]) for j in jobs],
-                         [("SEG01", True, "prompts/seg01.md")])
-
 
 class DeriveAndPromptTests(unittest.TestCase):
     def test_mixed_job_files_follow_storyboard_and_reject_missing_or_extra(self):
@@ -625,10 +406,6 @@ class DeriveAndPromptTests(unittest.TestCase):
 
     def write_base(self, jobs=JOBS, with_audio=True):
         write_json(self.root / "task/storyboard.json", board(jobs))
-        write_json(self.root / "task/dance-composition.json", {
-            "schema": "dance-composition/v1",
-            "segments": [{"id": "SEG01", "seconds": 6, "visual_event": "转身"}],
-        })
         if with_audio:
             wav = self.root / "task/audio_cuts/seg01.wav"
             silent_wav(wav)
@@ -638,63 +415,24 @@ class DeriveAndPromptTests(unittest.TestCase):
                               "audio_sha256": hashlib.sha256(wav.read_bytes()).hexdigest()}],
             })
 
-    def sound_master(self, events):
-        write_json(self.root / "task/creative_context.json", {"route": "dance"})
-        write_json(self.root / "task/art-direction.json", {"director_intent": {
-            "schema": "director-intent/v1", "task_type": "dance", "creative_goal": "测试",
-            "style_brief": "测试", "performance_events": events}})
-
-    def test_non_singing_audio_shares_writer_and_review_clock(self):
-        import knowledge_architecture as ka
+    def test_dance_performance_events_live_in_reference_map_creative_direction(self):
+        import audio_production
         import review_coverage as rc
-        import audio_production as audio
-        self.write_base()
-        line = dict(event_id="A", start=1, end=3, kind="dialogue", text="这边",
-                    production="native", source="on_screen", lip_sync=True, character_id="C1")
-        reply = dict(line, event_id="B", start=3, end=5, character_id="C2", listener="C1",
-                     reaction="回身", source="off_screen", text="等等", lip_sync=False)
-        thought = dict(line, event_id="C", start=5, end=6, source="inner", lip_sync=False,
-                       text="还来得及", production="embedded")
-        self.sound_master([line, reply, thought])
-        first, second = [ka.writing_context(self.root, "dance", job_id=j["id"]) for j in JOBS]
-        early, late = [ctx["performance_audio"]["events"] for ctx in (first, second)]
-        self.assertNotIn("还来得及", str(first))
-        self.assertEqual([e["event_id"] for e in early], ["A", "B"])
-        self.assertEqual([e["event_id"] for e in late], ["B", "C"])
-        self.assertTrue(early[0]["lip_sync"])
-        self.assertTrue(early[1]["continues_out"])
-        self.assertTrue(late[0]["continues_in"])
-        self.assertEqual(late[0]["local"], [0, 1])
-        self.assertEqual(late[0]["reaction"], reply["reaction"])
-        self.assertFalse(late[1]["lip_sync"])
-        focus = {r["shot_id"]: r["focus"] for r in rc.dance_review(self.root)["shots"]}
-        self.assertIn("speech", focus["SEG01-SH01"])
-        self.assertNotIn("voiceover", focus["SEG01-SH01"])
-        for question in ("voiceover", "off_screen_dialogue", "reaction", "carry"):
-            self.assertIn(question, focus["SEG01-SH03"])
-        jobs = dance_jobs.jobs_for_storyboard(board(JOBS))
-        designs = rc.dance_timed_design(self.root, jobs[1:], audio.read(self.root / "task/dance-composition.json"))
-        self.assertEqual(designs[jobs[1]["prompt_file"]]["performance_events"], late)
-        for invalid in ([dict(reply, lip_sync=True)], [dict(line, production="post")],
-                        [line, line], [dict(thought, end=7)], [dict(line, start="0")]):
-            with self.assertRaises(ValueError):
-                audio.performance_windows(audio.validate_events(invalid), [("job", 6)])
-        with self.assertRaisesRegex(ValueError, "audio_file"):
-            audio.performance_spec(self.root, "dance", jobs)
-        with self.assertRaisesRegex(ValueError, "原生"):
-            audio.performance_spec(self.root, "dance", [dict(j, audio_file="mix.wav") for j in jobs])
-
-    def test_task_projects_open_post_layer_without_music_plan(self):
-        import project_cli
-        self.write_base()
-        write_json(self.root / "project.manifest.json", {"mode": "dance", "project_id": "fixture", "delivery_scope": "prompts"})
-        write_json(self.root / "task/build-config.json", {"mode": "dance", "engine": "tela"})
-        self.sound_master([dict(event_id="FX1", kind="sfx", start=1, end=1.5, source="device",
-                                production="post", lip_sync=False)])
-        task = project_cli.next_action(self.root, "prompts", section="capabilities")
-        layers = task["performance_audio"]["timed_layers"]
-        self.assertEqual(layers["execution"], "NOT_RUN")
-        self.assertEqual(layers["unbound_post"], ["FX1"])
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            write_json(root / "task/storyboard.json", board(JOBS))
+            write_json(root / "task/reference-map.json", {
+                "references": [], "assets": [], "creative_direction": {
+                    "creative_mode": "original",
+                    "performance_events": [{
+                        "event_id": "FX", "kind": "sfx", "start": 4.5, "end": 5,
+                        "source": "on_screen", "production": "native", "lip_sync": False}]}})
+            self.assertEqual([e["event_id"] for e in audio_production.performance_events(root, "dance")], ["FX"])
+            jobs = dance_jobs.jobs_for_storyboard(board(JOBS))
+            designs = rc.dance_timed_design(root, jobs)
+            self.assertNotIn("performance_events", designs["prompts/seg01-j01.md"])
+            local = designs["prompts/seg01-j02.md"]["performance_events"]
+            self.assertEqual(local[0]["local"], [0.5, 1.0])
 
     def test_transfer_audio_uses_target_order_not_source_clock(self):
         import review_coverage as rc
@@ -706,75 +444,6 @@ class DeriveAndPromptTests(unittest.TestCase):
         a, b = rc.transfer_design(self.root).values()
         self.assertNotIn("performance_events", a)
         self.assertEqual(b["performance_events"][0]["local"], [0, .5])
-
-    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "media tools required")
-    def test_approved_post_line_across_cut_is_mixed_once_and_keeps_video(self):
-        import audio_production as audio
-        from types import SimpleNamespace
-        root = self.root
-        def register(kind, path, aid):
-            audio.register(root, SimpleNamespace(kind=kind, file=path, id=aid,
-                sha256=hashlib.sha256(path.read_bytes()).hexdigest(), approval="fixture",
-                character="C1", line="E1"))
-        source, speech = root / "voice.wav", root / "dialogue.wav"
-        silent_wav(source, 1)
-        audio.ff("-f", "lavfi", "-i", "sine=frequency=880:duration=0.4", speech)
-        register("voice_sample", source, "SAMPLE")
-        line = dict(event_id="E1", kind="narration", source="inner", production="post",
-                    start=.75, end=1.25, lip_sync=False, text="等一等", character_id="C1",
-                    voice_profile_id="V1", reference_audio_id="SAMPLE", language="zh")
-        self.sound_master([line])
-        scenes = [dict(id=j, seconds=1) for j in ("A", "B")]
-        with self.assertRaisesRegex(ValueError, "audio_asset_id"):
-            audio.performance_spec(root, "dance", scenes)
-        register("dialogue", speech, "SPOKEN")
-        line.update(audio_asset_id="SPOKEN")
-        self.sound_master([line])
-        spec = audio.performance_spec(root, "dance", scenes)
-        self.assertEqual(len(spec["cues"]), 1)
-        self.assertFalse((root / audio.PLAN).exists())
-        audio.check_performance_clock(spec, [1, 1], 24)
-        with self.assertRaises(ValueError):
-            audio.check_performance_clock(spec, [1.25, .75], 24)
-        video = root / "merged.mp4"
-        audio.ff("-f", "lavfi", "-i", "color=size=32x32:rate=24:duration=2",
-                 "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo:d=2", "-c:v", "mpeg4", video)
-        audio.mix_performance(root, video, spec)
-        self.assertEqual(audio.probe(video)[0]["nb_frames"], "48")
-        output = root / "out.wav"
-        audio.decode_audio(video, output)
-        from array import array
-        with wave.open(str(output)) as wav:
-            levels = [max(array("h", wav.readframes(12000))) for _ in range(8)]
-        self.assertGreater(min(levels[3:5]), 100)
-        self.assertLess(max(levels[:2] + levels[6:]), 10)
-        # The full music route must compare the final track with the authorized
-        # mix, and still reject the very same cut with the added voice missing.
-        import dance_singing
-        from runner import run_all as runner
-        from unittest.mock import patch
-        music = root / "music.wav"
-        audio.ff("-f", "lavfi", "-i", "sine=frequency=400:duration=3:sample_rate=48000", music)
-        write_json(root / "task/cuts_manifest.json", {
-            "meta": {"source": music.name, "source_sha256": audio.assets._sha256_file(music)},
-            "segments": [dict(file=s["id"] + ".wav", start=i, end=i+1)
-                         for s, i in zip(scenes, [0, 2])]})
-        for scene in scenes:
-            scene["audio_file"] = scene["id"] + ".wav"
-        cfg = dict(scenes=scenes, postprocess={"performance_audio_sha256": audio.digest(spec)})
-        clip = root / "segment.mp4"
-        audio.ff("-f", "lavfi", "-i", "color=size=32x32:rate=24:duration=1", "-c:v", "libx264", clip)
-        with patch.object(runner, "BASE", root), patch.object(runner, "LOG_FILE", root / "runner.log"):
-            for layers in (spec, None):
-                self.assertTrue(runner.merge_music_master([clip, clip], video, scenes, cfg, performance=layers))
-                if layers:
-                    dance_singing.check_music_duration(cfg, video, root=root)
-                else:
-                    with self.assertRaisesRegex(ValueError, "交付音轨"):
-                        dance_singing.check_music_duration(cfg, video, root=root)
-        self.sound_master([dict(line, text="改词")])
-        with self.assertRaisesRegex(ValueError, "台词"):
-            audio.performance_spec(root, "dance", scenes)
 
     @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg is required for job audio slicing")
     def test_short_audio_cannot_publish_partial_job_set(self):
@@ -821,15 +490,13 @@ class DeriveAndPromptTests(unittest.TestCase):
             "sources": [{"source_id": "song", "kind": "audio"},
                         {"source_id": "v1", "kind": "video"}, {"source_id": "v2", "kind": "video"}],
             "computed": {"source_integrity": [{"source_id": "v1", "locked_snapshot": {"source_sha256": "a"*64}}]}})
-        intent = {"schema": "director-intent/v1", "creative_mode": "fusion", "task_type": "dance",
-                  "creative_goal": "relay", "style_brief": "natural light",
-                  "reference_inputs": [
-                      {"source_type": "video", "reference_id": "v1",
-                       "authority_scope": ["timing"], "adopted_reason": "one dancer catches the other's downbeat",
-                       "applicable_targets": ["SEG01-SH03"]},
-                      {"source_type": "video", "reference_id": "v2", "adaptation_status": "rejected",
-                       "rejected_reason": "incompatible axis"}]}
-        write("art-direction.json", {"director_intent": intent})
+        direction = {"creative_mode": "fusion", "reference_inputs": [
+            {"source_type": "video", "reference_id": "v1",
+             "authority_scope": ["timing"], "adopted_reason": "one dancer catches the other's downbeat",
+             "applicable_targets": ["SEG01-SH03"]},
+            {"source_type": "video", "reference_id": "v2", "adaptation_status": "rejected",
+             "rejected_reason": "incompatible axis"}]}
+        write("reference-map.json", {"references": [], "assets": [], "creative_direction": direction})
         write("music-analysis.json", {"audio_source_id": "song", "analysis_status": "complete",
               "full_analysis": {"section_readings": [{"id": "B", "interpretation": "break before final beat",
                   "manifest_ranges": [{"segment_id": "SEG01", "local_start": 4, "local_end": 6}]}]}})
@@ -838,7 +505,7 @@ class DeriveAndPromptTests(unittest.TestCase):
                    {"start": 55, "end": 57, "observation": "switch on beat",
                     "transition": {"before": "lit", "trigger": "switch", "after": "silhouette"}}]}}
         dra.save_reference(self.root/"task/reference-analysis.json", ref)
-        return intent, ref
+        return direction, ref
 
     def test_fusion_job_writer_reviewer_and_clip_scope(self):
         import dance_reference_analysis as dra
@@ -863,7 +530,8 @@ class DeriveAndPromptTests(unittest.TestCase):
         self.assertTrue(dra.input_errors(self.root, project, plan))
         intent["reference_inputs"][0]["clips"] = [
             {"job_id": "SEG01-J02", "file": "clip.mp4", "start": 55, "end": 57}]
-        write_json(self.root/"task/art-direction.json", {"director_intent": intent})
+        write_json(self.root/"task/reference-map.json",
+                   {"references": [], "assets": [], "creative_direction": intent})
         segments = gbc.derive_dance_segments(self.root, self.root/"task/storyboard.json")[0]["segments"]
         self.assertEqual([None, "clip.mp4"], [s.get("video_ref") for s in segments])
         (self.root/"clip.mp4").touch()
@@ -889,7 +557,8 @@ class DeriveAndPromptTests(unittest.TestCase):
         with self.assertRaisesRegex(gbc.GenError, "E_REFERENCE_DIRECTION"):
             gbc.derive_dance_segments(self.root, self.root/"task/storyboard.json")
         intent["creative_mode"] = "original"
-        write_json(self.root/"task/art-direction.json", {"director_intent": intent})
+        write_json(self.root/"task/reference-map.json",
+                   {"references": [], "assets": [], "creative_direction": intent})
         direction = dra.direction(self.root)
         self.assertIn("creative_mode", str(direction["advisory"]))
         self.assertTrue(direction["fusion"])
@@ -1047,7 +716,6 @@ class CreativeContextRefsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             write_json(root / "task/storyboard.json", board_doc)
-            write_json(root / "task/dance-composition.json", {"segments": []})
             (root / "prompts").mkdir()
             for i in (2, 3, 4, 6):
                 (root / f"prompts/seg{i:02d}.md").write_text(

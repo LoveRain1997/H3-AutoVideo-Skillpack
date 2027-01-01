@@ -215,12 +215,10 @@ class SingingTests(unittest.TestCase):
     def test_spoken_event_does_not_replace_or_extend_a_singing_cue(self):
         import knowledge_architecture as ka
         self.save("task/storyboard.json", self.board)
-        self.save("task/dance-composition.json", {"segments": [{"id": "SEG01", "motions": []}]})
         event = dict(event_id="D", start=.1, end=.8, kind="dialogue", text="开始",
                      production="embedded", source="on_screen", character_id="C1", lip_sync=True)
-        self.save("task/art-direction.json", {"director_intent": {
-            "schema": "director-intent/v1", "task_type": "dance", "creative_goal": "测试",
-            "style_brief": "测试", "performance_events": [event]}})
+        self.save("task/reference-map.json", {"references": [], "assets": [],
+            "creative_direction": {"performance_events": [event]}})
         view = ka.writing_context(self.root, "dance", job_id="SEG01")["performance_audio"]
         self.assertEqual(view["events"][0]["local"], [.1, .8])
         self.assertEqual(view["segment_cues"][0]["local"], [3.5, 5])

@@ -11,7 +11,7 @@ Output is a single ``reference-analysis/v1`` container stored as
 video exists). Its ``references[]`` array can hold one or more reference
 videos without creating parallel files. It is evidence, not directorial
 authority: adoption boundaries are declared in ``reference-map.json``
-``creative_direction`` (legacy projects: director-intent ``reference_inputs``).
+``creative_direction``.
 """
 
 from __future__ import annotations
@@ -337,7 +337,7 @@ def analyze_reference(video: Path, *, reference_id: str = "ref_video_01",
         "source_type": "video",
         "source": source,
         "analysis_status": "deterministic_candidates_only",
-        "authority_note": "参考分析仅为证据；采信范围、适配状态与拒绝理由由 reference-map.creative_direction.reference_inputs 声明（旧工程兼容 director-intent 块），不自动覆盖人物/服装/场景权威。",
+        "authority_note": "参考分析仅为证据；采信范围、适配状态与拒绝理由由 reference-map.creative_direction.reference_inputs 声明，不自动覆盖人物/服装/场景权威。",
         "analysis": {
             "cut_map": cuts,
             "motion_events": [],
@@ -469,22 +469,13 @@ def _job_music(sections, job):
 
 
 def creative_direction(root):
-    """Reference take/adaptation boundaries from the reference contract.
-
-    New projects write ``creative_direction`` in task/reference-map.json; only
-    legacy projects without a director manuscript may still carry the old
-    art-direction ``director_intent`` block. Never read both.
-    """
+    """Reference take/adaptation boundaries from reference-map.json."""
     root = Path(root)
     refs = _read(root, "reference-map.json")
     block = refs.get("creative_direction") if isinstance(refs, dict) else None
     if isinstance(block, dict) and block:
         return {k: block[k] for k in ("creative_mode", "reference_inputs") if k in block}
-    if (root / "task/director-manuscript.md").is_file():
-        return {}
-    art = _read(root, "art-direction.json")
-    intent = art.get("director_intent") if isinstance(art, dict) else None
-    return intent if isinstance(intent, dict) else {}
+    return {}
 
 
 def direction(root, *, context=None, jobs=None):

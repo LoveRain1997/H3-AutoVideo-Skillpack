@@ -25,7 +25,7 @@
 |---|---|---|---|
 | 用户（L0） | 创作目标、人物与素材授权、改编范围、最终采纳 | 被脚本或下层导演替代 | 对话/用户合同 |
 | 总导演 | 风格、节奏、情绪曲线、表演与声音策略、取舍 | 不把每个专业细节复制进所有 Skill | 各路线母稿的 `director_intent/v1`（或兼容旧字段） |
-| 业务导演 | 把总导演意图落成该路线的专业设计：剧情调度、编舞、交互、动作迁移、音乐设计 | 不静默改风格、不替其他业务路线做专业决定 | 艺术设计：`task/director-manuscript.md`（唯一艺术权威）；最小执行事实：`drama-plan.json` / `storyboard.json` / `transfer-plan.json` / `story-master.json` / `music-plan.json`（legacy `art-direction.json` 仅兼容） |
+| 业务导演 | 把总导演意图落成该路线的专业设计：剧情调度、编舞、交互、动作迁移、音乐设计 | 不静默改风格、不替其他业务路线做专业决定 | 艺术设计：`task/director-manuscript.md`（唯一艺术权威）；最小执行事实：`drama-plan.json` / `storyboard.json` / `transfer-plan.json` / `story-master.json` / `music-plan.json` |
 | 专业导演/知识层 | 在业务导演的权威设计内提供摄影、编舞、连续性、声音、参考映射等专业实现与检查 | 不各自产生互相冲突的第二份导演意图 | 对应 Skill 的规则与 references |
 | `creative-orchestrator` | 多领域协调、依赖、实际产物与版本失效管理 | 不替代领域导演创作，不建平行账本 | Core 生命周期记录 |
 | 编译器/规则脚本（L3） | 编号、时间码、字段、引用、哈希、状态投影、槽位和能力绑定 | 不判断好不好看、不默认选择快/慢或风格、不写创作正文 | `tools/`、`schemas/` |
@@ -54,7 +54,7 @@
 | 路线 | 世界状态载体 | 当前能力与边界 |
 |---|---|---|
 | 短剧 | 自然语言导演母稿与 H3 原生提示词承载剧情/表演状态；`drama-plan.json` 的 `scenes[].blocking.state_timeline` 只保存稳定视觉状态资产生效快照（`state_id`、`at`、角色 `appearance_state_asset_ids`、道具 `visual_state_asset_id`） | `tools/drama_state.py` 只做 `state_at`、`job_world_state`、`state_errors`、真实续接 `binding_errors` / `seam_evidence` 与 `visual_binding_errors`；不比较文字状态，不生成 `handoff`，不检查事件理由。`build_drama_job_context.py` 只投影视觉资产绑定 `appearance_state_bindings` 与最小时间窗。 |
-| 舞蹈/MV | 段落与镜头的起落状态、空间谱、表演事件写在唯一艺术权威 `task/director-manuscript.md` 与 H3 提示词；`storyboard/v2` 只保留镜头时间、生成单元、真实承接等最小执行字段（legacy v1 的 `start_state` / `end_state` / `dancer_space` 仅兼容读取） | **缺口：没有 Drama 式结构化角色/道具时间线**。当前跨路线测试只比较边界状态 ID 与接缝要求，不代表 Dance 已具备同等语义验证。当前阶段明确保持「自由文本状态 + 母稿 + 最小执行合同」边界，不把 Drama Schema 硬套给舞蹈，也不新建复杂人体 Schema；是否结构化由真实生成验证证明必须后再另立最小字段评审。 |
+| 舞蹈/MV | 段落与镜头的起落状态、空间谱、表演事件写在唯一艺术权威 `task/director-manuscript.md` 与 H3 提示词；`storyboard/v2` 只保留镜头时间、生成单元、真实承接与动作编号引用等最小执行字段，`reference-map.json` 的 `creative_direction` 保留机器可读创作方向与表演事件 | **缺口：没有 Drama 式结构化角色/道具时间线**。当前跨路线测试只比较边界状态 ID 与接缝要求，不代表 Dance 已具备同等语义验证。当前阶段明确保持「自由文本状态 + 母稿 + 最小执行合同」边界，不把 Drama Schema 硬套给舞蹈，也不新建复杂人体 Schema；是否结构化由真实生成验证证明必须后再另立最小字段评审。 |
 | 动作迁移 | `transfer-plan.json` / `motion-sequence.json` 的分段目标与源动作证据 | 源视频是动作/摄影证据，不自动成为目标人物、服装、场景权威。 |
 | Galgame | `story-master.json` + 节点/路线状态与 `visual_asset_plan` | 只继承当前分支已选状态；未选分支不进入当前分支。 |
 

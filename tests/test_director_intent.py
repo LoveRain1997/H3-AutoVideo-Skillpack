@@ -30,6 +30,8 @@ class DirectorIntentContract(unittest.TestCase):
                 {"decision_id": "DEC-002", "status": "accepted", "chosen": "counterpoint"},
                 {"decision_id": "DEC-003", "status": "deferred", "chosen": "new ending"}]))
             for route, paths in di.ROUTE_MASTERS.items():
+                if not paths:
+                    continue
                 path = root / paths[0]
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(json.dumps({"director_intent": {
@@ -303,11 +305,9 @@ class DirectorIntentContract(unittest.TestCase):
             self.assertEqual(cli, 2)
 
     def test_other_routes_legacy_resolution(self):
-        dance = di.resolve_for_plan({"visual_thesis": "light through water", "editing_grammar": "long takes"},
-                                    "dance")
-        self.assertTrue(dance["declared"])
-        self.assertEqual(dance["source"], "legacy_fields")
-        self.assertIn("visual_thesis", dance["intent"]["style_brief"])
+        with self.assertRaises(di.DirectorIntentError) as ctx:
+            di.resolve_for_plan({"visual_thesis": "light through water"}, "dance")
+        self.assertEqual(ctx.exception.code, "E_ROUTE_UNKNOWN")
         galgame = di.resolve_for_plan({
             "constraints": {"visual_style": "soft pastel", "aspect": "16:9"},
             "source": {"title": "demo", "adaptation_policy": "light_vn"},
@@ -341,7 +341,7 @@ class DirectorIntentContract(unittest.TestCase):
                          ["guided", "reconstructed"])
 
     def test_schemas_expose_optional_director_intent(self):
-        for name in ("drama-plan-v2.schema.json", "art-direction-v1.schema.json",
+        for name in ("drama-plan-v2.schema.json",
                      "transfer-plan-v1.schema.json", "motion-sequence-v1.schema.json",
                      "galgame-story-master-v1.schema.json"):
             schema = json.loads((ROOT / "schemas" / name).read_text(encoding="utf-8"))

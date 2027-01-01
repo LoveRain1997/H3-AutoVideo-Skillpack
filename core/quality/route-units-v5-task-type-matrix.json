@@ -33,15 +33,12 @@
         }
       },
       "forbidden_artifacts": [
-        "art_direction",
-        "dance_composition",
         "storyboard",
-        "creative_decisions",
-        "knowledge_trace",
         "segment_plan",
         "prompts",
         "project",
-        "gate_status"
+        "gate_status",
+        "knowledge_trace"
       ]
     }
   },

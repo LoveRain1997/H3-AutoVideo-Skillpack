@@ -15,7 +15,7 @@ class StructuredErrorAndTimeTests(unittest.TestCase):
     def test_first_shot_timestamp_accumulates_with_other_errors_and_lines(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
-            comp, sb = scaffold_dance_project(root)
+            _, sb = scaffold_dance_project(root)
             sb["segments"] = [sb["segments"][0]]
             seg = sb["segments"][0]
             seg["seconds"] = 10.0
@@ -23,7 +23,6 @@ class StructuredErrorAndTimeTests(unittest.TestCase):
                              "start_state": "a", "end_state": "b", "camera": {"movement": "固定"}},
                             {"id": "SEG01-SH02", "start": 5.0, "end": 10.0, "size": "close_up",
                              "start_state": "b", "end_state": "c", "camera": {"movement": "固定"}}]
-            write_json(root / "task/dance-composition.json", comp)
             write_json(root / "task/storyboard.json", sb)
             text = (
                 "Picture: <Picture 1> ref image\n"
@@ -71,8 +70,7 @@ class StructuredErrorAndTimeTests(unittest.TestCase):
             self.assertTrue(any(c["path"] == "prompts/seg01.md" for c in first["changed"]))
             # Write a gate-status v3 baseline with current hashes.
             evidence = []
-            for p in [root / "task/storyboard.json", root / "task/dance-composition.json",
-                      root / "prompts/seg01.md"]:
+            for p in [root / "task/storyboard.json", root / "prompts/seg01.md"]:
                 evidence.append({"artifact_id": "x", "path": p.relative_to(root).as_posix(),
                                  "artifact_sha256": lc._sha(p)})
             write_json(root / "task/gate-status.json",
@@ -121,9 +119,9 @@ class CompilerTests(unittest.TestCase):
             self.assertEqual(second["status"], "UNCHANGED", second)
             self.assertEqual(out.read_bytes(), snapshot)
             # Invalid schema → BLOCKED and no write.
-            comp = json.loads((root / "task/dance-composition.json").read_text(encoding="utf-8"))
-            comp["segments"] = "not-an-array"
-            write_json(root / "task/dance-composition.json", comp)
+            sb = json.loads((root / "task/storyboard.json").read_text(encoding="utf-8"))
+            sb["segments"] = "not-an-array"
+            write_json(root / "task/storyboard.json", sb)
             blocked = ac.compile_target(root, "dance")
             self.assertEqual(blocked["status"], "BLOCKED")
             self.assertTrue(blocked["issues"])

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "storyboard.schema.json",
   "title": "Dance storyboard — minimal shot execution contract (storyboard/v2)",
-  "description": "最小镜头执行合同：只保留镜头时间轴、生产分区、生成策略、剪辑类型、连续性引用与资产依赖等执行事实。整片艺术设计（镜头设计、运动与剪辑策略、摄影意图、入出态描述）写进唯一艺术权威 task/director-manuscript.md，不再进入本文件。legacy storyboard/v1 由 storyboard.v1.schema.json 校验。",
+  "description": "最小镜头执行合同：只保留镜头时间轴、生产分区、生成策略、剪辑类型、连续性引用与资产依赖等执行事实。整片艺术设计（镜头设计、运动与剪辑策略、摄影意图、入出态描述）写进唯一艺术权威 task/director-manuscript.md，不再进入本文件。",
   "type": "object",
   "additionalProperties": false,
   "required": [

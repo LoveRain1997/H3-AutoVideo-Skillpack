@@ -48,7 +48,7 @@
 
 **先发现作品，再经营十维。** 整片设计不是把用户明示的内容分派给十个专业部门。定稿前按[创作访谈协议](../../references/creator-interview-protocol.md) §2A.2 做一次创意机会探索：当前方案是不是只是类型惯例下可预期的组合？作品还能表达什么，是否存在能借用的跨领域机制或现有能力打开的新观看方式？如果现有极简、重复、非叙事方向已经成立，保留它，不为新奇而加戏。选中的构思先写进导演母稿的核心创作判断，再由十维落实；不要把构思只留在分析、聊天或提案里。
 
-在进入具体 Job 编排前，导演在唯一艺术权威 `task/director-manuscript.md` 里想清楚十个思考维度（结构化执行事实才写进 `drama-plan.json` / `storyboard.json` 对应字段；旧 `art-direction.json` / `dance-composition.json` 仅 legacy 兼容）。**这是导演思考维度，不是十个必填段落或十份 JSON**；作品不需要的维度可以不写：
+在进入具体 Job 编排前，导演在唯一艺术权威 `task/director-manuscript.md` 里想清楚十个思考维度（结构化执行事实才写进 `drama-plan.json` / `storyboard.json` 对应字段，机器可读创作方向与表演事件写进 `reference-map.json` 的 `creative_direction`）。**这是导演思考维度，不是十个必填段落或十份 JSON**；作品不需要的维度可以不写：
 
 | 设计维度 | 核心问题 |
 |---|---|
@@ -91,13 +91,13 @@
 
 | 上下文内容 | 消费目的 | 舞蹈投影落点 | 短剧投影落点 |
 |---|---|---|---|
-| 整片艺术方向 | 保持视觉与表达统一 | `job.director_intent`、`job.whole_work`（含 `camera_language`/`visual_motif` 等） | 写作上下文中的自然语言导演母稿/提示词；`direction_scope` 只带执行范围与 `director_intent`/`style_brief` |
-| 当前段落作用 | 避免孤立设计 | `job.segment_id`、`job.design.dance_composition_segment`、`job.whole_work` 中 `high_points`/`breathing_points` | 自然语言导演母稿/提示词；Job context 不打包段落艺术散文 |
-| 当前镜头设计 | 准确生成 | `job.design`（时间轴内 shots / `motion_windows`）、`shot_ids` | `shot_designs`（`shot_id`、场景起止、参考 ID）、`timeline`（不再转发 `beats`） |
-| 前后镜头关系 | 保持剪辑与状态承接 | `job.neighbors`（前后镜边缘字段）、`job.seams`；完整原文由顶层 `context_refs` 给路径 | `adjacent_frames`（相邻镜 ID）；完整原文由顶层 `context_refs` 给路径 |
-| 人物状态 | 保持身份、动作、服装与道具 | `neighbors` 中 `start_state`/`end_state`/`handoff_point`、`design` 编舞状态 | `world_state_intervals`、`visibility_intervals`、`appearance_state`（真实资产绑定）；不打包 `character_states` 艺术文本 |
-| 音乐时间关系 | 保持动作与节奏 | `performance_audio.segment_cues`、`design.music_cues`、编舞拍点/乐句窗口 | `audio_direction`（含音乐/音效事件时间）、`dialogue_lines`/`speech_windows` |
-| 参考权责 | 避免模型输入竞争 | `design.reference_preview`、`design.reference_direction`（及 `reference-map.json`） | `picture_slots`、`picture_policy`、`voice_references`（真实模型输入以构建后 `reference-resolution.json` 与执行记录为准） |
+| 整片艺术方向 | 保持视觉与表达统一 | 顶层 `director_manuscript.text`（母稿全文）、`job.director_intent`、`reference_media` | 写作上下文中的自然语言导演母稿/提示词；`direction_scope` 只带执行范围与 `director_intent`/`style_brief` |
+| 当前段落作用 | 避免孤立设计 | `job.segment_id`、`job.design`（当前 Job 时间轴设计）、`context_refs` 的 storyboard 段落与母稿 | 自然语言导演母稿/提示词；Job context 不打包段落艺术散文 |
+| 当前镜头设计 | 准确生成 | `job.design`（时间轴内 shots / 镜头 `performance_events`）、`job.shot_ids` | `shot_designs`（`shot_id`、场景起止、参考 ID）、`timeline`（不再转发 `beats`） |
+| 前后镜头关系 | 保持剪辑与状态承接 | `job.neighbors`（相邻 Job 的设计与承接信息）、`adjacent_prompts`；完整原文由顶层 `context_refs` 给路径 | `adjacent_frames`（相邻镜 ID）；完整原文由顶层 `context_refs` 给路径 |
+| 人物状态 | 保持身份、动作、服装与道具 | 相邻 `design` 与 `neighbors` 的承接字段；状态的艺术描述在母稿，实际输入以 `reference_media` 为准 | `world_state_intervals`、`visibility_intervals`、`appearance_state`（真实资产绑定）；不打包 `character_states` 艺术文本 |
+| 音乐时间关系 | 保持动作与节奏 | `performance_audio.segment_cues`、`performance_audio.events`、`music_facts`、`job.design` 的镜头时间轴 | `audio_direction`（含音乐/音效事件时间）、`dialogue_lines`/`speech_windows` |
+| 参考权责 | 避免模型输入竞争 | `job.design.reference_preview`、`job.design.reference_direction`、`reference_media` 与 `task/reference-map.json` | `picture_slots`、`picture_policy`、`voice_references`（真实模型输入以构建后 `reference-resolution.json` 与执行记录为准） |
 | 用户关键决定 | 防止局部重新创作 | `director_intent` 锁定项与外层 `creative_brief`（`writing_context` 附加） | `user_contract.hard_constraints` / `creative_freedom` 与 `writing_context` 附加的 `creative_brief` |
 
 局部提示词只把整片方向浓缩为与本 Job 相关的画面语言（光色、质感、人物状态、母题、承接约束），**不把“整片统一”写成与当前镜头无关的大段复述**；写词顺序仍是 母稿/整片方向 → 当前 Job 上下文 → 提示词，窗口编译（`tools/tela_window_plan.py`）只切分时间块，不丢原始时间轴语义、不重写动作设计。
@@ -294,7 +294,7 @@ creative_context_manifest:
 1. 注入（第二节 + 第三节）。
 2. 本单元证据分析：舞蹈=音乐与歌词；短剧=剧情与人物弧；迁移=N 份反推；Galgame=故事与分支。
 3. 本单元设计产物（每份都有 schema 与合同脚本，见 `route-units.json` 的 `plan_contracts`）：
-   - 舞蹈 `task/director-manuscript.md`（唯一艺术权威：整支 MV 的视觉命题、身体动作与镜头/剪辑语法整合写作）+ `task/storyboard.json`（`storyboard/v2` 最小执行合同：镜头时间轴与执行事实；旧 `art-direction.json` / `dance-composition.json` 仅 legacy 兼容）；
+   - 舞蹈 `task/director-manuscript.md`（唯一艺术权威：整支 MV 的视觉命题、身体动作与镜头/剪辑语法整合写作）+ `task/storyboard.json`（`storyboard/v2` 最小执行合同：镜头时间轴与执行事实）+ `task/reference-map.json` 的 `creative_direction`（机器可读创作方向、表演事件与参考权责）；
    - **舞蹈的动作与镜头是共同设计的**：编排与分镜在同一次推演里互相修改，不是「先编完舞再配摄像机」。**Shot Timeline 独立于执行素材时间轴**：镜头是导演单位，默认一个独立镜头对应一份独立生成的素材任务（Segment 可作为单个运动素材容器，成片镜头时长通过 `edit` 选区决定）；只有连续长镜头或导演主动选择原生多镜头时，一个生成 Job 才对应多个镜头，一个镜头也可以跨过多个 Job（`continued_from` / `continues_as`）。编译提示词时只做映射，不重新设计镜头。
    - 短剧 `task/drama/drama-plan.json`（drama-director-plan/v2）；
    - 迁移 `master/motion-sequence.json` + `master/transfer-plan.json`；

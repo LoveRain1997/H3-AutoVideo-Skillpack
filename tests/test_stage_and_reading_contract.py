@@ -41,20 +41,19 @@ class StageTransactionTests(unittest.TestCase):
                 self.assertNotIn("recovery_context", sources)
 
     def test_case_repairs_are_narrow(self):
-        motions = [{"origin": "original"}, {"origin": "adapted"}, {"origin": "original", "source": "keep"}]
-        d = {"segments": [{"motions": motions}]}
-        self.assertEqual(ac._normalize_design("dance_composition", d), 1)
-        self.assertIsNone(motions[0]["source"])
-        self.assertNotIn("source", motions[1])
-        self.assertEqual(motions[2]["source"], "keep")
         rhythm = {"intentional_pauses": ["停顿一", "停顿二"]}
-        self.assertEqual(ac._normalize_design("art_direction", {"director_intent": {"rhythm": rhythm}}), 1)
+        self.assertEqual(ac._normalize_design("drama_plan", {"director_intent": {"rhythm": rhythm}}), 1)
         self.assertEqual(rhythm["intentional_pauses"], "停顿一\n停顿二")
+        line = {"line_id": "L1", "character_id": "C1", "text": "你好", "emotion": None}
+        doc = {"schema_version": "drama-director-plan/v2", "dialogue_lines": [line]}
+        self.assertEqual(ac._normalize_design("drama_plan", doc), 2)
+        self.assertNotIn("emotion", line)
+        self.assertEqual(doc["source_refs"], [])
 
     def test_structured_edit_plan_commit_idempotence_and_rollback(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            comp, board = scaffold_dance_project(root)
+            _, board = scaffold_dance_project(root)
             path = root / "task/storyboard.json"
             previous = path.read_bytes()
             op = {"op": "set", "target": "storyboard", "selector": {"shot_id": "SEG01-SH01"},
@@ -74,8 +73,6 @@ class StageTransactionTests(unittest.TestCase):
                     ac.apply_design(root, "dance", {"artifacts": {target: {}}}, write=True)
             with self.assertRaises(ValueError):
                 ac.apply_design(root, "dance", {"expected_sha256": {"storyboard": "old"}}, write=True)
-            with self.assertRaisesRegex(ValueError, "locked"):
-                ac.apply_design(root, "dance", {"artifacts": {"dance_composition": dict(comp, permission={})}}, write=True)
 
     def test_mid_commit_failure_restores_sources(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -408,45 +405,12 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(json.loads(proc.stdout)["status"], "OK")
 
-    def test_creative_decisions_optional_and_only_checks_execution_facts(self):
-        # R07: creative_decisions.json is no longer a mandatory 8-section form.
-        import jsonschema
-        import final_format as ff
-        from condition_ast import requirement_state
+    def test_retired_creative_decisions_is_not_in_dance_contract(self):
         route_units = json.loads((REPO / "core/quality/route-units.json").read_text(encoding="utf-8"))
-        entry = route_units["routes"]["dance"]["artifact_contract"]["creative_decisions"]
-        self.assertNotIn("required_scopes", entry)
-        _scope, req = requirement_state(entry, {}, "build")
-        self.assertEqual(req, "OPTIONAL")
-        schema = json.loads((REPO / entry["schema"]).read_text(encoding="utf-8"))
-        minimal = {"schema_version": 1, "mode": "dance"}
-        jsonschema.validate(minimal, schema)
-        jsonschema.validate({"schema_version": 1, "mode": "dance",
-                             "boundaries": [{"from": "S01", "to": "S02",
-                                             "transition": {"decision": "not_use", "type": "hard_cut"},
-                                             "addguide": {"decision": "not_use"}}]}, schema)
-        with tempfile.TemporaryDirectory() as tmp:
-            dp = Path(tmp) / "creative_decisions.json"
-            dp.write_text(json.dumps(minimal), encoding="utf-8")
-            result = ff.collect(Path(tmp), decisions=dp)
-            codes = [e["code"] for e in result["errors"]]
-            self.assertNotIn("E_DECISIONS_MISSING", codes)
-            self.assertNotIn("E_DECISIONS_REASON", codes)
-            self.assertNotIn("E_DECISIONS_SUMMARY", codes)
-            dp.write_text(json.dumps({"schema_version": 1, "mode": "dance",
-                                      "boundaries": [{"from": "S01", "to": "S02",
-                                                      "transition": {"decision": "bogus", "type": "hard_cut"}}]}),
-                          encoding="utf-8")
-            result2 = ff.collect(Path(tmp), decisions=dp)
-            self.assertIn("E_DECISIONS_VALUE", [e["code"] for e in result2["errors"]])
-            # Consumer-less mirror fields removed from schema and from self-validation loops.
-            for orphan in ("reference_frames", "visual_effects", "lora", "summary"):
-                self.assertNotIn(orphan, schema["properties"])
-            dp.write_text(json.dumps({"schema_version": 1, "mode": "dance",
-                                      "lora": [{"decision": "bogus"}],
-                                      "visual_effects": [{"effect": "bogus"}]}), encoding="utf-8")
-            result3 = ff.collect(Path(tmp), decisions=dp)
-            self.assertEqual(result3["errors"], [])
+        contract = route_units["routes"]["dance"]["artifact_contract"]
+        self.assertNotIn("creative_decisions", contract)
+        self.assertNotIn("art_direction", contract)
+        self.assertNotIn("dance_composition", contract)
 
     def test_storyboard_schema_fixed_camera_and_hard_cut_minimal(self):
         # R08: fixed camera does not invent motion path; plain hard cut needs no essay.
@@ -463,24 +427,6 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
             validator.validate({"schema": "storyboard/v2", "segments": [{
                 "id": "SEG01", "seconds": 4,
                 "shots": [dict(minimal_shot, camera={"position": "正前方"})]}]})
-        # Legacy storyboard/v1 keeps the artistic camera/music/state fields it used to accept.
-        legacy_schema = json.loads((REPO / "dance-quality-system/schemas/storyboard.v1.schema.json").read_text(encoding="utf-8"))
-        legacy_validator = jsonschema.Draft202012Validator(legacy_schema)
-        fixed_shot = {"id": "SEG01-SH01", "start": 0, "end": 4, "size": "中景", "motion_refs": [],
-                      "camera": {"movement": None, "position": "正前方 2 米平视"}}
-        seg = {"id": "SEG01", "seconds": 4, "shots": [fixed_shot]}
-        legacy_validator.validate({"schema": "storyboard/v1", "segments": [seg]})
-        arc_shot = dict(fixed_shot, id="SEG01-SH02", start=4, end=8,
-                        camera={"trajectory": [{"at": 4, "behavior": "从正面低机位逆时针环绕半圈", "end_framing": "侧后全身"}]})
-        seg2 = {"id": "SEG01", "seconds": 8, "shots": [fixed_shot, arc_shot]}
-        legacy_validator.validate({"schema": "storyboard/v1", "segments": [seg2]})
-        with self.assertRaises(jsonschema.ValidationError):
-            legacy_validator.validate({"schema": "storyboard/v1",
-                                "segments": [{"id": "SEG01", "seconds": 4, "shots": [dict(fixed_shot, camera={})]}]})
-        rich = dict(fixed_shot, music_interval={"start": 0, "end": 4}, start_state="抬手",
-                    end_state="收手", transition_note="普通硬切")
-        legacy_validator.validate({"schema": "storyboard/v1",
-                            "segments": [{"id": "SEG01", "seconds": 4, "shots": [rich]}]})
         # Engineering gate E_SHOT_DESIGN_MISSING stays intact.
         from tools.h3_rules import prompt_contract as pc
         with tempfile.TemporaryDirectory() as tmp:
@@ -541,8 +487,6 @@ class AdvanceStopReasonAndContextTests(unittest.TestCase):
             segments = [{"id": f"SEG0{i}", "shots": [{"id": f"S{i}", "motion_refs": ["M"]}]}
                         for i in range(1, 4)]
             write_json(root/"task/storyboard.json", {"segments": segments})
-            write_json(root/"task/dance-composition.json", {"segments": [
-                {"id": s["id"], "motions": [{"id": "M"}]} for s in segments]})
             write_json(root/"assets/manifest.json", {"assets": [
                 {"kind": "storyboard_lineart", "asset_id": "REF"}]})
             (root/"assets/sketch.png").write_bytes(b"fixture without image content")
@@ -1137,58 +1081,43 @@ detailed_description:
     def test_describe_lists_artifact_contract_and_legal_routine_ids(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
-            doc = cs.describe_artifact(root, "dance", "dance_composition", scope="prompts")
-            self.assertEqual(doc["authority"], "legacy_compat")
-            # Optional on v2 (storyboard / director manuscript carries design); only legacy v1 requires it.
-            self.assertEqual(doc["requirement"], "OPTIONAL")
-            self.assertTrue(doc["template"].endswith("composition.template.json"))
+            doc = cs.describe_artifact(root, "dance", "storyboard", scope="prompts")
+            self.assertEqual(doc["path"], "task/storyboard.json")
+            self.assertTrue(doc["template"].endswith("storyboard.template.json"))
             self.assertIn("segments", doc["schema"]["properties"])
-            res = doc["available_resources"]
+            res = cs.available_resources(root, "dance")
             self.assertGreater(len(res["routine_ids"]), 0)
             self.assertTrue(res["original_choreography"]["allowed"])
             self.assertIn("knowledge search", res["motion_chain_catalog"]["query"])
-            # New projects cannot scaffold a legacy art file.
-            with self.assertRaisesRegex(ValueError, "legacy"):
-                cs.scaffold_artifact(root, "dance", "dance_composition")
-            # Cross-route artifact id is rejected, not silently guessed.
+            # Retired artifacts are rejected, not silently guessed or re-created.
+            for retired in ("dance_composition", "art_direction", "creative_decisions", "not_an_artifact"):
+                with self.subTest(retired=retired), self.assertRaises(ValueError):
+                    cs.describe_artifact(root, "dance", retired)
             with self.assertRaises(ValueError):
-                cs.describe_artifact(root, "dance", "not_an_artifact")
+                cs.scaffold_artifact(root, "dance", "dance_composition")
 
     def test_scaffold_fills_only_deterministic_facts(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             write_json(root / "project.manifest.json", {"mode": "dance", "delivery_scope": "prompts",
                                                          "project_id": "P-7", "title": "测试作品"})
-            # Legacy projects that already own the old file keep edit compatibility.
-            write_json(root / "task/dance-composition.json", {})
-            doc = cs.scaffold_artifact(root, "dance", "dance_composition")
+            doc = cs.scaffold_artifact(root, "dance", "storyboard")
             body = json.loads(doc["content"])
-            self.assertEqual(body["work"]["id"], "P-7")
-            self.assertEqual(body["work"]["title"], "测试作品")
-            # No measured audio facts yet → template sample numbers are cleared, not faked.
-            self.assertIsNone(body["work"]["bpm"])
-            self.assertIsNone(body["work"]["duration_seconds"])
-            self.assertIn("work.bpm", doc["missing_facts"])
-            self.assertIn("work.duration_seconds", doc["missing_facts"])
-            self.assertNotIn("work.bpm", doc["deterministic_facts_filled"])
-            write_json(root / "task/music-analysis.json", {"bpm": 123.4, "duration_seconds": 181.5,
-                                                           "file": "assets/song.mp3"})
-            doc2 = cs.scaffold_artifact(root, "dance", "dance_composition")
-            body2 = json.loads(doc2["content"])
-            self.assertEqual(body2["work"]["bpm"], 123.4)
-            self.assertEqual(body2["work"]["duration_seconds"], 181.5)
-            self.assertEqual(body2["work"]["music"]["file"], "assets/song.mp3")
-            self.assertIn("work.bpm", doc2["deterministic_facts_filled"])
+            self.assertEqual(body["schema"], "storyboard/v2")
+            self.assertIn("segments", body)
+            self.assertTrue(doc["template"].endswith("storyboard.template.json"))
+            self.assertEqual(doc["deterministic_facts_filled"], [])
+            self.assertEqual(doc["missing_facts"], [])
 
     def test_validate_artifact_reports_missing_and_schema_paths(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             write_json(root / "project.manifest.json", {"mode": "dance", "delivery_scope": "prompts"})
-            missing = cs.validate_artifact(root, "dance", "dance_composition")
+            missing = cs.validate_artifact(root, "dance", "storyboard")
             self.assertEqual(missing["state"], "MISSING")
             self.assertFalse(missing["full_gate"])
-            write_json(root / "task/dance-composition.json", {"schema": "wrong"})
-            bad = cs.validate_artifact(root, "dance", "dance_composition")
+            write_json(root / "task/storyboard.json", {"schema": "wrong"})
+            bad = cs.validate_artifact(root, "dance", "storyboard")
             self.assertEqual(bad["state"], "BLOCKED")
             self.assertTrue(any(i["code"] == "E_SCHEMA_INVALID" and "json_path" in i.get("location", {})
                                 for i in bad["issues"]))

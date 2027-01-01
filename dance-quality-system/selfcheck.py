@@ -20,7 +20,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 SKILLPACK = ROOT.parent
-EXAMPLE = ROOT / "examples" / "segment-01.composition.json"
 STORYBOARD = ROOT / "examples" / "segment-01.storyboard.json"
 
 
@@ -44,13 +43,8 @@ def schema_check() -> bool:
         print("[SKIP] schema: jsonschema not installed")
         return True
     sb_doc = json.loads(STORYBOARD.read_text(encoding="utf-8"))
-    sb_schema = (ROOT / "schemas" / ("storyboard.v1.schema.json"
-                                     if sb_doc.get("schema") == "storyboard/v1"
-                                     else "storyboard.schema.json"))
     pairs = [
-        ("dance-composition", ROOT / "schemas" / "dance-composition.schema.json", EXAMPLE),
-        ("storyboard", sb_schema, STORYBOARD),
-
+        ("storyboard", ROOT / "schemas" / "storyboard.schema.json", STORYBOARD),
     ]
     ok = True
     for name, schema_path, instance_path in pairs:
@@ -72,10 +66,6 @@ def main() -> int:
     checks = [
         run("catalogs", [sys.executable, "-I", "-X", "utf8", "-B",
                          str(ROOT / "check_composition.py"), "catalogs"]),
-        run("example composition + storyboard",
-            [sys.executable, "-I", "-X", "utf8", "-B",
-             str(ROOT / "check_composition.py"), "check", str(EXAMPLE),
-             "--storyboard", str(STORYBOARD)]),
         schema_check(),
     ]
     if not args.quick:

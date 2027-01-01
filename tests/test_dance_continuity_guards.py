@@ -90,7 +90,7 @@ class PhraseBoundaryTests(unittest.TestCase):
 
 
 
-class LibraryChainDurationTests(unittest.TestCase):
+class LibraryTimingViewTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.library = REPO / "references/source-library/dance-motion-chain-h3-Rev1.14.md"
@@ -98,21 +98,6 @@ class LibraryChainDurationTests(unittest.TestCase):
         entries, _problems, _counts = check_composition.build_registry(
             cls.lines, check_composition.CATALOG_DIR)
         cls.entries = entries
-        cls.reg = check_composition.Registry(entries)
-        cls.example = json.loads(
-            (REPO / "dance-quality-system/examples/segment-01.composition.json").read_text(encoding="utf-8"))
-
-    def _example_with_k41(self, end):
-        comp = json.loads(json.dumps(self.example))
-        motion = comp["segments"][0]["motions"][0]
-        entry = self.entries["K41"]
-        motion["chain"] = "K41"
-        motion["range"] = [0.0, end]
-        motion["source"]["heading_line"] = entry["line"]
-        motion["source"]["entry_quote"] = entry["quote"]
-        issues = []
-        check_composition.check_composition(comp, self.reg, self.lines, issues)
-        return [issue for issue in issues if issue["code"] == "CHAIN-DURATION"]
 
     def test_library_entry_carries_beats_and_source_duration(self):
         k41 = self.entries["K41"]
@@ -121,17 +106,14 @@ class LibraryChainDurationTests(unittest.TestCase):
         self.assertFalse(k41["loop"])
         self.assertTrue(self.entries["A1"]["loop"])
 
-    def test_stretched_library_chain_offers_comparison_without_overruling_choreography(self):
-        issues = self._example_with_k41(9.53)
-        self.assertEqual(len(issues), 1)
-        self.assertEqual(issues[0]["level"], "INFO")
-        self.assertIn("2.6s", issues[0]["message"])
-        self.assertIn("9.53s", issues[0]["message"])
-        self.assertIn("K41", issues[0]["message"])
-        self.assertIn("变奏", issues[0]["message"])
-
-    def test_library_chain_within_its_own_time_passes(self):
-        self.assertEqual(self._example_with_k41(2.6), [])
+    def test_timing_view_projects_beats_without_overruling_choreography(self):
+        view = dance_jobs.timing_view(self.entries["K41"], bpm=96)
+        self.assertEqual(view["beats"], (3.0, 3.0))
+        self.assertEqual(view["source_seconds"], 2.6)
+        self.assertEqual(view["bpm"], 96)
+        self.assertEqual(view["beat_projection_s"], [1.875, 1.875])
+        self.assertNotIn("recommended_seconds", view)
+        self.assertNotIn("duration_limit", view)
 
 
 if __name__ == "__main__":

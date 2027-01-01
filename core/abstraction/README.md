@@ -20,7 +20,7 @@ DICI 是领域导演、功能 Skill、Resolver 与执行脚本之间的**统一�
 ## 它不是什么
 
 - 不是第二套 `core/`。共享项目状态、用户合同、Canon、资产和决策记录仍由 `core/` 管理。
-- 不是领域计划。`dance-plan`、`drama-plan`、`storyboard` 等是各业务的执行产物；舞蹈路线的艺术权威是 `task/director-manuscript.md`，`dance-composition` 仅为旧工程兼容文件，不再作为新工程权威产物。
+- 不是领域计划。`dance-plan`、`drama-plan`、`storyboard` 等是各业务的执行产物；舞蹈路线的艺术权威是 `task/director-manuscript.md`，机器可读创作方向写在 `task/reference-map.json` 的 `creative_direction`，最小执行时间轴是 `storyboard/v2`。
 - 不是执行配置。`build-config.json`、`project.json`、Tela 参数和工作流映射由脚本派生。
 - 不是模型目录。模型能做什么仍由 `model-profile` / `compiled-execution-context` 回答；DICI 只引用它们的事实。
 - 不是强制项目初始化。单领域工程可以直接写 `task/capability-requests.json`，不必先建 Creative OS Core 项目。

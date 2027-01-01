@@ -10,7 +10,7 @@
 
 - **禁止**在提示词已经写成、甚至出片后才补选 LoRA——那时提示词里的触发词/风格描述都要返工。
 - 三条路线都要做：dance（在段计划前）、drama（在 `drama-director` 之前）、galgame（资产计划前，若用图生成）。
-- 创作型/未知 LoRA 的强度与写入授权只在 `task/lora_decision.json`（由 `tools/add_lora.py` 唯一正式读取、`capability_decision.py` 核对哈希）；选用的艺术理由写在导演母稿与提示词。新工程不创建旧 `task/creative_decisions.json`，旧工程已有的 `lora` 段仅作兼容读取（`references/creative-decisions.md`）。Provider 默认加速 LoRA 不走 `lora_decision.json`，在 `capability-decisions.json` 的 `lora` 轴自动记为 `retain`。
+- 创作型/未知 LoRA 的强度与写入授权只在 `task/lora_decision.json`（由 `tools/add_lora.py` 唯一正式读取、`capability_decision.py` 核对哈希）；选用的艺术理由写在导演母稿与提示词。Provider 默认加速 LoRA 不走 `lora_decision.json`，在 `capability-decisions.json` 的 `lora` 轴自动记为 `retain`。
 - motion_transfer 归入 dance 的 LoRA 决策，但源视频忠实性铁律优先：LoRA 不得改变源视频动作结构。
 
 ## 二、知识来源：同名 json（唯一权威）

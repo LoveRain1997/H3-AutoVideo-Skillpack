@@ -45,21 +45,14 @@ def write_text(path: Path, text: str):
 
 
 def scaffold_dance_project(root: Path):
-    """Schema-valid dance composition/storyboard based on the shipped templates."""
-    comp = json.loads((REPO / "dance-quality-system/templates/composition.template.json").read_text(encoding="utf-8"))
+    """Schema-valid storyboard/v2 project based on the shipped template."""
     sb = json.loads((REPO / "dance-quality-system/templates/storyboard.template.json").read_text(encoding="utf-8"))
-    seg1 = comp["segments"][0]
+    seg1 = sb["segments"][0]
     seg2 = copy.deepcopy(seg1)
     seg2["id"] = "SEG02"
-    seg2["motions"][0]["id"] = "M02"
-    comp["segments"].append(seg2)
-    sseg1 = sb["segments"][0]
-    sseg2 = copy.deepcopy(sseg1)
-    sseg2["id"] = "SEG02"
-    sseg2["shots"][0]["id"] = "SEG02-SH01"
-    sseg2["shots"][0]["motion_refs"] = ["M02"]
-    sb["segments"].append(sseg2)
-    write_json(root / "task/dance-composition.json", comp)
+    seg2["shots"][0]["id"] = "SEG02-SH01"
+    seg2["shots"][0]["motion_refs"] = ["M02"]
+    sb["segments"].append(seg2)
     write_json(root / "task/storyboard.json", sb)
     write_json(root / "project.manifest.json", {"mode": "dance", "delivery_scope": "prompts"})
-    return comp, sb
+    return None, sb

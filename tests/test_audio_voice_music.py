@@ -156,11 +156,16 @@ class AudioVoiceMusicTests(AudioBase):
         event = dict(event_id="E1", start=.1, end=1.5, kind="dialogue", source="off_screen",
                      production="post", lip_sync=False, character_id="C", voice_profile_id="V",
                      reference_audio_id="voice", text="一起来", language="zh")
-        for route, master in (("dance", "task/art-direction.json"), ("motion_transfer", "master/transfer-plan.json")):
+        for route, master, doc in (
+                ("dance", "task/reference-map.json",
+                 {"references": [], "assets": [],
+                  "creative_direction": {"performance_events": [event]}}),
+                ("motion_transfer", "master/transfer-plan.json",
+                 {"director_intent": {"performance_events": [event]}})):
             (self.root / "task/build-config.json").write_text(json.dumps({"mode": route}))
             path = self.root / master
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps({"director_intent": {"performance_events": [event]}}))
+            path.write_text(json.dumps(doc))
             with patch.object(ap, "locations", return_value=self.fake_paths()), patch.object(ap, "launch") as launch:
                 for backend in ("index", "qwen"):
                     request = ap.prepare(self.root, argparse.Namespace(

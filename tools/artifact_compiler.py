@@ -52,25 +52,11 @@ def _schema_state(root: Path, rel: str, schema_rel: str | None) -> tuple[str, li
     return cd.schema_check(Path(root) / rel, schema_rel)
 
 
-def _storyboard_schema(root: Path) -> str:
-    """Legacy storyboard/v1 files keep their own schema; storyboard/v2 is the minimal contract."""
-    try:
-        doc = json.loads((root / "task/storyboard.json").read_text(encoding="utf-8-sig"))
-    except (OSError, ValueError):
-        doc = None
-    if isinstance(doc, dict) and doc.get("schema") == "storyboard/v1":
-        return "dance-quality-system/schemas/storyboard.v1.schema.json"
-    return "dance-quality-system/schemas/storyboard.schema.json"
-
-
 def _validate_dance(root: Path) -> tuple[str, list[dict], list[Path]]:
     issues: list[dict] = []
     sb_file = root / "task/storyboard.json"
-    comp_file = root / "task/dance-composition.json"
-    inputs = [sb_file, comp_file]
-    schema_pairs = [(sb_file, _storyboard_schema(root))]
-    if comp_file.is_file():
-        schema_pairs.append((comp_file, "dance-quality-system/schemas/dance-composition.schema.json"))
+    inputs = [sb_file]
+    schema_pairs = [(sb_file, "dance-quality-system/schemas/storyboard.schema.json")]
     for path, schema in schema_pairs:
         if not path.is_file():
             issues.append({"code": "E_ARTIFACT_MISSING", "path": path.relative_to(root).as_posix(),
@@ -91,41 +77,22 @@ def _validate_dance(root: Path) -> tuple[str, list[dict], list[Path]]:
                                "location": {"json_path": err["path"]},
                                "reason": err["message"],
                                "repair_class": "requires_author", "validator": "schema_check"})
-    # storyboard/v1 requires the legacy composition companion; storyboard/v2 stands alone.
-    legacy_v1 = False
-    try:
-        sb = json.loads(sb_file.read_bytes().decode("utf-8-sig")) if sb_file.is_file() else {}
-        legacy_v1 = isinstance(sb, dict) and sb.get("schema") == "storyboard/v1"
-    except (OSError, ValueError):
-        sb = {}
-    if legacy_v1 and not comp_file.is_file() and not issues:
-        issues.append({"code": "E_ARTIFACT_MISSING", "path": "task/dance-composition.json",
-                       "reason": "storyboard/v1 requires task/dance-composition.json",
-                       "repair_class": "requires_author", "validator": "artifact_compiler"})
     if issues:
         return "BLOCKED", issues, inputs
-    comp = None
-    if comp_file.is_file():
-        try:
-            comp = json.loads(comp_file.read_bytes().decode("utf-8-sig"))
-        except (OSError, ValueError) as exc:
-            return "BLOCKED", [{"code": "E_ARTIFACT_UNREADABLE", "path": "task/dance-composition.json",
-                                "reason": str(exc), "repair_class": "requires_author",
-                                "validator": "artifact_compiler"}], inputs
+    try:
+        sb = json.loads(sb_file.read_bytes().decode("utf-8-sig")) if sb_file.is_file() else {}
+    except (OSError, ValueError):
+        sb = {}
     import timeunits
-    docs = [("storyboard", sb)] + ([("dance-composition", comp)] if isinstance(comp, dict) else [])
-    for kind, doc in docs:
-        seen: set[str] = set()
-        for seg in doc.get("segments") or []:
-            if not isinstance(seg, dict):
-                continue
+    seen_segments: set[str] = set()
+    for seg in sb.get("segments") or []:
+        if isinstance(seg, dict):
             sid = str(seg.get("id") or "")
-            if sid and sid in seen:
-                issues.append({"code": "E_DUPLICATE_SEGMENT_ID", "path": f"task/{kind}.json",
-                               "reason": f"duplicate segment id {sid}",
-                               "actual": sid, "repair_class": "requires_author",
-                               "validator": "artifact_compiler"})
-            seen.add(sid)
+            if sid and sid in seen_segments:
+                issues.append({"code": "E_DUPLICATE_SEGMENT_ID", "path": "task/storyboard.json",
+                               "reason": f"duplicate segment id {sid}", "actual": sid,
+                               "repair_class": "requires_author", "validator": "artifact_compiler"})
+            seen_segments.add(sid)
     for seg in sb.get("segments") or []:
         if not isinstance(seg, dict):
             continue
@@ -561,12 +528,6 @@ class DesignValidationError(ValueError):
 
 def _normalize_design(aid, doc):
     repairs = 0
-    if aid == "dance_composition":
-        for segment in doc.get("segments", []):
-            for motion in segment.get("motions", []):
-                if motion.get("origin") == "original" and "source" not in motion:
-                    motion["source"] = None
-                    repairs += 1
     if aid == "drama_plan" and doc.get("schema_version") == "drama-director-plan/v2":
         from h3_rules.drama import voice_description_hash
         def fill(row, name, value):
@@ -607,7 +568,7 @@ def _normalize_design(aid, doc):
                                  for s in shots):
                     fill(job, "shot_refs", [s["shot_id"] for s in shots if
                          s["scene_start"] < end - 1e-6 and s["scene_end"] > start + 1e-6])
-    if aid in ("art_direction", "drama_plan"):
+    if aid == "drama_plan":
         rhythm = (doc.get("director_intent") or {}).get("rhythm") or {}
         pauses = rhythm.get("intentional_pauses")
         if isinstance(pauses, list) and pauses and all(isinstance(x, str) for x in pauses):
@@ -693,11 +654,8 @@ def apply_design(root, route, request, *, write=False, normalize=False):
             return False
         if not (entry.get("schema") or key in _DESIGN_SCHEMAS):
             return False
-        if entry.get("type") == "ai_authored":
-            return key in set(contract["design"]) | set(_DESIGN_SCHEMAS)
-        # Legacy files stay editable only where they already exist (migration/compat);
-        # new projects cannot create them through the design transaction.
-        return entry.get("type") == "legacy" and (root / entry["path"]).is_file()
+        return entry.get("type") == "ai_authored" and key in (
+            set(contract["design"]) | set(_DESIGN_SCHEMAS))
     allowed = {key for key in set(contract["design"]) | set(_DESIGN_SCHEMAS) | set(entries)
                if _authorable(key)}
     if not isinstance(request, dict) or set(request) - {"artifacts", "operations", "expected_sha256"}:
@@ -720,7 +678,7 @@ def apply_design(root, route, request, *, write=False, normalize=False):
             raise ValueError("stale design revision: " + aid)
         if snapshot[path] is not None:
             originals[aid] = json.loads(snapshot[path].decode("utf-8-sig"))
-            if normalize and aid not in docs and aid in ("dance_composition", "art_direction", "drama_plan", "creative_context"):
+            if normalize and aid not in docs and aid in ("drama_plan", "creative_context"):
                 candidate = copy.deepcopy(originals[aid])
                 if aid == "creative_context" or _normalize_design(aid, copy.deepcopy(candidate)):
                     docs[aid] = candidate

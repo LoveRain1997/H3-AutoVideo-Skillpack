@@ -16,7 +16,6 @@ Exit 0 = no format errors (notes may exist); 1 = at least one format error; 2 = 
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import re
 import subprocess
@@ -433,237 +432,7 @@ def run_rule(name: str, script: Path, args: list[str], r: R) -> None:
                f"E_{name.upper().replace('-', '_')}")
 
 
-DECISION_VALUES = ("use", "not_use", "unsupported", "needs_user_confirmation")
-
-# workflow_capability.feature → 能力位 id。没列出的 feature 表示“这项没有登记能力位”。
-FEATURE_UNITS = {
-    "addguide": "video.control_guides",
-    "guide_video": "video.ref2va",
-}
-
-
-def _resolve_doc_path(raw: str, project: Path | None, decisions: Path) -> Path:
-    p = Path(raw)
-    if p.is_absolute():
-        return p
-    for base in (project, decisions.parent.parent, ROOT):
-        if base and (base / p).is_file():
-            return base / p
-    return (project or ROOT) / p
-
-
-def _graph_nodes(path: Path) -> dict:
-    """读 UI 或 API 工作流，返回 {node_id: {class_type, mode}}；读不了返回空。"""
-    try:
-        doc = json.loads(path.read_text(encoding="utf-8-sig"))
-    except (OSError, json.JSONDecodeError):
-        return {}
-    nodes: dict = {}
-    if isinstance(doc, dict) and isinstance(doc.get("nodes"), list):
-        for n in doc["nodes"]:
-            if isinstance(n, dict) and n.get("id") is not None:
-                nodes[str(n["id"])] = {"class_type": n.get("type") or "",
-                                       "mode": int(n.get("mode") or 0)}
-        return nodes
-    if isinstance(doc, dict):
-        for k, v in doc.items():
-            if isinstance(v, dict) and v.get("class_type"):
-                nodes[str(k)] = {"class_type": v.get("class_type") or "", "mode": 0}
-    return nodes
-
-
-def _template_slots(path: Path) -> set:
-    try:
-        doc = json.loads(path.read_text(encoding="utf-8-sig"))
-    except (OSError, json.JSONDecodeError):
-        return set()
-    if isinstance(doc, dict) and isinstance(doc.get("inputs"), dict):
-        return set(doc["inputs"].keys())
-    if isinstance(doc, dict):
-        for v in doc.values():
-            if isinstance(v, dict) and isinstance(v.get("inputs"), dict):
-                return set(v["inputs"].keys())
-    return set()
-
-
-def _capability_evidence_errors(cap: dict, *, project: Path | None, decisions: Path,
-                                project_engine: str) -> tuple[list[str], list[str]]:
-    """核对 available=true 的结构化证据是否与真实工作流/模板一致。"""
-    feature = str(cap.get("feature") or "")
-    evidence = cap.get("evidence")
-    errors: list[str] = []
-    notes: list[str] = []
-    if not isinstance(evidence, dict):
-        if feature in ("guide_video", "addguide"):
-            errors.append(f"{feature} 声明可用但没有结构化证据（需要 engine + 工作流/模板 + 槽位）")
-        return errors, notes
-
-    engine = str(evidence.get("engine") or "")
-    if project_engine and engine and engine != project_engine:
-        errors.append(f"{feature} 证据引擎 {engine} 与工程引擎 {project_engine} 不一致")
-    if evidence.get("active") is not True:
-        errors.append(f"{feature} 证据 active=false，不能声明可用")
-    if evidence.get("reachable") is not True:
-        errors.append(f"{feature} 证据 reachable=false，不能声明可用")
-
-    if engine == "comfyui":
-        wf = _resolve_doc_path(str(evidence.get("workflow") or ""), project, decisions)
-        if not wf.is_file():
-            errors.append(f"{feature} 证据工作流不存在：{wf}")
-            return errors, notes
-        digest = hashlib.sha256(wf.read_bytes()).hexdigest()
-        if str(evidence.get("sha256") or "").lower() != digest:
-            errors.append(f"{feature} 证据 sha256 与工作流不一致：{wf}")
-        node = _graph_nodes(wf).get(str(evidence.get("node_id") or ""))
-        if not node:
-            errors.append(f"{feature} 证据节点 {evidence.get('node_id')} 不在工作流里")
-        else:
-            if node["class_type"] != evidence.get("class_type"):
-                errors.append(f"{feature} 证据 class_type 与工作流不符："
-                              f"{node['class_type']} != {evidence.get('class_type')}")
-            if node["mode"] == 4 and evidence.get("active") is True:
-                errors.append(f"{feature} 证据声称 active，但节点 mode=4（bypass）")
-            try:
-                sys.path.insert(0, str(Path(__file__).resolve().parent))
-                import engine_capability_snapshot as _snap
-                errors.extend(_snap.verify_cf_evidence(evidence, project, decisions))
-            except Exception as exc:  # 校验器不可用不能静默放行
-                errors.append(f"{feature} 证据无法重算可达性：{exc}")
-    elif engine == "tela":
-        tp = _resolve_doc_path(str(evidence.get("template") or ""), project, decisions)
-        if not tp.is_file():
-            errors.append(f"{feature} 证据模板不存在：{tp}")
-            return errors, notes
-        digest = hashlib.sha256(tp.read_bytes()).hexdigest()
-        if str(evidence.get("sha256") or "").lower() != digest:
-            errors.append(f"{feature} 证据 sha256 与模板不一致：{tp}")
-        slot = str(evidence.get("slot") or "")
-        if slot and slot not in _template_slots(tp):
-            errors.append(f"{feature} 证据槽位 {slot} 不在模板输入里")
-        try:
-            sys.path.insert(0, str(Path(__file__).resolve().parent))
-            import engine_capability_snapshot as _snap
-            errors.extend(_snap.verify_tela_evidence(evidence, project, decisions))
-        except Exception as exc:
-            errors.append(f"{feature} 证据无法核对 Runner 消费：{exc}")
-    else:
-        errors.append(f"{feature} 证据缺少合法 engine（comfyui / tela）")
-    return errors, notes
-
-
-def decisions_checks(decisions: Path, profiles: Path, r: R,
-                     project: Path | None = None) -> None:
-    """核对显式记录的 creative_decisions.json 中真实下游消费的枚举与引擎能力事实。
-
-    只保留有真实下游消费者的字段：boundaries（接缝 continuity_reference/addguide）、
-    workflow_capability（引擎能力位与证据）及 execution_status。不检查齐全度、理由或
-    summary 计数，也不校验零下游消费者的 reference_frames/visual_effects/lora 镜像段。
-    """
-    try:
-        doc = json.loads(decisions.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        r.fail("decisions", f"{decisions} 读取失败：{exc}", "E_DECISIONS_UNREADABLE")
-        return
-    if not isinstance(doc, dict):
-        r.fail("decisions", "顶层必须是对象", "E_DECISIONS_SHAPE")
-        return
-
-    bad_value = []
-    for section in ("boundaries",):
-        for i, item in enumerate(doc.get(section) or []):
-            if not isinstance(item, dict):
-                continue
-            inner = [(item.get("transition") or {}), (item.get("addguide") or {})]
-            for body in inner:
-                if not isinstance(body, dict) or "decision" not in body:
-                    continue
-                val = str(body.get("decision"))
-                if val not in DECISION_VALUES:
-                    bad_value.append(f"{section}[{i}]={val}")
-    if bad_value:
-        r.fail("decisions-values", "非法 decision：" + "、".join(bad_value[:5]), "E_DECISIONS_VALUE")
-    else:
-        r.ok("decisions-values", "已记录 decision 取值合法")
-
-    # 0.17 执行状态：decision 只表达意图，execution_status 才表示真的落地。
-    exec_values = {"APPLIED", "SKIPPED", "DEFERRED"}
-    bad_exec = []
-    exec_count = 0
-    for section in ("boundaries",):
-        for i, item in enumerate(doc.get(section) or []):
-            if not isinstance(item, dict):
-                continue
-            status = item.get("execution_status")
-            if status is None:
-                continue
-            exec_count += 1
-            if str(status).upper() not in exec_values:
-                bad_exec.append(f"{section}[{i}]={status}")
-    if bad_exec:
-        r.fail("decisions-execution", "非法 execution_status：" + "、".join(bad_exec[:5]),
-               "E_DECISION_EXECUTION_STATUS")
-    elif exec_count == 0:
-        r.note("decisions-execution", "没有 execution_status；旧文件不据此判失败",
-               "N_DECISION_STATUS_ABSENT")
-    else:
-        r.ok("decisions-execution", f"{exec_count} 条执行状态合法")
-
-    # 能力声明 vs 引擎能力位 + 真实工作流/模板证据
-    project_engine = ""
-    if project:
-        for name in ("project.json", "task/build-config.json"):
-            try:
-                body = json.loads((project / name).read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
-                continue
-            eng = str((body or {}).get("engine") or "").lower()
-            if eng in ("comfyui", "tela"):
-                project_engine = eng
-                break
-
-    units = {}
-    if profiles.is_file():
-        try:
-            units = ((json.loads(profiles.read_text(encoding="utf-8"))
-                      .get("capability_units") or {}).get("units") or {})
-        except (OSError, json.JSONDecodeError):
-            units = {}
-    else:
-        r.note("decisions-capability", f"没有能力位登记（{profiles}），跳过对齐", "N_NO_PROFILES")
-        return
-    false_claims, unknown = [], []
-    for i, cap in enumerate(doc.get("workflow_capability") or []):
-        if not isinstance(cap, dict):
-            continue
-        feature = str(cap.get("feature") or "")
-        unit_id = FEATURE_UNITS.get(feature)
-        if not unit_id:
-            unknown.append(feature or f"#{i}")
-            continue
-        unit = units.get(unit_id) or {}
-        upstream = unit.get("upstream") or {}
-        claims = cap.get("available") is True
-        if claims and upstream.get("supported") is False:
-            false_claims.append(f"{feature}→{unit_id} 声明可用，但当前基线没有该入口"
-                                f"（{upstream.get('evidence') or '无依据'}）")
-        if claims:
-            ev_errors, ev_notes = _capability_evidence_errors(
-                cap, project=project, decisions=decisions,
-                project_engine=project_engine)
-            false_claims.extend(ev_errors)
-            for note in ev_notes:
-                r.note("decisions-capability-evidence", note, "N_CAPABILITY_EVIDENCE")
-    if false_claims:
-        r.fail("decisions-capability", " | ".join(false_claims), "E_DECISIONS_CAPABILITY")
-    else:
-        r.ok("decisions-capability", "能力声明与登记一致")
-    if unknown:
-        r.note("decisions-capability-scope",
-               "这些 feature 没有登记能力位，只按自由实现处理：" + "、".join(sorted(set(unknown))),
-               "N_FEATURE_UNREGISTERED")
-
-
-def collect(root, *, prompts=None, plan=None, decisions=None, profiles=None, project=None):
+def collect(root, *, prompts=None, plan=None, project=None):
     root = Path(root)
     prompts = prompts or root / "prompts"
     plan = plan or root / "task/drama/drama-plan.json"
@@ -679,10 +448,7 @@ def collect(root, *, prompts=None, plan=None, decisions=None, profiles=None, pro
         if not has_jobs and mode in ("dance", "motion_transfer"):
             plan = None
     r = R()
-    if decisions:
-        decisions_checks(decisions, profiles or ROOT / "templates/tela/profiles.json", r, project=project)
-    else:
-        check(root, prompts, plan if plan and plan.is_file() else None, r)
+    check(root, prompts, plan if plan and plan.is_file() else None, r)
     return {"checks": r.checks, "errors": r.errors, "notes": r.notes}
 
 
@@ -693,36 +459,8 @@ def main(argv=None) -> int:
     ap.add_argument("--plan", default="task/drama/drama-plan.json")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--report", default="")
-    ap.add_argument("--decisions", default="",
-                    help="只校验这份 creative_decisions.json（与 --prompts 格式检查互不替代）")
-    ap.add_argument("--project", default="", help="--decisions 用：读 project.json 判引擎（可缺）")
-    ap.add_argument("--profiles", default="",
-                    help="--decisions 用：能力位登记，缺省 templates/tela/profiles.json")
     a = ap.parse_args(argv)
     root = Path(a.root).resolve()
-
-    if a.decisions:
-        dp = Path(a.decisions) if Path(a.decisions).is_absolute() else root / a.decisions
-        pp = Path(a.profiles) if a.profiles else ROOT / "templates" / "tela" / "profiles.json"
-        if a.profiles and not Path(a.profiles).is_absolute():
-            pp = root / a.profiles
-        project_path = Path(a.project) if a.project else None
-        if project_path is not None and not project_path.is_absolute():
-            project_path = root / project_path
-        result = collect(root, decisions=dp, profiles=pp, project=project_path)
-        for name, status, detail in result["checks"]:
-            code = next((e["code"] for e in result["errors"] if e["check"] == name and e["detail"] == detail), "")
-            print(f"[{status}] {name}" + (f" ({code})" if code else "") + (f": {detail}" if detail else ""))
-        if a.json:
-            print(json.dumps({"checks": [{"check": n, "status": s, "detail": d}
-                                         for n, s, d in result["checks"]],
-                              "errors": result["errors"], "notes": result["notes"]},
-                             ensure_ascii=False, indent=2))
-        if result["errors"]:
-            print(f"CREATIVE-DECISIONS FAIL: {len(result['errors'])} error(s)", file=sys.stderr)
-            return 1
-        print("CREATIVE-DECISIONS OK")
-        return 0
 
     prompts = Path(a.prompts) if Path(a.prompts).is_absolute() else root / a.prompts
     plan = Path(a.plan) if Path(a.plan).is_absolute() else root / a.plan

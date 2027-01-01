@@ -930,26 +930,17 @@ def _gate_contract_check(root, route, stage, no_write, *, task_type=None, on_rec
 
 
 def _gate_format_check(root):
-    issues, lines = [], []
-    incomplete = False
-    decisions = root / "task/creative_decisions.json"
-    import entry_preparation as _ep
-    if decisions.is_file() and not _ep.legacy_decisions_active(root):
-        decisions = None  # new projects keep seam facts on storyboard/drama-plan
-    for name, path in [("FINAL-FORMAT", None), ("CREATIVE-DECISIONS", decisions)]:
-        if path and not path.is_file():
-            continue
-        try:
-            import final_format
-            result = final_format.collect(root, decisions=path, project=root)
-            errors = result["errors"]
-            for row in errors:
-                issues.append(_gate_issue_of(row["code"], row["check"], f"{row['check']}: {row['detail']}"))
-            lines.append(f"{name} FAIL: {len(errors)} error(s)" if errors else f"{name} OK")
-        except (Exception, SystemExit) as exc:
-            incomplete = True
-            issues.append(_gate_not_run("E_FORMAT_NOT_RUN", "tools/final_format.py", f"{name}: {exc}"))
-    return ("NOT_RUN" if incomplete else "BLOCKED" if issues else "PASS"), issues, lines
+    try:
+        import final_format
+        result = final_format.collect(root, project=root)
+        issues = [_gate_issue_of(row["code"], row["check"], f"{row['check']}: {row['detail']}")
+                  for row in result["errors"]]
+        lines = [f"FINAL-FORMAT FAIL: {len(result['errors'])} error(s)" if result["errors"]
+                 else "FINAL-FORMAT OK"]
+        return ("BLOCKED" if issues else "PASS"), issues, lines
+    except (Exception, SystemExit) as exc:
+        return "NOT_RUN", [_gate_not_run("E_FORMAT_NOT_RUN", "tools/final_format.py",
+                                         f"FINAL-FORMAT: {exc}")], []
 
 
 

@@ -109,4 +109,4 @@ python scripts/h3av.py tela drift --json
 
 ## 10. 导演决策与能力位对齐
 
-新工程的实际能力选择写在能力决策与引擎工作流参数中（`capability-decisions.json` / `build-config.json`），不创建旧 `task/creative_decisions.json`。只有旧工程保留该文件时，`workflow_capability[]` 才由 `tools/final_format.py --decisions ... --project project.json` 与 `upstream.supported` 对账：`addguide` 映射 `video.control_guides`，`guide_video` 映射 `video.ref2va`。对不上报 `E_DECISIONS_CAPABILITY`。这检查的是 Provider 是否提供入口，不是本机是否跑过。
+新工程的实际能力选择写在能力决策与引擎工作流参数中（`capability-decisions.json` / `build-config.json`），不创建 `task/creative_decisions.json`。能力声明与实际运行证据以 `capability-decisions.json`、`compiled-execution-context` 与执行记录对账；`final_format.py` 不再读取旧决策账本。

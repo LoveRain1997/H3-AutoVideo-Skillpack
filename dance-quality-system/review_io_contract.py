@@ -43,7 +43,7 @@ CANON_SCHEMA_VERSION = "canon/v1"
 ROUTE_INPUTS = {
     "dance": {
         "prompts": "prompts/seg{index:02d}.md",     # 评审对象
-        # 艺术设计权威是导演母稿；旧 art-direction / dance-composition 仅旧工程兼容。
+        # 艺术设计权威是导演母稿 + storyboard；不存在的旧 JSON 不再兼容。
         "director_manuscript": "task/director-manuscript.md",
         "storyboard": "task/storyboard.json",
         "reference_map": "task/reference-map.json",  # 参考权责：哪张图管身份/世界/动作起点

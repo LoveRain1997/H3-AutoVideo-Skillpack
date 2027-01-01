@@ -42,9 +42,8 @@ class WorkConsistencyFacts(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
 
-    def base(self, segments, boundaries=None, per_segment=None, assets=None):
+    def base(self, segments, per_segment=None, assets=None):
         self.write("task/storyboard.json", {"segments": segments})
-        self.write("task/creative_decisions.json", {"boundaries": boundaries or []})
         self.write("task/reference-map.json", {
             "per_segment": per_segment or {}, "assets": assets or []})
 
@@ -58,28 +57,17 @@ class WorkConsistencyFacts(unittest.TestCase):
                     "preserve": "identity and costume", "change": "new beat"}}},
             {"id": "SEG04", "shots": [{}], "entry_preparation": INHERITED},
         ]
-        boundaries = [
-            {"from": "SEG01", "to": "SEG02", "transition": {
-                "type": "hard_cut", "camera_relation": "reset",
-                "continuity_reference": ["visual_consistency_ref"]}},
-            {"from": "SEG02", "to": "SEG03", "transition": {
-                "type": "hard_cut", "camera_relation": "reset",
-                "continuity_reference": ["none"]}},
-            {"from": "SEG03", "to": "SEG04", "transition": {
-                "type": "hard_cut", "camera_relation": "reset",
-                "continuity_reference": ["visual_consistency_ref"]}},
-        ]
         ref = lambda source, **extra: {"source_job": source, "required": True,
                                        "authority": ["body_pose", "costume_state"], **extra}
         # SEG04 returns to the state held by SEG01, not by the neighbouring SEG03.
-        self.base(segments, boundaries, {
+        self.base(segments, {
             "SEG02": {"runtime_refs": [ref("SEG01")]},
             "SEG04": {"runtime_refs": [ref("SEG01")]},
         })
         self.assertFalse(ep.design_errors(self.root, "dance", "design_only"))
 
-        # An explicit continuity_reference=none is the only way this seam drops state.
-        self.base(segments, boundaries, {
+        # Removing SEG04's real carrier fails its declared inheritance.
+        self.base(segments, {
             "SEG02": {"runtime_refs": [ref("SEG01")]},
         })
         errors = ep.design_errors(self.root, "dance", "design_only")
@@ -87,7 +75,7 @@ class WorkConsistencyFacts(unittest.TestCase):
         self.assertTrue(any("SEG04" in e for e in errors))
 
         # A future/self screenshot is not a valid earlier holder of the state.
-        self.base(segments, boundaries, {
+        self.base(segments, {
             "SEG02": {"runtime_refs": [ref("SEG01")]},
             "SEG04": {"runtime_refs": [ref("SEG04")]},
         })
@@ -100,12 +88,9 @@ class WorkConsistencyFacts(unittest.TestCase):
             {"id": "SEG02", "shots": [{"continued_from": "SEG01-SH01"}],
              "entry_preparation": INHERITED},
         ]
-        boundaries = [{"from": "SEG01", "to": "SEG02", "transition": {
-            "type": "normal_reference", "camera_relation": "continue",
-            "continuity_reference": ["visual_consistency_ref"]}}]
         runtime = {"SEG02": {"runtime_refs": [
             {"source_job": "SEG01", "required": True, "authority": ["body_pose"]}]}}
-        self.base(segments, boundaries, runtime)
+        self.base(segments, runtime)
         self.assertTrue(ep.design_errors(self.root, "dance", "design_only"))
 
         # Changing only the entry method must not weaken the same-shot requirement.
@@ -116,13 +101,13 @@ class WorkConsistencyFacts(unittest.TestCase):
                 segments[1]["entry_preparation"]["boundary_tradeoff"] = {
                     "previous_job": "SEG01", "intent": "preserve_motion",
                     "preserve": "body phase", "change": "none"}
-            self.base(segments, boundaries, runtime)
+            self.base(segments, runtime)
             self.assertTrue(any("SEG02" in e for e in
                                 ep.design_errors(self.root, "dance", "design_only")), method)
 
         # A real engine continuation route satisfies it.
         segments[1]["entry_preparation"] = INHERITED
-        self.base(segments, boundaries, runtime)
+        self.base(segments, runtime)
         self.write("task/build-config.json", {"scenes": {"SEG02": {"overrides": {
             "addguide": True, "video_ref": "segments/SEG01.mp4"}}}})
         self.assertFalse(ep.design_errors(self.root, "dance", "design_only"))

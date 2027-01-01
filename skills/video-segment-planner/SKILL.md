@@ -9,7 +9,7 @@ description: Map director Shot timeline onto H3 generation Jobs and audio slices
 
 - `cuts_manifest.json`（有音乐：audio-lyric-splitter 产出的段边界+节奏点+字位）
 - 无音乐：按动作链自然边界设计段落；**导演/规划层不设固定秒数上下限**（1 秒、3 秒、30 秒、60 秒或更长均可按创作需要），不按引擎秒数机械截断。执行层按作用阶段选择：普通单窗内的镜头用单次生成；预先完整规划的连续长镜头优先同 Job `windowed_long_video`（生成过程内部连续；windowed 工程上限 600 秒，支持 Tela Sliding Window 与 ComfyUI `MiniMaxH3ContextWindows`）；需要先出前段实际画面再设计后段的分阶段反馈迭代（同 `shot_id` 无切镜）用跨 Job 媒体条件续接——CF 真实接通 AddGuide 链（不限总时长 >15s），Tela `tela_extend`（含 `latent_extend` 潜空间直传）。单窗上限只是执行能力，不是艺术拆分规则；约 5 秒只是质量参考，动作链必须做得完。
-- `task/director-manuscript.md`（唯一艺术权威，含编舞与镜头设计）与 `task/storyboard.json`（Shot 最小执行时间轴）；`reference-map.json` 在有参考绑定按需使用。`dance-composition.json` 仅在动作库映射或旧工程兼容时可选存在，不是必填输入。
+- `task/director-manuscript.md`（唯一艺术权威，含编舞与镜头设计）、`task/storyboard.json`（Shot 最小执行时间轴）与 `task/reference-map.json`（机器可读创作方向、表演事件与参考绑定，按需使用）；不另建艺术 JSON。
 
 ## 段边界规则
 
@@ -39,7 +39,7 @@ description: Map director Shot timeline onto H3 generation Jobs and audio slices
 h3-multimodal-prompt 写每段提示词 → 交 python-script-generator 绑定执行。
 
 **派生来源**：业务母稿是唯一创作源，脚本自动派生 `task/segment-plan.json`，不要求 AI 再手写一份：
-- **Dance**：`gen_build_config.py derive_dance_segments()` 从 `task/storyboard.json`（Shot 最小时间轴、显式 `generation_strategy` / Job 分区）派生 S01… 段计划（含真实音频映射与可选预演绑定），不从 `start_state / end_state` 或摘要生成正文；`dance-composition.json` 可选存在（存在也不限制 v2 镜头段映射）；`cuts_manifest` 只提供存在文件的显式 `audio_file`，不猜音轨。
+- **Dance**：`gen_build_config.py derive_dance_segments()` 从 `task/storyboard.json`（Shot 最小时间轴、显式 `generation_strategy` / Job 分区）派生 S01… 段计划（含真实音频映射与可选预演绑定），不从 `start_state / end_state` 或摘要生成正文；`cuts_manifest` 只提供存在文件的显式 `audio_file`，不猜音轨。
 - **Motion Transfer**：`derive_transfer_segments()` 从 `master/transfer-plan.json` 派生；段内可选 `action_previsualization` 同样自动带入。
 - **Drama**：`director_plan`（drama-plan）直接进入构建配置，不另建 segment-plan。
 - **Galgame**：不进入 H3 视频构建；`tools/galgame_visual_plan.py` 从 `task/galgame/story-master.json` + `task/galgame/assets.json` + Ren'Py 脚本 `game/script.rpy` 派生只读 `task/galgame/visual-plan.json`，记录 label 可见背景/CG/角色状态、母版变体链与分支连续性，不新增独立创作母稿。

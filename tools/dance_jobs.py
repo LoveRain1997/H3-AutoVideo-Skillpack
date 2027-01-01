@@ -60,17 +60,14 @@ def search_tempo(project):
     """Use the measured work tempo before choreography exists. No guessed default."""
     if project:
         task = Path(project) / "task"
-        for name, fields in (("music-analysis.json", ("full_analysis", "tempo")),
-                             ("dance-composition.json", ("work",))):
-            path = task / name
-            if not path.is_file():
-                continue
+        path = task / "music-analysis.json"
+        if path.is_file():
             obj = json.loads(path.read_text(encoding="utf-8-sig"))
-            for field in fields:
+            for field in ("full_analysis", "tempo"):
                 obj = obj.get(field) if isinstance(obj, dict) else None
             value = obj.get("bpm") if isinstance(obj, dict) else None
             if _num(value) and math.isfinite(value) and value > 0:
-                return value, name
+                return value, "music-analysis.json"
     return None, None
 
 
@@ -592,7 +589,7 @@ def motion_windows(job, segment, bpm):
     return rows
 
 
-def local_design(job, composition_segment):
+def local_design(job):
     """One authored slice shared by the writer, the reviewer and review invalidation."""
     segment = job["segment"]
     if not job["legacy_single_job"]:
@@ -600,59 +597,15 @@ def local_design(job, composition_segment):
         # A continuous shot may straddle multiple Jobs. Keep its original clock
         # and supply the actual local range rather than renumbering the shot.
         segment["shot_windows"] = job["shot_windows"]
-        if composition_segment and isinstance(composition_segment.get("motions"), list):
-            refs = {ref for shot in job["shots"] for ref in shot.get("motion_refs") or []
-                    if isinstance(ref, str)}
-            motions = [m for m in composition_segment["motions"]
-                       if isinstance(m, dict) and m.get("id") in refs]
-            if refs and refs <= {m.get("id") for m in motions}:
-                composition_segment = {**composition_segment, "motions": motions}
-    result = {"storyboard_segment": segment}
-    if composition_segment:
-        result["dance_composition_segment"] = composition_segment
-    return result
+    return {"storyboard_segment": segment}
 
 
-def design_by_prompt(jobs, composition, *, timing=False):
+def design_by_prompt(jobs):
     """Bind by real prompt file and segment ID, including segNN-jMM.md."""
-    segments = (composition or {}).get("segments") or []
-    by_id = {s["id"]: s for s in segments if isinstance(s, dict) and s.get("id")}
-    result = {}
-    library = None
-    for job in jobs:
-        segment = by_id.get(job["segment_id"])
-        if not by_id and job["segment_index"] <= len(segments):
-            segment = segments[job["segment_index"] - 1]
-        design = result[job["prompt_file"]] = local_design(job, segment)
-        if timing and segment:
-            grid, work = segment.get("tempo_contract"), composition.get("work")
-            bpm = next((g["bpm"] for g in (grid, work) if isinstance(g, dict)
-                        and _num(g.get("bpm")) and g["bpm"] > 0), None)
-            if rows := motion_windows(job, segment, bpm):
-                design["motion_windows"] = rows
-            if isinstance(grid, dict) and isinstance(grid.get("events"), list):
-                # A cue exactly on a cut belongs to the incoming Job.
-                cues = [{"job_s": round(e["time_s"] - job["start"], 6),
-                         **{k: e[k] for k in ("beat", "focus", "body") if k in e}}
-                        for e in grid["events"] if isinstance(e, dict) and _num(e.get("time_s"))
-                        and job["start"] <= e["time_s"]
-                        and (e["time_s"] < job["end"] or
-                             e["time_s"] == job["end"] == job["segment"].get("seconds"))]
-                if cues:
-                    design["music_cues"] = cues
-            local = design["dance_composition_segment"]
-            chains = {m["chain"] for m in local.get("motions") or []
-                      if isinstance(m, dict) and isinstance(m.get("chain"), str) and m["chain"]}
-            if chains:
-                import reading_receipt as rr
-                if library is None:
-                    library = rr.motion_library_index()
-                design["chain_timing"] = {cid: timing_view(rr.motion_timing(library, cid), bpm)
-                                          for cid in sorted(chains) if cid in library[4]}
-    return result
+    return {job["prompt_file"]: local_design(job) for job in jobs}
 
 
-def phrase_neighbors(jobs, designs, index):
+def phrase_neighbors(jobs, _designs, index):
     """Read the two sides of a Job in playback order, including partial Shots."""
     neighbors = {}
     for side, i, pos in (("previous", index - 1, -1), ("next", index + 1, 0)):
@@ -660,7 +613,6 @@ def phrase_neighbors(jobs, designs, index):
             continue
         job = jobs[i]
         shot = job["shots"][pos]
-        design = designs[job["prompt_file"]]
         edge = {"job_id": job["id"], "prompt_file": job["prompt_file"],
                 "shot_id": shot.get("id"),
                 "design_source": "task/director-manuscript.md"}
@@ -673,16 +625,6 @@ def phrase_neighbors(jobs, designs, index):
         if job["generation_units"]:
             if phase := job["generation_units"][pos].get("action_phase"):
                 edge["action_phase"] = phase
-        motions = {m["id"]: m for m in design.get("dance_composition_segment", {}).get("motions") or []
-                   if isinstance(m, dict) and isinstance(m.get("id"), str)}
-        at = job["seconds"] if side == "previous" else 0
-        edge["motions_at_cut"] = [
-            {**row, **{k: motions[row["motion_id"]][k] for k in ("description", "chain")
-                       if k in motions[row["motion_id"]]}}
-            for row in design.get("motion_windows", [])
-            if row["shot_id"] == shot.get("id") and abs(row["job_s"][pos] - at) <= TOL]
-        if cues := design.get("music_cues"):
-            edge["nearest_cue"] = min(cues, key=lambda c: abs(c["job_s"] - at))
         neighbors[side] = edge
     return neighbors
 

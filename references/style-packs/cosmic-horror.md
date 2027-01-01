@@ -66,6 +66,6 @@
 
 ## 8. H3 落点与关联知识
 
-- 写进现有产物：Scene 自然语言导演母稿 / 镜头提示词（光色、材质、位置、遮挡与异常前后的可见状态；执行 JSON 不写 `art_direction` 艺术字段，只留真实角色 id 与 `blocking.state_timeline` 外观状态绑定）、`scene_timeline`（异常发生/恢复/残留的时间点）、`vfx_events`（仅当异常以可见能量/粒子呈现且有触发源时）；Shot `composition`（不完整对称、负空间、框景、视觉层级）、`still_design`（可选三层画面意图）；全片母题可写 `directorial_thesis.visual_motif`（短剧可选）或 `art-direction.json` 的 `visual_motif` / `motifs`（舞蹈）。
+- 写进现有产物：Scene 自然语言导演母稿 / 镜头提示词（光色、材质、位置、遮挡与异常前后的可见状态；执行 JSON 不写 `art_direction` 艺术字段，只留真实角色 id 与 `blocking.state_timeline` 外观状态绑定）、`scene_timeline`（异常发生/恢复/残留的时间点）、`vfx_events`（仅当异常以可见能量/粒子呈现且有触发源时）；Shot `composition`（不完整对称、负空间、框景、视觉层级）、`still_design`（可选三层画面意图）；全片母题写进 `task/director-manuscript.md`（短剧可选 `directorial_thesis.visual_motif`，舞蹈可写 `task/reference-map.json` 的 `creative_direction`）。
 - 关联 L2（按需，不自动加载）：`L2.cinematic_composition`、`L2.visual_motif`、`L2.color_narrative`、`L2.visual_scale_progression`；若使用能量/魔法异常形态，再按需选择 `L2.vfx_directing` 及其分支。
 - 提示词只写观众能看到的错误细节、人物克制的反应与世界的状态变化，不写"克苏鲁""认知侵蚀""非欧几何"等术语名，不堆触手/紫光等刻板符号。

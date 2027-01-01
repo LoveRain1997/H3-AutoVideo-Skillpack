@@ -24,13 +24,11 @@ if str(REPO / "tools") not in sys.path:
 
 ROUTES = ("dance", "drama", "motion_transfer", "galgame")
 AUTHORITY = {"ai_authored": "creative_source", "generated": "derived",
-             "review_output": "review", "runtime_output": "runtime",
-             "legacy": "legacy_compat"}
+             "review_output": "review", "runtime_output": "runtime"}
 STAGE_BY_SCOPE = {"design_only": "design", "prompts": "prompts",
                   "build": "build", "generate": "build"}
 
 TEMPLATES = {
-    ("dance", "dance_composition"): "dance-quality-system/templates/composition.template.json",
     ("dance", "storyboard"): "dance-quality-system/templates/storyboard.template.json",
 }
 
@@ -263,14 +261,11 @@ def describe_artifact(root: Path, route: str, artifact_id: str, *,
         "template": template if template and (REPO / template).is_file() else None,
         "validation": {
             "schema": bool(entry.get("schema")),
-            "cross_reference": route == "dance" and artifact_id in ("dance_composition", "storyboard"),
             "prompt_contract": artifact_id == "prompts",
         },
         "schema": summarize_schema(schema),
         "current": _current_state(root, entry.get("path") or ""),
     }
-    if route == "dance" and artifact_id == "dance_composition":
-        descriptor["available_resources"] = available_resources(root, route)
     return descriptor
 
 
@@ -349,42 +344,6 @@ def _fill_creative_template(doc: dict, route: str, artifact_id: str, facts: dict
     """Fill only deterministic facts into the existing template; never invent art."""
     doc = copy.deepcopy(doc)
     filled: list[str] = []
-    audio = facts.get("audio") or {}
-    if artifact_id == "dance_composition":
-        work = doc.setdefault("work", {})
-        if facts.get("project_id") or facts.get("id"):
-            work["id"] = facts.get("project_id") or facts.get("id")
-            filled.append("work.id")
-        if facts.get("title"):
-            work["title"] = facts["title"]
-            filled.append("work.title")
-        # Template sample numbers must never masquerade as measured facts.
-        if isinstance(audio.get("bpm"), (int, float)):
-            work["bpm"] = audio["bpm"]
-            filled.append("work.bpm")
-        else:
-            work["bpm"] = None
-        duration = audio.get("duration_seconds", audio.get("duration"))
-        if isinstance(duration, (int, float)):
-            work["duration_seconds"] = duration
-            filled.append("work.duration_seconds")
-        else:
-            work["duration_seconds"] = None
-        music = work.get("music") if isinstance(work.get("music"), dict) else {}
-        if audio.get("file") or audio.get("audio_file"):
-            music["file"] = audio.get("file") or audio.get("audio_file")
-            filled.append("work.music.file")
-        else:
-            music["file"] = None
-        author = doc.setdefault("author", {})
-        if facts.get("author_id"):
-            author["id"] = facts["author_id"]
-            filled.append("author.id")
-    elif artifact_id == "storyboard":
-        comp = facts.get("composition_path")
-        if comp:
-            doc["composition"] = comp
-            filled.append("composition")
     return doc, filled
 
 
@@ -531,10 +490,6 @@ def scaffold_artifact(root: Path, route: str, artifact_id: str, *,
     """
     root = Path(root)
     descriptor = describe_artifact(root, route, artifact_id, scope=scope)
-    if descriptor.get("authority") == "legacy_compat" and not (root / descriptor["path"]).is_file():
-        raise ValueError(
-            f"{route}/{artifact_id} 是 legacy 兼容产物，新工程不再生成；"
-            "编舞与摄影设计写 task/director-manuscript.md，执行时间轴写 task/storyboard.json")
     facts = project_facts(root, route)
     if route == "galgame" and artifact_id == "renpy_script":
         import galgame_renpy as gr
@@ -561,17 +516,8 @@ def scaffold_artifact(root: Path, route: str, artifact_id: str, *,
             base = _read_json(raw)
             if not isinstance(base, dict):
                 raise ValueError(f"template unreadable: {template}")
-            if artifact_id == "dance_composition":
-                facts.setdefault("composition_path", descriptor["path"])
             doc, filled = _fill_creative_template(base, route, artifact_id, facts)
             missing = _walk_todos(doc)
-            if artifact_id == "dance_composition":
-                work = doc.get("work") or {}
-                for key in ("bpm", "duration_seconds"):
-                    if work.get(key) is None:
-                        missing.append("work." + key)
-                if isinstance(work.get("music"), dict) and work["music"].get("file") is None:
-                    missing.append("work.music.file")
             content = json.dumps(doc, ensure_ascii=False, indent=2) + "\n"
         else:
             content = raw.read_text(encoding="utf-8")
@@ -651,30 +597,6 @@ def validate_artifact(root: Path, route: str, artifact_id: str, *,
                                **{k: err[k] for k in ("actual_type","expected_type","allowed_values") if k in err},
                                "reason": err["message"],
                                "repair_class": "requires_author", "validator": "schema_check"})
-    if route == "dance" and artifact_id in ("dance_composition", "storyboard"):
-        comp = target if artifact_id == "dance_composition" else root / "task/dance-composition.json"
-        sb = target if artifact_id == "storyboard" else root / "task/storyboard.json"
-        if comp.is_file() and sb.is_file():
-            cmd = [sys.executable, "-I", "-X", "utf8", str(REPO / "dance-quality-system/check_composition.py"),
-                   "check", str(comp), "--storyboard", str(sb), "--json"]
-            proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
-            try:
-                doc = json.loads(proc.stdout or "{}")
-            except ValueError:
-                doc = {}
-            for row in doc.get("issues") or []:
-                issues.append({"code": row.get("code", "E_COMPOSITION"),
-                               "path": rel, "reason": row.get("message", ""),
-                               "where": row.get("where"),
-                               "repair_class": "requires_author",
-                               "validator": "check_composition"})
-            if proc.returncode not in (0, 1):
-                return {"artifact_id": artifact_id, "route": route, "path": rel,
-                        "state": "NOT_RUN", "issues": issues + [{
-                            "code": "E_CHECKER_NOT_RUN", "path": rel,
-                            "reason": (proc.stderr or "")[-400:],
-                            "repair_class": "requires_dependency", "validator": "check_composition"}],
-                        "full_gate": False}
     if route == "galgame" and artifact_id in ("renpy_script", "galgame_assets"):
         import galgame_renpy as gr
         try:

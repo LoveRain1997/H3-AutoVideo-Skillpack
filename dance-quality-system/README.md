@@ -43,7 +43,7 @@
 |---|---|---|---|
 | 导演母稿 | 无 schema（自然语言） | 导演 AI | 唯一艺术权威 `task/director-manuscript.md`：完整编舞、舞句与身体机制、表演、空间、摄影与剪辑设计；不要求写成艺术 JSON |
 | 最小镜头执行时间轴 | `schemas/storyboard.schema.json`（v2） | 导演 AI | 只记执行事实：段落与镜头的 `id`/`start`/`end`、生成单元/策略、真实承接与资产依赖；不承载机位、构图、表演事件等艺术字段。`check_composition.py` 只对结构/引用/镜头时间覆盖与 `E_SHOT_*` 类事实报错 |
-| 动作库 ID 兼容映射（可选） | `schemas/dance-composition.schema.json`（legacy） | 导演 AI | 仅在需要动作库 ID 追溯或旧 v1 工程兼容时保留；新工程不要求填写 |
+| 动作与表演设计（唯一权威） | `task/director-manuscript.md` + `task/reference-map.json` 的 `creative_direction` | 导演 AI | 自然语言身体机制、舞句、表演事件与参考权责；执行时间轴只引用动作编号 `motion_refs` |
 | 艺术审核 | 无 schema，评审结论返回会话或结构化证据 | 审核者（独立会话） | 整部作品五问作答 + 一张待改清单；不评分、不编号；不默认落盘 `task/art-review.md` |
 
 模板在 `templates/`，一套填好的单段示例在 `examples/`。
@@ -90,7 +90,7 @@
 **自检是 合同检查 的前置，不是绕过 写提示词。** 开发阶段也走正常 合同检查 → 写提示词；改规则、补测试、换示例时先跑确定性自检，失败不进入合同检查。
 
 ```bash
-# 快速：目录溯源 + 示例三件套 + schema
+# 快速：目录溯源 + 示例 schema
 python -I -X utf8 -B dance-quality-system/selfcheck.py --quick
 
 # 完整：再加全部门禁测试
@@ -107,16 +107,16 @@ python dance-quality-system/build_catalogs.py && python dance-quality-system/bui
 # 查编号与库内行号
 python dance-quality-system/check_composition.py find 平转 --catalog motion
 
-# 结构自检：schema + 编号 + 引用 + 时间 + 连续性
-python dance-quality-system/check_composition.py contract dance-quality-system/examples/segment-01.composition.json \
+# 结构自检：schema + 动作编号 + 镜头时间轴
+python dance-quality-system/check_composition.py contract \
     --storyboard dance-quality-system/examples/segment-01.storyboard.json
 
-# 结构 + 事实，并写出机器生成的报告
-python dance-quality-system/check_composition.py check dance-quality-system/examples/segment-01.composition.json \
+# 结构 + 事实（可选写机器报告）
+python dance-quality-system/check_composition.py check \
     --storyboard dance-quality-system/examples/segment-01.storyboard.json \
     --gate-status task/gate_status.json
 
-# 整包轻量冒烟（实际编排仍用上面的 contract/check）
+# 整包轻量冒烟
 python scripts/h3av.py test
 ```
 
@@ -124,7 +124,7 @@ python scripts/h3av.py test
 
 除 `jsonschema` 外只用标准库；`contract` 与 `check` 的结构检查在缺 `jsonschema` 时返回 `CONTRACT_NOT_RUN`（fail closed，不冒充通过）。退出码：`0` 无结构错误；`1` 有结构错误；`2` 用法错误；`3` NOT_RUN。加 `--json` 得到机器可读结果。**这些状态只用于报告，不阻断提示词写作。**
 
-示例是一段 15 秒的古风慢板：C1 提沉起势 → C2 云手 → C5 拧倾亮相 → 静止一小节 → C8 连环平转 Hero，四个镜头。
+示例是一段 15 秒的最小 `storyboard/v2` 执行时间轴：四个镜头连续覆盖，带动作编号引用与 `transition_kind`；动作设计、身体机制与摄影意图写在导演母稿。
 
 ## 9. 目录
 
@@ -134,10 +134,10 @@ dance-quality-system/
 ├── build_catalogs.py          # 从动链库生成七个目录文件 + provenance.json；--check 防漂移
 ├── check_composition.py       # catalogs / find / contract / check 四个命令
 ├── catalogs/                  # 生成物（7 个 .md + provenance.json），不要手改
-├── schemas/                   # dance-composition / storyboard
+├── schemas/                   # storyboard/v2 最小执行合同
 ├── evaluation/                # 合同门禁（唯一的细则文档）
-├── templates/                 # 两份骨架（编排方案 / 分镜）
-└── examples/                  # 单段示例两件套（编排方案 + 分镜）
+├── templates/                 # 分镜骨架（storyboard/v2）
+└── examples/                  # 单段示例（storyboard/v2）
 ```
 
 ## 10. 脚本查什么，不查什么

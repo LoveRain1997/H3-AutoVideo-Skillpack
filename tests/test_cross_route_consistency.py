@@ -34,25 +34,19 @@ class DanceDramaCompiledStateTests(unittest.TestCase):
     STATES = (("ST-01", "ST-03"), ("ST-03", "ST-04"), ("ST-04", "ST-06"))
 
     def _compile_dance(self, root):
-        comp, sb = scaffold_dance_project(root)
-        comp_base, sb_base = comp["segments"][0], sb["segments"][0]
-        comp["segments"], sb["segments"] = [], []
-        for i, (entry, exit_) in enumerate(self.STATES, 1):
-            c = copy.deepcopy(comp_base)
-            c["id"] = f"SEG0{i}"
-            c["motions"][0]["id"] = f"M0{i}"
-            c["motions"][0]["expansion"]["state"].update(in_id=entry, out_id=exit_)
+        _comp, sb = scaffold_dance_project(root)
+        sb_base = sb["segments"][0]
+        sb["segments"] = []
+        for i, _states in enumerate(self.STATES, 1):
             s = copy.deepcopy(sb_base)
             s["id"] = f"SEG0{i}"
-            s["seconds"] = c["seconds"]
+            s["seconds"] = 6.0
             s["shots"] = [dict(s["shots"][0], id=f"SEG0{i}-SH01", start=0.0,
-                               end=float(c["seconds"]), motion_refs=[f"M0{i}"])]
+                               end=6.0, motion_refs=[f"M0{i}"])]
             # Execution contract declares the new-angle seam; textual art state no longer drives it.
             s["jobs"] = [{"id": f"SEG0{i}-J01", "shots": [f"SEG0{i}-SH01"],
                           **({"continuity_mode": "same_scene_new_angle"} if i == 2 else {})}]
-            comp["segments"].append(c)
             sb["segments"].append(s)
-        write_json(root / "task/dance-composition.json", comp)
         write_json(root / "task/storyboard.json", sb)
         (root / "task/audio").mkdir(parents=True)
         files = [f"task/audio/seg0{i}.mp3" for i in (1, 2, 3)]

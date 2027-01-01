@@ -28,9 +28,9 @@ class PlanDerivationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             sb = root / "task/storyboard.json"
-            write_json(sb, {"segments": [{"id": "SEG01", "seconds": 10}]})
-            # Stale extra choreography entry must not invent phantom jobs over storyboard/cuts.
-            write_json(root / "task/dance-composition.json", {"segments": [{"id": "SEG03"}]})
+            write_json(sb, {"schema": "storyboard/v2", "segments": [{
+                "id": "SEG01", "seconds": 10,
+                "shots": [{"id": "SEG01-SH01", "start": 0, "end": 10}]}]})
             (root / "a.mp3").write_bytes(b"audio")
             write_json(root / "task/cuts_manifest.json", {"segments": [{"file": "a.mp3"}]})
             derived = gbc.derive_dance_segments(root, sb)[0]["segments"]
@@ -39,7 +39,6 @@ class PlanDerivationTests(unittest.TestCase):
             for cid, change in [("SEG01", {"length": 14}),
                                 ("SEG01", {"start": 1, "end": 11}),
                                 ("SEG01", {"seg": 2}), ("SEG01", {"file": "missing.mp3"})]:
-                write_json(root / "task/dance-composition.json", {"segments": [{"id": cid}]})
                 write_json(root / "task/cuts_manifest.json", {"segments": [{"file": "a.mp3", **change}]})
                 with self.subTest(cid=cid, change=change), self.assertRaises(gbc.GenError):
                     gbc.derive_dance_segments(root, sb)
@@ -131,25 +130,13 @@ class PlanDerivationTests(unittest.TestCase):
                 "delivery": {"control": "storyboard_panels", "required_model_input": True},
             }
             write_json(root / "task/storyboard.json", {
-                "schema": "storyboard/v1",
+                "schema": "storyboard/v2", "singing": "none",
                 "segments": [
                     {"id": "SEG01", "seconds": 12.0, "action_previsualization": ap, "shots": [
-                        {"id": "SEG01-SH01", "start": 0.0, "end": 6.0, "size": "full",
-                         "start_state": "起势", "end_state": "转体中",
-                         "camera": {"movement": "缓慢推近"}},
-                        {"id": "SEG01-SH02", "start": 6.0, "end": 12.0, "size": "close_up",
-                         "start_state": "转体中", "end_state": "正面急停",
-                         "camera": {"movement": "固定"}}]},
+                        {"id": "SEG01-SH01", "start": 0.0, "end": 6.0, "motion_refs": ["M1"]},
+                        {"id": "SEG01-SH02", "start": 6.0, "end": 12.0, "motion_refs": ["M1"]}]},
                     {"id": "SEG02", "seconds": 10.0, "shots": [
-                        {"id": "SEG02-SH01", "start": 0.0, "end": 10.0, "size": "medium",
-                         "start_state": "收势", "end_state": "微笑", "camera": {"movement": "横移"}}]},
-                ]})
-            write_json(root / "task/dance-composition.json", {
-                "schema": "dance-composition/v1", "segments": [
-                    {"id": "SEG01", "seconds": 12.0, "visual_event": "旋裙急停",
-                     "motions": [{"id": "M1", "description": "step / turn"}]},
-                    {"id": "SEG02", "seconds": 10.0, "visual_event": "",
-                     "motions": [{"id": "M2", "description": "wave arm / smile"}]},
+                        {"id": "SEG02-SH01", "start": 0.0, "end": 10.0, "motion_refs": ["M2"]}]},
                 ]})
             (root / "task/audio").mkdir(parents=True)
             (root / "task/audio/seg01.mp3").write_bytes(b"fake-audio-1")

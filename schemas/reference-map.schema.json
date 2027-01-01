@@ -9,9 +9,14 @@
   "properties": {
     "creative_direction": {
       "type": "object",
-      "description": "参考视频的创作使用方式与授权边界（director-intent/v1 creative_mode + reference_inputs 的参考合同落点）。新工程写在这里；legacy 工程的 art-direction.director_intent 仅在缺少导演母稿时兼容读取。",
+      "description": "导演的机器可读创作方向（creative_mode、reference_inputs 与舞蹈定时声音层 performance_events）。新工程写在这里；legacy 工程的 art-direction.director_intent 不再读取。",
       "additionalProperties": true,
       "properties": {
+        "performance_events": {
+          "type": "array",
+          "description": "舞蹈定时声音层（全片秒数 [start,end)、event_id、kind、source、production、lip_sync 等；schema 同 director-intent-v1 performance_events）。唱句仍由 storyboard singing_cues 与 cuts_manifest 管理。",
+          "items": {"type": "object"}
+        },
         "creative_mode": {
           "type": "string",
           "enum": ["original", "reference_assisted", "fusion"],

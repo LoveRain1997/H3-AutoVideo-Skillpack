@@ -101,11 +101,10 @@ def load_library_entries() -> dict[str, dict]:
 
 
 def audit_chain_reference_design(design_path: Path, rep: Report) -> dict:
-    """Chain Reference belongs to the DESIGN artifact (dance-composition.json /
-    knowledge_trace.json), NOT to the H3 body: the Rev.1.14 library's H3
-    discipline says ids must be expanded into executable prose in the prompt.
-    Field presence alone is not proof - every field is checked against the
-    real library entry.
+    """Chain Reference belongs to an explicit DESIGN artifact, NOT to the H3 body:
+    the Rev.1.14 library's H3 discipline says ids must be expanded into executable
+    prose in the prompt. Field presence alone is not proof - every field is
+    checked against the real library entry.
     """
     facts = {"design_file": str(design_path), "verified_chains": []}
     if not design_path.is_file():
@@ -241,7 +240,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--prompts-dir", default="prompts")
     ap.add_argument("--merged-file", default=None, help="optional merged '## SEGNN' markdown")
     ap.add_argument("--design-file", default=None,
-                    help="dance-composition.json with chain_references; verifies real source")
+                    help="optional design JSON with chain_references; verifies real source")
     ap.add_argument("--json", action="store_true", dest="as_json")
     args = ap.parse_args(argv)
     root = Path(args.root).expanduser().resolve()
