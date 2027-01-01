@@ -102,7 +102,7 @@
 
 ### 双向创作上下文（Mandatory Creative Context）
 
-路径可访问不等于上下文已加载。短剧与舞蹈 Job 上下文顶层都提供 `director_manuscript.text`（母稿全文）、`music_facts`（当前 Job 时间/乐句对应的现有音乐分析事实）、`reference_media` 与 `context_refs`（`current`、`previous`、`next` 已存在提示词的完整 `prompt_text`、`ordered_jobs`、`authorities`、`read_rule`）。`neighbor_context` / `adjacent_prompts` 同样内联相邻提示词全文与设计；`ordered_jobs` 保持轻量路径索引用于主动定位非连续关联段落。Python 只返回原文与项目内路径/存在性事实，不判断艺术关联，也不摘要或截断提示词正文。
+路径可访问不等于上下文已加载。短剧与舞蹈 Job 上下文顶层都提供 `director_manuscript.text`（母稿全文）、`music_facts`（当前 Job 时间/乐句对应的音乐分析事实，仅作理解与导演取舍参考）、`reference_media` 与 `context_refs`（`current`、`previous`、`next` 最新完整 `prompt_text`、`ordered_jobs`、`authorities`、`read_rule`）。`prompts/prompts-master.md` 中已完成的 Job 块优先于可能过期的独立提示词文件；`prompt_source` 标明来源，`prompt_file_differs=true` 表示独立文件落后于母文件，不要继承旧正文。`neighbor_context` / `adjacent_prompts` 同样内联相邻提示词全文与设计；`ordered_jobs` 保持轻量路径索引用于主动定位非连续关联段落。Python 只返回原文与项目内路径/存在性事实，不判断艺术关联，也不摘要或截断提示词正文。
 
 1. **默认连续窗口**：编写、修改或重设计当前 Job 前，读 `previous` 与 `next`（初始默认 `N=3`）。可在取上下文时传 `--before/--after` 或直接根据 `ordered_jobs` 扩大范围；完整对话、连续打斗、长镜头、舞句或情绪升级可按导演决策扩到完整段落，N 不是上限。该范围按作品实际播放顺序，而不是文件名排序或生成完成顺序。
 2. **读完整原文**：已存在的提示词按 `prompt_path` 读取完整正文，不只依赖 `summary`、`handoff`、`shot_id`、`neighbors` 或任何截断摘录。已在当前会话完整掌握且文件未变化的原文可直接使用；已修改则重读。
@@ -111,7 +111,7 @@
 5. **为整体回改**：设计当前镜头时综合前序已经表达的内容、当前段任务与后续艺术目标；必要时反向修改已写提示词，不因“前面已经写完”而牺牲整片。允许有意重复、反差、跳切、母题回归和留白，上下文支持判断而非机械继承。
 6. **执行隔离**：`context_refs` 只给写词 AI 使用；H3 只接收当前 Job 独立、自足的原生提示词和实际绑定参考素材，不得拼接相邻提示词或路径元数据。
 7. **禁止工程化证明**：不新增摘要缓存、阅读回执、独立审核阶段、评分脚本或上下文正文副本；不要求提前写后续提示词。验收看 AI 实际收到路径、实际读取原文与最终提示词的艺术关系，不只看 JSON 字段是否存在。
-8. **参考图与实际成片要看，不是读路径**：`reference_media` / `music_facts` 只是位置、存在性与客观事实。写当前 Job 前实际查看本镜参考图及关联已生成视频画面（Read 图片/视频帧）；参考图的底色、景别、站姿是否影响构图由导演判断，不凭文件名或 `role` 推断，也不把单张参考图的条件写成全局禁令。真实连续或状态承接只有在当前镜头确实需要时才绑定前序生成媒体；艺术认知的继承不等于绑定前序尾帧。
+8. **参考图与实际成片要看，不是读路径；音乐事实只是参考**：`reference_media` 只是位置与存在性，写当前 Job 前实际查看本镜参考图及关联已生成视频画面（Read 图片/视频帧）；参考图底色、景别、站姿是否影响构图由导演判断，不凭文件名或 `role` 推断，也不把单张参考图的条件写成全局禁令。`music_facts` 只帮助理解风格、乐句、演唱与能量反差，不是逐项写入提示词的执行指令；当前引擎/路线支持时默认由卡点 LoRA 承担节奏适配，提示词聚焦舞蹈、表演、摄影、美术、灯光、特效与必要关键事件，不写密集时间戳/逐拍动作表（见 [mv-directing §2B](mv-directing.md)）。真实连续或状态承接只有在当前镜头确实需要时才绑定前序生成媒体；艺术认知的继承不等于绑定前序尾帧。
 
 ### 渐进式创作：整片优先，逐 Job 独立成文（Progressive Authoring）
 

@@ -919,12 +919,14 @@ DEFAULT_CONTEXT_WINDOW = 3
 CONTEXT_READ_RULE = (
     "Full texts are delivered inline for writing: director_manuscript.text holds the whole "
     "director manuscript, and context_refs.current/previous/next plus adjacent_prompts / "
-    "neighbor_context carry full prompt_text for prompt files that already exist (never "
-    "fabricated for unwritten future prompts, which supply their design instead). Read all "
-    "of them before writing this Job, then create, self-check and save/append this Job's "
-    "prompt before starting the next Job (progressive authoring: never draft all Jobs from "
-    "one template pass). Candidate professional knowledge stays dynamic: use knowledge search "
-    "for the current design problem, not a fixed reading list. Locate real reference images and "
+    "neighbor_context carry latest full prompt_text for prompts already written: a completed "
+    "Job block in prompts/prompts-master.md wins over a stale split prompt file (prompt_source "
+    "names the authority; prompt_file_differs=true means the split file is outdated). Future "
+    "unwritten prompts are never fabricated and supply their design instead. Read all of them "
+    "before writing this Job, then create, self-check and save/append this Job's prompt before "
+    "starting the next Job (progressive authoring: never draft all Jobs from one template pass). "
+    "Candidate professional knowledge stays dynamic: use knowledge search for the current "
+    "design problem, not a fixed reading list. Locate real reference images and "
     "generated media, and actually view them with Read (images/frames); media exists/paths in "
     "reference_media only locate files and never prove you saw them. For continuous or cross-Job "
     "handoffs, read real preceding visual media where media_exists/file_exists is true rather "
@@ -951,15 +953,73 @@ def _read_text_file(root, rel):
         return None
 
 
-def _attach_window_prompt_text(root, refs):
-    """Attach full prompt_text in-place to context_refs window slices that exist."""
+def _master_prompt_blocks(root):
+    """Read completed Job blocks from prompts/prompts-master.md (partial is normal)."""
+    rel = "prompts/prompts-master.md"
+    if not (Path(root) / rel).is_file():
+        return {}, None
+    text = _read_text_file(root, rel)
+    if text is None:
+        return {}, f"{rel} 存在但不可读"
+    try:
+        import prompt_master
+        return dict(prompt_master.parse_master(text)), None
+    except Exception as exc:  # noqa: BLE001 - report malformed container, keep reading blocked? no fallback claim
+        return {}, f"{rel} 无法解析（{exc}）；不要用旧的切分文件冒充最新正文"
+
+
+def _resolve_prompt_text(root, job_id, rel, master_blocks):
+    """Resolve one Job's latest authored prompt text.
+
+    A block in prompts/prompts-master.md is the latest progressive-authoring text and wins
+    over a stale split file; otherwise the declared prompt file is used. Returns facts only.
+    """
+    files = _context_file(root, rel)
+    out = {
+        "prompt_exists": files["exists"],
+        "prompt_readable": files["readable"],
+        "prompt_path": Path(rel).as_posix(),
+        "prompt_file_exists": files["exists"],
+    }
+    file_text = _read_text_file(root, rel) if files["exists"] and files["readable"] else None
+    body = (master_blocks or {}).get(str(job_id))
+    if body is not None:
+        out.update({
+            "prompt_exists": True,
+            "prompt_readable": True,
+            "prompt_text": body,
+            "prompt_source": "prompts/prompts-master.md",
+        })
+        if file_text is not None:
+            out["prompt_file_differs"] = (
+                file_text.replace("\r\n", "\n").replace("\r", "\n")
+                != body.replace("\r\n", "\n").replace("\r", "\n")
+            )
+    elif file_text is not None:
+        out.update({"prompt_text": file_text, "prompt_source": Path(rel).as_posix()})
+    elif files["exists"]:
+        out["prompt_warning"] = f"{rel} 存在但不可读"
+    return out
+
+
+def _attach_window_prompt_text(root, refs, master_blocks=None):
+    """Attach latest full prompt_text in-place to context_refs window slices."""
     if not isinstance(refs, dict):
         return refs
+    if master_blocks is None:
+        master_blocks, master_warning = _master_prompt_blocks(root)
+        if master_warning:
+            refs["master_read_warning"] = master_warning
     for entry in [refs.get("current")] + list(refs.get("previous") or []) + list(refs.get("next") or []):
-        if isinstance(entry, dict) and entry.get("prompt_exists") and entry.get("prompt_readable", True):
-            text = _read_text_file(root, entry.get("prompt_path"))
-            if text is not None:
-                entry["prompt_text"] = text
+        if isinstance(entry, dict) and entry.get("job_id") and entry.get("prompt_path"):
+            fact = _resolve_prompt_text(root, entry["job_id"], entry["prompt_path"], master_blocks)
+            entry.update(fact)
+    # Keep the lightweight ordered index accurate without inlining its prompt bodies.
+    for entry in refs.get("ordered_jobs") or []:
+        if isinstance(entry, dict) and entry.get("job_id") and entry.get("prompt_path"):
+            fact = _resolve_prompt_text(root, entry["job_id"], entry["prompt_path"], master_blocks)
+            fact.pop("prompt_text", None)
+            entry.update(fact)
     return refs
 
 
@@ -984,14 +1044,21 @@ def _range_overlaps_job(row, *, segment_id=None, start=None, end=None):
 def _music_facts(root, *, segment_id=None, start=None, end=None):
     """Current-Job view of the existing music-analysis authority, not a second timeline.
 
-    Returns tempo/meter/character and only the section/phrase readings whose existing
-    manifest_ranges touch this Job's segment/time. Section interpretation is creative
-    material for the director; no Python beat-to-movement mapping is performed.
+    Returns tempo/meter/character, overview and only the section/phrase readings whose
+    existing manifest_ranges touch this Job's segment/time. When no Segment/time filter is
+    available, readings are not dumped wholesale (avoid repeating the full analysis per Job).
+    Music facts are reference material for understanding and directing, never a per-beat
+    mapping or mandatory timestamp instruction: beat-sync LoRA handles default rhythm
+    adaptation where the active engine/route supports it; the director selects only key
+    musical events with artistic value. No Python choreography is performed.
     """
     path = Path(root) / "task/music-analysis.json"
     out = {"source": "task/music-analysis.json", "available": False,
-           "note": ("乐句解读是可供导演取舍的音乐事实与解释；动作、转场、剪镜或特效对应仍由导演决定，"
-                    "Python 不自动编舞。精确切点/歌词时间仍以原音乐权威清单为准。")}
+           "usage": "director_reference_only",
+           "note": ("音乐分析只帮助导演理解风格/情绪、乐句与演唱、节奏动力和段落反差，不是逐项写入提示词的执行指令；"
+                    "默认卡点由当前支持的卡点 LoRA 承担（配置与兼容性查能力层/工程配置），提示词聚焦舞蹈、表演、摄影、"
+                    "美术、灯光、剪辑与必要关键事件，不写密集时间戳、逐拍动作表或逐拍摄影表；少数有艺术价值的关键重音、"
+                    "骤停、唱句或反拍由导演主动选择。精确切点/歌词时间以原音乐权威清单为准。")}
     if not path.is_file():
         return out
     try:
@@ -1010,8 +1077,13 @@ def _music_facts(root, *, segment_id=None, start=None, end=None):
             out[key] = full[key]
     for key in ("section_readings", "phrase_readings"):
         rows = full.get(key) or []
-        out[key] = [row for row in rows if isinstance(row, dict)
-                    and _range_overlaps_job(row, segment_id=segment_id, start=start, end=end)]
+        if segment_id is None and start is None and end is None:
+            out[key] = []
+        else:
+            out[key] = [row for row in rows if isinstance(row, dict)
+                        and _range_overlaps_job(row, segment_id=segment_id, start=start, end=end)]
+    if segment_id is None and start is None and end is None:
+        out["readings_note"] = "缺少当前 Job 的 Segment/时间过滤依据，未内联全量乐句/乐段解读；需要细节时直接查音乐分析权威文件。"
     return out
 
 
@@ -1151,20 +1223,31 @@ def context_ref_paths(root, ordered_jobs, current_job_id, *, before=DEFAULT_CONT
         raise ValueError(f"Job not found in context index: {current_job_id}")
     index = ids.index(current_job_id)
 
+    if include_text:
+        master_blocks, master_warning = _master_prompt_blocks(root)
+    else:
+        # Persisted execution contexts stay lean and only report real execution prompt files;
+        # writing_context enriches via _attach_window_prompt_text/_resolve_prompt_text.
+        master_blocks, master_warning = {}, None
+
     def entry(i, with_text=False):
         row = rows[i]
         rel = Path(row["prompt_path"]).as_posix()
-        files = _context_file(root, rel)
+        fact = _resolve_prompt_text(root, row["job_id"], rel, master_blocks)
         out = {"job_id": row["job_id"], "order": i + 1, "prompt_path": rel,
-               "prompt_exists": files["exists"], "prompt_readable": files["readable"]}
+               "prompt_exists": fact["prompt_exists"],
+               "prompt_readable": fact["prompt_readable"],
+               "prompt_file_exists": fact.get("prompt_file_exists", False)}
+        if fact.get("prompt_source"):
+            out["prompt_source"] = fact["prompt_source"]
+        if fact.get("prompt_file_differs") is not None:
+            out["prompt_file_differs"] = fact["prompt_file_differs"]
         if row.get("design_refs"):
             out["design_refs"] = list(row["design_refs"])
         if row.get("shot_ids"):
             out["shot_ids"] = list(row["shot_ids"])
-        if with_text and files["exists"] and files["readable"]:
-            text = _read_text_file(root, rel)
-            if text is not None:
-                out["prompt_text"] = text
+        if with_text and fact.get("prompt_text") is not None:
+            out["prompt_text"] = fact["prompt_text"]
         return out
 
     ordered = [entry(i) for i in range(len(rows))]
@@ -1177,7 +1260,7 @@ def context_ref_paths(root, ordered_jobs, current_job_id, *, before=DEFAULT_CONT
         files = _context_file(root, rel)
         auth.append({"role": item.get("role"), "path": rel,
                      "exists": files["exists"], "readable": files["readable"]})
-    return {
+    result = {
         "order": "playback",
         "window": {"default_before": DEFAULT_CONTEXT_WINDOW,
                    "default_after": DEFAULT_CONTEXT_WINDOW,
@@ -1189,6 +1272,13 @@ def context_ref_paths(root, ordered_jobs, current_job_id, *, before=DEFAULT_CONT
         "authorities": auth,
         "read_rule": CONTEXT_READ_RULE,
     }
+    if master_blocks or master_warning:
+        result["prompt_source_policy"] = (
+            "prompts/prompts-master.md 中已完成的 Job 块是渐进创作最新正文，优先于可能过期的独立提示词文件；"
+            "prompt_source 标明来源，prompt_file_differs=true 表示独立文件落后于母文件，不要继承旧正文。")
+    if master_warning:
+        result["master_read_warning"] = master_warning
+    return result
 
 
 def writing_context(root, route, *, job_id=None, shot_id=None,
@@ -1284,7 +1374,10 @@ def _enrich_drama_writing_context(root, doc, job_id):
     else:
         doc["director_manuscript"]["warning"] = "缺少 task/director-manuscript.md（非阻断提示）；上下文附现有分镜/计划设计与相邻提示词原文"
 
-    _attach_window_prompt_text(root, doc.get("context_refs"))
+    master_blocks, master_warning = _master_prompt_blocks(root)
+    if master_warning:
+        doc.setdefault("context_warnings", []).append(master_warning)
+    _attach_window_prompt_text(root, doc.get("context_refs"), master_blocks)
 
     plan_doc = None
     plan_path = root / SHOT_SOURCES["drama"][0]
@@ -1318,7 +1411,7 @@ def _enrich_drama_writing_context(root, doc, job_id):
         prompt_rel = (ordered_rows[i].get("prompt_path")
                       if i < len(ordered_rows) and ordered_rows[i].get("prompt_path")
                       else f"prompts/job{i + 1:02d}.md")
-        files = _context_file(root, prompt_rel)
+        prompt_fact = _resolve_prompt_text(root, jid, prompt_rel, master_blocks)
         shots_all = [s for s in (scene.get("shots") or []) if isinstance(s, dict)]
         from build_drama_job_context import _job_shot_ids
         shot_ids = _job_shot_ids(item)
@@ -1335,17 +1428,21 @@ def _enrich_drama_writing_context(root, doc, job_id):
         entry = {
             "job_id": jid,
             "prompt_file": prompt_rel,
-            "prompt_exists": files["exists"],
+            "prompt_exists": prompt_fact["prompt_exists"],
+            "prompt_readable": prompt_fact["prompt_readable"],
+            "prompt_file_exists": prompt_fact.get("prompt_file_exists", False),
             "job": {k: v for k, v in item.items() if k != "timeline"},
             "scene": scene_info,
             "shot_designs": shot_designs,
             "reference_media": _reference_media_facts(
                 root, jid, scope_tokens=scope_tokens | {jid}),
         }
-        if files["exists"] and files["readable"]:
-            text = _read_text_file(root, prompt_rel)
-            if text is not None:
-                entry["prompt_text"] = text
+        if prompt_fact.get("prompt_source"):
+            entry["prompt_source"] = prompt_fact["prompt_source"]
+        if prompt_fact.get("prompt_file_differs") is not None:
+            entry["prompt_file_differs"] = prompt_fact["prompt_file_differs"]
+        if prompt_fact.get("prompt_text") is not None:
+            entry["prompt_text"] = prompt_fact["prompt_text"]
         return entry
 
     doc["neighbor_context"] = {
@@ -1563,12 +1660,15 @@ def dance_job_context(root, route, job_id, *, before=DEFAULT_CONTEXT_WINDOW,
         authorities=authority_specs, include_text=True,
     )
     doc["context_refs"] = refs
+    if refs.get("master_read_warning"):
+        doc.setdefault("context_warnings", []).append(refs["master_read_warning"])
+    master_blocks, _ = _master_prompt_blocks(root)
     adjacent = {"previous": [], "next": []}
     for side, indices in (("previous", range(lo, index)), ("next", range(index + 1, hi))):
         for i in indices:
             j = jobs[i]
             pf = j["prompt_file"]
-            files = _context_file(root, pf)
+            prompt_fact = _resolve_prompt_text(root, j["id"], pf, master_blocks)
             neighbor_design = dict(designs[pf])
             # Audio performance events stay local to each Job's own clock
             # (same projection as current Job's design -> performance_audio).
@@ -1576,16 +1676,20 @@ def dance_job_context(root, route, job_id, *, before=DEFAULT_CONTEXT_WINDOW,
             row = {
                 "job_id": j["id"],
                 "prompt_file": pf,
-                "prompt_exists": files["exists"],
+                "prompt_exists": prompt_fact["prompt_exists"],
+                "prompt_readable": prompt_fact["prompt_readable"],
+                "prompt_file_exists": prompt_fact.get("prompt_file_exists", False),
                 "design": neighbor_design,
                 "reference_media": _reference_media_facts(
                     root, j["id"],
                     scope_tokens={j["id"], j["segment_id"], *(j.get("shot_ids") or [])}),
             }
-            if files["exists"] and files["readable"]:
-                text = _read_text_file(root, pf)
-                if text is not None:
-                    row["prompt_text"] = text
+            if prompt_fact.get("prompt_source"):
+                row["prompt_source"] = prompt_fact["prompt_source"]
+            if prompt_fact.get("prompt_file_differs") is not None:
+                row["prompt_file_differs"] = prompt_fact["prompt_file_differs"]
+            if prompt_fact.get("prompt_text") is not None:
+                row["prompt_text"] = prompt_fact["prompt_text"]
             adjacent[side].append(row)
     doc["adjacent_prompts"] = adjacent
     doc["reference_media"] = _reference_media_facts(

@@ -30,7 +30,7 @@ Skillpack 可以位于 Git 仓库、资产库/共享盘或任意安装根目录�
 
 **权限边界**：只改导演母稿、创作数据与原生提示词；不得改公共 Python、Schema、校验器或测试来换 PASS，不得伪造阅读/审核回执或谎报未运行的检查。需要改变公共结构时，选用已有的合法替代路线，不自行造新字段或旁路。
 
-**逐 Job 渐进式创作**：先完成整片导演母稿，再逐 Job 读取当前上下文（母稿、前后提示词原文、音乐事实、实际参考图/成片、按问题检索的专业知识）→ 独立成文 → 落笔自检并修正 → 保存或追加到 `prompts/prompts-master.md` → 恢复下一 Job 上下文。禁止一次性批量套写全部 Job 或让脚本代写艺术正文；全部完成后可用 `task split-prompts` 机械切分，详见[整片优先 · 渐进式创作](core/quality/whole-work-first.md)。
+**逐 Job 渐进式创作**：先完成整片导演母稿，再按[整片优先 · 渐进式创作](core/quality/whole-work-first.md)逐 Job 独立成文、自检、保存或追加到 `prompts/prompts-master.md`；禁止一次性批量套写，全部完成后用 `task split-prompts` 机械切分。
 
 ## 阶段恢复与执行
 

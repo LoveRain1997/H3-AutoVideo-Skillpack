@@ -102,6 +102,35 @@ class PromptMasterSplitTests(unittest.TestCase):
             with self.assertRaisesRegex(pm.PromptMasterError, "没有正文"):
                 pm.split_master(root)
 
+    def test_context_ref_paths_reads_partial_master_before_split_and_overrides_stale_file(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            master = root / "prompts/prompts-master.md"
+            master.parent.mkdir()
+            master.write_text(
+                "<!-- JOB: J01 -->\n## H3 BODY\nJ01 latest in master\n\n"
+                "<!-- JOB: J02 -->\n## H3 BODY\nJ02 just appended\n", encoding="utf-8")
+            stale = root / "prompts/job01.md"
+            stale.write_text("J01 stale split file\n", encoding="utf-8")
+            rows = [
+                {"job_id": "J01", "prompt_path": "prompts/job01.md"},
+                {"job_id": "J02", "prompt_path": "prompts/job02.md"},
+                {"job_id": "J03", "prompt_path": "prompts/job03.md"},
+            ]
+            refs = ka.context_ref_paths(root, rows, "J02", before=3, after=1, include_text=True)
+            prev, cur, nxt = refs["previous"][0], refs["current"], refs["next"][0]
+            self.assertEqual(cur["prompt_source"], "prompts/prompts-master.md")
+            self.assertTrue(cur["prompt_exists"])
+            self.assertFalse(cur["prompt_file_exists"])
+            self.assertIn("J02 just appended", cur["prompt_text"])
+            self.assertEqual(prev["prompt_source"], "prompts/prompts-master.md")
+            self.assertIn("J01 latest in master", prev["prompt_text"])
+            self.assertNotIn("stale", prev["prompt_text"])
+            self.assertTrue(prev["prompt_file_differs"])
+            self.assertFalse(nxt["prompt_exists"])
+            self.assertNotIn("prompt_text", nxt)
+            self.assertIn("prompts-master.md", refs["prompt_source_policy"])
+
     def test_dance_master_uses_storyboard_declared_prompt_files(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -140,6 +169,14 @@ class WritingContextFactsTests(unittest.TestCase):
             self.assertEqual([r["id"] for r in facts["section_readings"]], ["B"])
             self.assertEqual([r["id"] for r in facts["phrase_readings"]], ["P1"])
             self.assertEqual(facts["tempo"]["bpm"], 112)
+            self.assertIn("卡点 LoRA", facts["note"])
+            self.assertEqual(facts["usage"], "director_reference_only")
+            # Without Segment/time filter, never dump every reading into every Job.
+            unfiltered = ka._music_facts(root)
+            self.assertEqual(unfiltered["section_readings"], [])
+            self.assertEqual(unfiltered["phrase_readings"], [])
+            self.assertIn("readings_note", unfiltered)
+            self.assertEqual(unfiltered["tempo"]["bpm"], 112)
 
     def test_reference_media_states_viewing_rule_and_generated_media(self):
         with tempfile.TemporaryDirectory() as td:
