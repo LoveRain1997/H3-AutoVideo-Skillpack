@@ -569,7 +569,8 @@ def compact_navigation(opportunities):
     return {
         "status": "NAVIGATION_ONLY",
         "note": "这是当前路线的通用能力目录，不随具体 brief 变化，不是需求清单，也不是对本次需求的召回结论；"
-                "先由 AI 把作品目标拆成创作问题，再按文案、素材与作品目标只选实际需要的能力，"
+                "也不代替创意构思：可先由 AI 把作品目标拆成创作问题，再按文案、素材与作品目标只选实际需要的能力，"
+                "也可反向查看这些能力能打开什么艺术可能，但不为用能力而用能力；"
                 "不需要就不加载，简单作品可零跨领域调度；不授予生成或执行权限。"
                 "展开具体使用说明：owner_skills 非空时读其 SKILL.md，或统一运行 h3av capability list --id <ID> 查实现与详情。",
         "candidates": candidates,

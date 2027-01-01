@@ -14,7 +14,7 @@ description: 专业 AI 视频创作与生产 Skillpack，覆盖舞蹈 MV、短�
 
 ## 创作流程（按阶段读取）
 
-- 基础创作问题、输入分级、创作模式与访谈：读 [创作访谈协议](references/creator-interview-protocol.md) 的 §2A.1、§2A、§3.1、§2A.2；用户明确不访谈时，只跑 §2A.1，随后按 §2A 自问潜在创意机会，必要时提醒用户可选 §2A.2，不做强交互。
+- 基础创作问题、输入分级、创作模式与访谈：读 [创作访谈协议](references/creator-interview-protocol.md) 的 §2A.1、§2A.2、§2A、§3.1、§4；用户明确不访谈时，仍做 §2A.1 与 §2A.2 内部机会探索，不等待回答，全部原生提示词完成后按 §4 自检。
 - 整片设计与分镜推进读 [整片优先](core/quality/whole-work-first.md)；知识入口与读取方式读 [知识使用协议](references/agent-knowledge-use-protocol.md)，按 [阅读合同](core/quality/route-reading-contract.json) 实态化、按需展开，不把 L1 摘要当正文，不因候选导航引入未获授权的素材、分支或生成任务。
 - **导演母稿是唯一艺术权威**：自然语言母稿 `task/director-manuscript.md` 承载故事、分镜、镜头、动作、运镜、声音与美学取舍；路由元数据、Job 工程字段只服务执行，不替导演决定艺术内容。
 - 导演决策与权限边界见 [导演主权](core/quality/director-sovereignty.md)；整片/阶段/镜头/生产的专业质量判断按相关业务 Skill 与质量协议执行，不设独立艺术评分器。

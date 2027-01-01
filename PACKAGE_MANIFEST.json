@@ -133,8 +133,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 5768,
-      "sha256": "b278902e0b82e20c5c2fd243691edf34774119d01ac3c578d9edebb7f41399f9"
+      "bytes": 5772,
+      "sha256": "ebf3b1686c4a0fb4b76582dc662731e31eab3c8fba8c643608cab542cdf60706"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -348,8 +348,8 @@
     },
     {
       "path": "core/quality/director-manuscript.md",
-      "bytes": 4668,
-      "sha256": "05b0a93d91cc5f7b00938c071079555a96f2d219c33d845a8608507d0611c401"
+      "bytes": 5023,
+      "sha256": "7d10561da54fbb00619beb797dbe787170692a004036ac6aae32c3e3149aac03"
     },
     {
       "path": "core/quality/director-sovereignty.md",
@@ -403,8 +403,8 @@
     },
     {
       "path": "core/quality/prompt-self-audit.md",
-      "bytes": 12792,
-      "sha256": "bd0bb7392b0b3f0ca57334f87461a309a683cdb2261e4223db457bc898449d61"
+      "bytes": 13318,
+      "sha256": "280cad02184f911e35372a10aaef734756ff35351fd12d2b11dbd6b6d0693ad5"
     },
     {
       "path": "core/quality/quality-bar.json",
@@ -458,8 +458,8 @@
     },
     {
       "path": "core/quality/whole-work-first.md",
-      "bytes": 40771,
-      "sha256": "ee77c9af1632d5737a12fd32f40fc5c7c9bcd9e392c927a1855ba89939ea90e7"
+      "bytes": 41406,
+      "sha256": "42f697b719c5d2d1bd83223b18fb23f96e00da804a3d329165dda67a2aae9b28"
     },
     {
       "path": "core/schemas/artifact.schema.json",
@@ -923,8 +923,8 @@
     },
     {
       "path": "references/agent-knowledge-use-protocol.md",
-      "bytes": 6546,
-      "sha256": "8e1c21c7c3eebb34e9dd19bc1c9114847d88125d17d10638319fc14429742592"
+      "bytes": 8088,
+      "sha256": "0f3cc721a8981105d082e73c4b334fc341a850c3bee09c9fe0f17cbdac665482"
     },
     {
       "path": "references/body-mechanics-and-costume-physics.md",
@@ -983,8 +983,8 @@
     },
     {
       "path": "references/creative-collaboration-modes.md",
-      "bytes": 15376,
-      "sha256": "6e001ba5856041dcbe328da020420bd076fbdbb0beac4c98229159cc41b6ba66"
+      "bytes": 15370,
+      "sha256": "e0df8b0dbe43e30af49cbfca7c24c9baa38e1dcd268ab4d5b64f2ac6662e9345"
     },
     {
       "path": "references/creative-decisions.md",
@@ -993,8 +993,8 @@
     },
     {
       "path": "references/creator-interview-protocol.md",
-      "bytes": 6323,
-      "sha256": "7ea70256338c1c4b6a3c366ef8bd1ee3ccf67a2cae70c3a339108ef66fb64785"
+      "bytes": 8605,
+      "sha256": "c251f3b6b2dfb4e6163244cec2b2cdfbc5a5423aea9a242db75d65895966525b"
     },
     {
       "path": "references/dance-camera-synchronization.md",
@@ -1303,8 +1303,8 @@
     },
     {
       "path": "references/user-intent-to-director.md",
-      "bytes": 15770,
-      "sha256": "040fcf90aa0f3fe7b7c0502db3fb82dfa70ebd0d136b57b6c7f826aac5ccdb39"
+      "bytes": 16056,
+      "sha256": "6916e1ffcf4bc007ae57b0cd10f03187d7478931b11d9039f9011b0d88d1eae9"
     },
     {
       "path": "references/workflow-preflight-contract.md",
@@ -1818,8 +1818,8 @@
     },
     {
       "path": "skills/h3-multimodal-prompt/SKILL.md",
-      "bytes": 16043,
-      "sha256": "9e4f7ec0ae6b384b5c5cad2a4ed7d4cefc124794deb36c88f661f8589da330b1"
+      "bytes": 16040,
+      "sha256": "2409f5a3abe39d79a1af97f28ab055fa5984ab520c93d026e13cedd86a622548"
     },
     {
       "path": "skills/h3-multimodal-prompt/references/blockbuster-density.md",
@@ -1863,8 +1863,8 @@
     },
     {
       "path": "skills/intent-router/SKILL.md",
-      "bytes": 14400,
-      "sha256": "46a66b27a0168331c41e4ee819b851e23b6cf34e29479a00681892897f5e46e0"
+      "bytes": 14826,
+      "sha256": "da88925a67a4216dae4c0403256b411725faa6e5ec694af41901311e7d73448d"
     },
     {
       "path": "skills/intent-router/references/engine-and-model.md",
@@ -1873,8 +1873,8 @@
     },
     {
       "path": "skills/intent-router/references/routing-and-interaction.md",
-      "bytes": 23314,
-      "sha256": "b770d8da0d05d96ffc4785cea97448fe61e7abf63de55594fce16ecec1f04c37"
+      "bytes": 23392,
+      "sha256": "912706b70df1700d78ca525e7ce7cecd42580afeb2f35404779d45aedc7879a3"
     },
     {
       "path": "skills/music-analysis/SKILL.md",
@@ -2858,8 +2858,8 @@
     },
     {
       "path": "tools/capability_engine.py",
-      "bytes": 98320,
-      "sha256": "3a67b2f328b9bc5daa79b8bf37cc068d9182260500e5da3efd33386a2b717141"
+      "bytes": 98462,
+      "sha256": "5addf0940c4d0401536cff01f9de7a0c322ec71a9d3065c193286c758a64ec24"
     },
     {
       "path": "tools/capability_tech_check.py",
