@@ -1,6 +1,6 @@
 ---
 name: intent-router
-description: Identify the user's intended deliverable and select story development, music direction, dance, drama, motion transfer, Galgame, image-only or cross-domain orchestration. Do not infer execution authorization.
+description: 从用户目标识别 H3 创作与制作交付：故事开发、音乐与舞蹈/舞蹈 MV、短剧/剧集、动作迁移与翻拍、Galgame、视觉资产、成片审查/修复与跨领域编排；按需要主动发现专业能力与知识，不把输入压缩成固定路线或关键词。
 ---
 
 # 意图路由
@@ -26,7 +26,7 @@ Single-Input Creative Upgrade。所有创作共享的入口行为，不是新业
    - 一句话/故事种子：叙事与媒介未成立才走 `story_seed → story-developer`；非叙事的一句话视频/舞蹈/配乐直接进业务路线，不强制发展故事。
    - 详细文案/分镜/已有提示词/完整方案：不重造故事、不重做已完成决定，只补编舞、音乐、摄影、表演、连续性与跨领域缺口。
    - 图片/音频/视频或参考视频 + 人物图：说明素材能支持与不能证明什么；参考视频先区分动作迁移与翻拍，只给人物图不擅自虚构人物故事。
-3. **Creative Grilling（默认面向用户的启发式创作 + 自主决策）**：按[创作访谈协议](../../references/creator-interview-protocol.md) §2A.1 做 Reframe，再按 §2A 推敲、比较有实质差异的做法与代价。灯光、摄影丰富度、LoRA、未指定音乐和普通结构参数默认由 AI 自决，但把 1–3 条高价值创作机会、关键术语与推荐方向写进回复（不需用户回答）。用户说“随机发挥/你来设计/按你的专业判断”不取消启发；只有重大方向冲突才问 1 个最影响方向的问题并附推荐；用户说“全自动/无人值守/不要打断/直接做完”才切协议 §3.1 全自动（只取消等待，不取消 Reframe、推敲与自检）。成熟方案只补真缺口；局部修改、技术修复与续跑继承已有决定。收敛时提醒：全部原生提示词完成后按协议 §4 做创作闭环自检。
+3. **Creative Grilling（默认面向用户的启发式创作 + 自主决策）**：按[创作访谈协议](../../references/creator-interview-protocol.md) §2A.1 做 Reframe，再按 §2A 推敲、比较有实质差异的做法与代价。灯光、摄影丰富度、LoRA、未指定音乐和普通结构参数默认由 AI 自决，但把 1–3 条高价值创作机会、关键术语与推荐方向写进回复（不需用户回答）。用户说“随机发挥/你来设计/按你的专业判断”不取消启发；只有重大方向冲突才问 1 个最影响方向的问题并附推荐；用户说“全自动/无人值守/不要打断/直接做完”才切协议 §3.4 全自动（只取消等待，不取消 Reframe、推敲与自检）。成熟方案只补真缺口；局部修改、技术修复与续跑继承已有决定。收敛时提醒：全部原生提示词完成后按协议 §4 做创作闭环自检。
 4. **跨领域机会规划（先构思，后调度）**：先按协议 §2A.2 主动探索跨领域艺术机会——其他艺术门类、媒介实验或表演传统的机制，或现有能力能打开的新观看方式，能否让这部作品超出一眼可猜的常规组合；有真正增益的机会再判断需要哪些专业入口：**music-director**（已有音乐、仅需设计/提示词，还是待授权生成）、**asset-art-director / 图片流程**（角色身份、服装、场景、首尾帧/关键帧、Opening Hero、动作分解宫格；只走本地正式资产链路）、**镜头/分镜**（复杂调度才评估多格专业导演分镜）、**h3-multimodal-prompt**（按已有素材建议 T2VA / I2VA / FL2VA / Ref2VA；无素材写成“有 X 才走 Y”，不虚构 `<Picture N>`、`<Audio N>` 或首尾帧绑定）。不要求每个项目调用全部专业入口；没有真正增益就不借跨领域，极简、非叙事、纯类型也可以是主动选择；`cross_domain_navigation` 只是能力导航，不能代替创意构思。建议模式必须有素材/能力证据。
 5. **形成提案并交接**：回复给出简短创作升级提案——主路线与交付范围、创作命题与结构、本轮创作启发、跨领域需求、现在能做的与待授权项、唯一待决问题（如有），并提醒全部原生提示词完成后执行协议 §4 创作闭环自检。交接按现有权威落点（不新增 `creative-intake`、`creative-brief-v2` 或第二决策账本）：
    - 创意命题、取舍与艺术选择写入 `task/director-manuscript.md`（唯一艺术权威），不另建 `director_intent` / `art-direction.json` 必填表；用户明确裁决/授权可记到 `project.manifest.json` 交付范围或 `task/common/decisions.jsonl`；客观素材与音乐事实按需写 `task/creative_context.json` 或素材登记。未决项留在当前提案说明，不强制 `open_questions` 表。

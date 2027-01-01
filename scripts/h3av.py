@@ -470,6 +470,13 @@ def cmd_init(a) -> int:
         if st.get("status") == "INITIALIZED":
             if refresh_install_snapshot():
                 print("已刷新安装记账（官方版本 / 提交已对齐仓库）。")
+            sources = skill_sources()
+            winner = sources[0]["path"] if sources else str(REPO / "SKILL.md")
+            if st.get("active_skill_source") != winner or st.get("skill_sources") != sources:
+                st.update({"active_skill_source": winner, "skill_sources": sources,
+                           "refreshed_at": now()})
+                write_json(INIT_FILE, st)
+                print(f"已刷新登记的实际 Skill 来源: {winner}")
             print(f"ALREADY INITIALIZED: {INIT_FILE}")
             print("h3av status 查看状态；不会重复初始化向导。")
             return 0
@@ -530,7 +537,13 @@ def cmd_status(a) -> int:
         print(f"  安装记账: {d['snapshot_version']}（与仓库一致）")
     else:
         print("  安装记账: 缺失（h3av.py init 补登记）")
-    print(f"  生效 Skill: {init.get('active_skill_source', '-')}")
+    sources = skill_sources()
+    live_skill = sources[0]["path"] if sources else "-"
+    stored_skill = init.get("active_skill_source", "-")
+    print(f"  生效 Skill: {live_skill}")
+    if stored_skill and stored_skill != "-" and stored_skill != live_skill:
+        print(f"  旧登记来源: {stored_skill}（与当前发现不一致，仅作历史记录，不代表当前生效路径）")
+        print("  刷新登记: python scripts/h3av.py init（只刷新记录，不切换宿主实际加载）")
     print(f"  已登记知识源: {len(km.get('sources') or [])}")
     try:
         import private_library

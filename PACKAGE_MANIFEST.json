@@ -53,8 +53,8 @@
     },
     {
       "path": "AGENT_ROUTE_GUIDE.md",
-      "bytes": 4215,
-      "sha256": "c84b85d8a93c36b25e310f6728b85793397074ab83d2fe7ba5b252a0e8c10b70"
+      "bytes": 4571,
+      "sha256": "f13f7e7addd5780ef3c68c6ae6767e6dab44d25786ec28dc61d93010a1aa846f"
     },
     {
       "path": "AGENT_START_HERE.md",
@@ -133,8 +133,8 @@
     },
     {
       "path": "SKILL.md",
-      "bytes": 5772,
-      "sha256": "ebf3b1686c4a0fb4b76582dc662731e31eab3c8fba8c643608cab542cdf60706"
+      "bytes": 10301,
+      "sha256": "9ea2213be93ce202dc06cce05e8b7d637537d6b59bb9951b571776cd694620d5"
     },
     {
       "path": "SKILL_OPERATIONS.md",
@@ -983,8 +983,8 @@
     },
     {
       "path": "references/creative-collaboration-modes.md",
-      "bytes": 15370,
-      "sha256": "e0df8b0dbe43e30af49cbfca7c24c9baa38e1dcd268ab4d5b64f2ac6662e9345"
+      "bytes": 15378,
+      "sha256": "64a9b15feaeec648bc8d2a2a2788d43e5ee986e6344c712110e92282a18fe321"
     },
     {
       "path": "references/creative-decisions.md",
@@ -993,8 +993,8 @@
     },
     {
       "path": "references/creator-interview-protocol.md",
-      "bytes": 8605,
-      "sha256": "c251f3b6b2dfb4e6163244cec2b2cdfbc5a5423aea9a242db75d65895966525b"
+      "bytes": 9192,
+      "sha256": "d8e4bb9fa56d57a851bf2a9de632e6dec07aa3eee5260bf5950bbeec8fbedde5"
     },
     {
       "path": "references/dance-camera-synchronization.md",
@@ -1304,7 +1304,7 @@
     {
       "path": "references/user-intent-to-director.md",
       "bytes": 16056,
-      "sha256": "6916e1ffcf4bc007ae57b0cd10f03187d7478931b11d9039f9011b0d88d1eae9"
+      "sha256": "a4f9b8f5279f9011e001526d2c610b498bae94765a7ca0c8d7ce2807178f90ad"
     },
     {
       "path": "references/workflow-preflight-contract.md",
@@ -1568,8 +1568,8 @@
     },
     {
       "path": "scripts/h3av.py",
-      "bytes": 217944,
-      "sha256": "ff3fe6a4ebaf5bf09029c04cf16fdb25aa793c3cb64006d3f2e88af0bcabfdd0"
+      "bytes": 218843,
+      "sha256": "3bc547de3427d3c50c66a0a8ffc3fae602b4c7aa268817bd7365af7a38413b5d"
     },
     {
       "path": "scripts/setup-dev.ps1",
@@ -1863,8 +1863,8 @@
     },
     {
       "path": "skills/intent-router/SKILL.md",
-      "bytes": 14826,
-      "sha256": "da88925a67a4216dae4c0403256b411725faa6e5ec694af41901311e7d73448d"
+      "bytes": 14909,
+      "sha256": "ac46037afe1040b046adbc4fcc457e8349b6f2e2fb3997547a6d3631d34ca6f9"
     },
     {
       "path": "skills/intent-router/references/engine-and-model.md",
@@ -1874,7 +1874,7 @@
     {
       "path": "skills/intent-router/references/routing-and-interaction.md",
       "bytes": 23392,
-      "sha256": "912706b70df1700d78ca525e7ce7cecd42580afeb2f35404779d45aedc7879a3"
+      "sha256": "1617728c47120d594e6be119aa76764ef06d0480ea496d26ad6b65bf86a443d0"
     },
     {
       "path": "skills/music-analysis/SKILL.md",
@@ -2593,8 +2593,8 @@
     },
     {
       "path": "tests/test_portable_core.py",
-      "bytes": 31443,
-      "sha256": "d2f306214db3aa416313edb4c033bdba759e23d4d6579c596ab7b5a591d5d3b4"
+      "bytes": 32620,
+      "sha256": "b2a01e9e04e2fce91eaefd4bbff4c2eeba7efae3ed947fd925e2a94a05da2179"
     },
     {
       "path": "tests/test_private_library.py",

@@ -127,6 +127,26 @@ class TestPortableCore(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("WINNER", r.stdout)
 
+    def test_status_uses_live_skill_source_not_stale_record(self):
+        run(self.home, "init")
+        src = run(self.home, "skill-source")
+        winner_line = next(l for l in src.stdout.splitlines() if "[WINNER]" in l)
+        winner_path = winner_line.split("]", 1)[1].strip().split("  ", 1)[-1].strip()
+        init_path = self.home / "state" / "initialization.json"
+        doc = json.loads(init_path.read_text(encoding="utf-8"))
+        stale = str(Path(self.tmp.name) / "old-host" / "SKILL.md")
+        doc["active_skill_source"] = stale
+        init_path.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+        st = run(self.home, "status")
+        self.assertEqual(st.returncode, 0, st.stdout + st.stderr)
+        self.assertIn(f"生效 Skill: {winner_path}", st.stdout)
+        self.assertNotIn(f"生效 Skill: {stale}", st.stdout)
+        self.assertIn("旧登记来源", st.stdout)
+        refreshed = run(self.home, "init")
+        self.assertEqual(refreshed.returncode, 0, refreshed.stdout + refreshed.stderr)
+        doc = json.loads(init_path.read_text(encoding="utf-8"))
+        self.assertEqual(doc["active_skill_source"], winner_path)
+
     def test_manifest_hashes_match_disk(self):
         """每条 sha256 必须与磁盘（LF 规范化）一致，不只是字段非空。
 

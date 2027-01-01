@@ -1,20 +1,44 @@
 ---
 name: h3-autovideo-skillpack
-description: 专业 AI 视频创作与生产 Skillpack，覆盖舞蹈 MV、短剧、动作迁移与 Galgame 路线；负责导演判断、专业方法调用与公共 CLI 工程执行。
+description: H3 AutoVideo 专业 AI 视频创作与制作入口：从一句话创意、故事/剧本、歌词/音乐、图片或参考视频出发，按用户目标主动发现能力与专业知识，覆盖故事开发、舞蹈与舞蹈 MV、短剧/剧集、动作迁移与翻拍、动作/打斗与视效设计、Galgame/互动叙事；统筹编舞、戏剧调度、表演、摄影/灯光、剪辑/声音/音乐、参考资产、首尾帧/关键帧/LoRA、H3 提示词、ComfyUI/Tela 执行、成片审查与修复。
 ---
 
 # H3 AutoVideo 创作与生产入口
 
 开始前先调用 [意图路由](skills/intent-router/SKILL.md) 识别业务路线与输入成熟度。单输入按 [单输入创作升级入口](skills/intent-router/SKILL.md#单输入创作升级入口) 判断是否需要推敲与跨领域机会；已有工程或明确创意 Brief 直接进入对应路线。无工程仅在用户要联合试排时按 [无工程 H3 联合试排](skills/intent-router/SKILL.md#无工程的-h3-联合试排) 执行。
 
-**三个入口原则**
+**四个入口原则**
 1. 人定方向，AI 可以把方向发展成专业方案，但用户方向始终有效，AI 有权提出不同意见。
 2. 路线表优先于关键词猜测，真实参考、BGM、脚本和已有工程优先于模板假设。
 3. 工具用于验证事实和工程执行，不替代导演判断；跨领域候选只用于导航，`cross_domain_navigation` 不是清单，不自动触发生图、音乐或视频生成。
+4. AI 根据作品目标主动发现所需能力与专业知识并形成方案，不等用户逐个点名 Skill；用户未要求的能力或方法不自动执行，需要授权或外部生成时按现有权限边界处理。
+
+## 能力地图（起点，不是固定流程）
+
+地图说明可能用到的专业能力与对应 Skill，不要求每项都触发，也不替代意图路由。具体方法、阶段和限制以对应 `SKILL.md` 与真实能力状态为准。
+
+- **故事与剧本**：故事种子、人物、世界观发展为完整故事包 → `story-developer`；小说或长剧本拆角色/场景/节段 → `novel-to-assets`。
+- **舞蹈 / MV**：整片命题、音乐结构与导演设计 → `dance-director`；编舞与动作链 → `dance-choreography`；摄影机与机位 → `h3-camera-director`；音乐事实 → `music-analysis`；歌曲/配乐/歌词 → `music-director`。
+- **短剧 / 剧集**：整集导演、剧情节奏、场面调度、表演与对白 → `drama-director`；镜头语言与连续性 → `h3-camera-director` / `h3-shot-continuity`；多模态提示词 → `h3-multimodal-prompt`。
+- **动作迁移 / 翻拍**：参考视频逐镜取证、动作拆解、保留与替换范围 → `video-reverse`；再按保留/重编范围接入舞蹈、短剧或迁移路线。
+- **动作 / 打斗与视效**：动作节奏、空间调度、武打与视效构思按所属舞蹈或短剧路线读取 [电影导演知识层](references/film-directing-knowledge/README.md)（如 `COMBAT-CHOREOGRAPHY`、`DANCE-VFX`、`POST-PRODUCTION-VFX`）；设计不等于已生成，执行仍按现有引擎能力与授权。
+- **Galgame / 互动叙事**：路线、分支后果、状态与视觉小说演出 → `galgame-director`；Ren'Py 运行与构建 → `galgame-runtime`。
+- **视觉资产与前期**：角色身份/服装、场景、道具、开场关键帧、多视角与局部改绘 → `asset-art-director`；复杂调度线稿 → `storyboard-lineart`；参考权责与绑定 → `reference-mapper`。
+- **音乐与声音**：原创歌曲、配乐、歌词 → `music-director`；已有音乐的节拍与结构 → `music-analysis`；音频处理、修复、转写、分离、换声、扒谱按已登记能力选择，生成或处理前按权限确认。
+- **H3 视频生成与工程**：提示词、参考图、首尾帧、时间码关键帧与 LoRA 选择 → `h3-multimodal-prompt` / `reference-mapper`；构图、临时分段、构建、生成、续跑、字幕、合并与超分 → `python-script-generator` 与公共 CLI。
+- **审片与修复**：读取成片、帧表、切点与字幕事实后评审、定位问题并修改设计或提示词 → `dance-director` / `drama-director` 与现有审查入口；不把合同检查当艺术验收。
+- **跨领域项目**：多业务关联交付 → `creative-orchestrator`；单领域任务不强制调用。
+
+## 主动发现能力与专业知识
+
+- 先从用户要的结果和作品目标出发判断“还需要什么专业能力”，不要只用关键词挑 Skill，也不要因为用户没说出工种就漏掉关键能力；是否采用、如何采用写进方案与理由，不为展示能力而堆叠。
+- 按具体创作问题使用知识检索：`knowledge search --semantic "<完整问题>"`；遇到重要命中按需读 L2 原文，或用关系探索/跨路线检索找非直接关联。检索贯穿设计、写作与自检，不只做一次摘要；没有帮助就停止，不把摘要或命中数量当已掌握知识。
+- 不确定某个效果能否实现时，用 `capability list --id <能力ID>` 或对应能力事实入口核实当前引擎、工作流、素材与授权，区分主路线可完成、可借用其他路线方法、需要派生/生成/安装或当前不可用；语义召回不是 Provider 能力证据，未核实不写成已支持。
+- 采用的能力或知识要落到导演母稿、镜头/动作/声音设计、提示词或工程事实中；没有改变设计的想法不堆进正文。跨领域候选只用于发现机会，不能替代导演构思，也不自动触发执行。
 
 ## 创作流程（按阶段读取）
 
-- 基础创作问题、输入分级、创作模式与访谈：读 [创作访谈协议](references/creator-interview-protocol.md) 的 §2A.1、§2A.2、§2A、§3.1、§4；用户明确不访谈时，仍做 §2A.1 与 §2A.2 内部机会探索，不等待回答，全部原生提示词完成后按 §4 自检。
+- 基础创作问题、输入分级、创作模式与访谈：读 [创作访谈协议](references/creator-interview-protocol.md) 的 §2A.1、§2A.2、§2A、§3.1、§3.4、§4；用户明确不访谈或全自动时，仍做 §2A.1、§2A.2 内部机会探索与 §3.4 边界内的自答，不等待回答，全部原生提示词完成后按 §4 自检。
 - 整片设计与分镜推进读 [整片优先](core/quality/whole-work-first.md)；知识入口与读取方式读 [知识使用协议](references/agent-knowledge-use-protocol.md)，按 [阅读合同](core/quality/route-reading-contract.json) 实态化、按需展开，不把 L1 摘要当正文，不因候选导航引入未获授权的素材、分支或生成任务。
 - **导演母稿是唯一艺术权威**：自然语言母稿 `task/director-manuscript.md` 承载故事、分镜、镜头、动作、运镜、声音与美学取舍；路由元数据、Job 工程字段只服务执行，不替导演决定艺术内容。
 - 导演决策与权限边界见 [导演主权](core/quality/director-sovereignty.md)；整片/阶段/镜头/生产的专业质量判断按相关业务 Skill 与质量协议执行，不设独立艺术评分器。
@@ -45,7 +69,7 @@ Skillpack 可以位于 Git 仓库、资产库/共享盘或任意安装根目录�
 
 - 舞蹈：`dance-director` → `dance-choreography` → `h3-camera-director` → `h3-multimodal-prompt`。
 - 短剧：`drama-director` → `h3-camera-director` / `h3-multimodal-prompt`；不默认每部短剧都要配乐。
-- 动作迁移与翻拍：`video-reverse` → `intent-router` → `motion-transfer` 相关 Skill；保留原片证据与真实素材约束。
+- 动作迁移与翻拍：`video-reverse` → 按保留/重编范围接入 `dance-director` 或 `drama-director` 的镜头与动作设计；保留原片证据与真实素材约束。
 - Galgame：`galgame-director` → `h3-multimodal-prompt`；非故事模式另按路由规则判断。
 
 命令入口：[操作手册](SKILL_OPERATIONS.md)、[使用教程](USAGE.md)。收到成片/验收请求时按 [审核政策](REVIEW_POLICY.md) 执行，未真实观看/听取的范围不得写成已验收。
