@@ -264,16 +264,30 @@ def register_project(path: Path) -> dict:
     return entry
 
 
-def _route_engine_for_new_project(template: str, engine: str = "auto") -> dict:
-    """新工程引擎路由（Capability-aware Tela-first）。
+def _route_engine_for_new_project(template: str, engine: str = "auto", workflow=None) -> dict:
+    """新工程引擎路由（用户指定 > 自带工作流 > 能力路由 > 包默认）。
 
-    默认 auto：探测只在建工程时做一次，能力齐全才把 Tela 写成默认，机器跑不了
-    Tela（AMD / 无 CUDA / 权重缺失 / 模板缺失）就落 ComfyUI。显式 comfyui 不探测；
-    显式 tela 仍要过四道门，不可用时返回 error，由 create 明确失败而不是建一个
-    跑不起来的工程。探测模块不可用时也不假装通过，写明原因。
+    用户自带 ComfyUI 工作流（create --workflow FILE）即 comfyui 建项，与
+    --engine tela 冲突时失败；显式 comfyui 不探测；显式 tela 仍要过四道门，
+    不可用时返回 error，由 create 明确失败而不是建一个跑不起来的工程。auto
+    只在既无用户引擎也无工作流时按包默认/能力路由选，并落 PROVISIONAL 锁。
+    探测模块不可用时也不假装通过，写明原因。
     """
     requested = str(engine or "auto").strip().lower()
     default_warning = ""
+    if workflow:
+        if requested == "tela":
+            return {"schema": "engine-route/v1", "engine": "",
+                    "source": "workflow_conflict",
+                    "reasons": ["用户自带 ComfyUI 工作流，与 --engine tela 冲突"],
+                    "warnings": [], "gates": {}, "tela_ready": None,
+                    "ask_user": False,
+                    "error": "自带 ComfyUI 工作流不能按 Tela 建项；去掉 --engine tela，或改用 --engine comfyui"}
+        return {"schema": "engine-route/v1", "engine": "comfyui",
+                "source": "user_workflow",
+                "reasons": ["用户自带 ComfyUI 工作流，按 comfyui 建项并锁定"],
+                "warnings": [], "gates": {}, "tela_ready": None,
+                "ask_user": False, "error": ""}
     if requested == "comfyui":
         return {"schema": "engine-route/v1", "engine": "comfyui",
                 "source": "explicit", "reasons": ["创建时显式指定 comfyui，不探测"],
@@ -300,6 +314,11 @@ def _route_engine_for_new_project(template: str, engine: str = "auto") -> dict:
         route = engine_capability.route_new_project(cfg, REPO)
         if default_warning:
             route["warnings"] = [*(route.get("warnings") or []), default_warning]
+        if route.get("engine") == "tela" and not route.get("error"):
+            route["warnings"] = [*(route.get("warnings") or []),
+                "本次既未指定 --engine 也未给 --workflow，按包默认/能力路由选为 tela"
+                "（PROVISIONAL 锁，构建前须 project engine confirm）。用户指定了 ComfyUI "
+                "或自带工作流时，新建工程用 --engine comfyui / --workflow 文件直接锁定"]
         return route
     except Exception as exc:  # noqa: BLE001 — 能力模块坏了也要留下可读原因
         reason = f"能力探测不可用（{type(exc).__name__}: {exc}）"
@@ -321,6 +340,7 @@ def cmd_project_create(args):
                           force=args.force, no_register=args.no_register, scope=args.scope,
                           episodes=getattr(args, "episodes", None),
                           engine=getattr(args, "engine", "auto"), accept_route=getattr(args, "accept_route", False),
+                          workflow=getattr(args, "workflow", None),
                           report=lambda data, lines: emit(args, data, lines))
 
 
@@ -529,8 +549,13 @@ def _write_extra_model_paths(root: Path, pkg: dict) -> dict:
 
 
 def create_project(directory, *, template, name, scope, engine, report, base_dir=None,
-                   force=False, no_register=False, accept_route=False, episodes=None):
-    """新建工程骨架：建必需目录、写最小配置与 manifest、登记；共享脚本不复制进工程。"""
+                   force=False, no_register=False, accept_route=False, episodes=None,
+                   workflow=None):
+    """新建工程骨架：建必需目录、写最小配置与 manifest、登记；共享脚本不复制进工程。
+
+    workflow：用户自带的 ComfyUI API 工作流文件；给出即按 comfyui 建项并写
+    用户显式锁，与 --engine tela 冲突时失败（不靠事后提醒纠偏）。
+    """
     template = str(template or "dance")
     if episodes is not None and (template != "drama" or type(episodes) is not int or episodes < 1):
         print("FAIL --episodes 仅用于短剧，集数须为正整数", file=sys.stderr)
@@ -565,18 +590,47 @@ def create_project(directory, *, template, name, scope, engine, report, base_dir
         if dst.exists() or dst.is_symlink():
             print(f"FAIL 工程预留文件已存在：{dst}；保留原文件，先核对或换目录", file=sys.stderr)
             return 2
+    workflow_file = None
+    if workflow:
+        wf = Path(str(workflow)).expanduser()
+        if not wf.is_absolute():
+            wf = Path.cwd() / wf
+        wf = wf.resolve()
+        if not wf.is_file():
+            print(f"FAIL --workflow 文件不存在：{wf}", file=sys.stderr)
+            return 2
+        try:
+            wf_graph = json.loads(wf.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError) as exc:
+            print(f"FAIL --workflow 不是合法 JSON：{exc}", file=sys.stderr)
+            return 2
+        if not isinstance(wf_graph, dict) or not wf_graph:
+            print("FAIL --workflow 需要 ComfyUI API 工作流（节点 id → 节点的 JSON 对象）", file=sys.stderr)
+            return 2
+        workflow_file = wf
     scope = scope
     requested_engine = str(engine or "auto").lower()
     accept_route = bool(accept_route)
+    if accept_route and workflow_file is not None:
+        print("FAIL --accept-route 只用于既未指定引擎也未自带工作流时接受能力路由；"
+              "自带工作流按 comfyui 直接锁定", file=sys.stderr)
+        return 2
     # Design/prompts do not require installed runtime or an environment probe.
     if scope in ("design_only", "prompts") and not accept_route:
+        if workflow_file is not None and requested_engine == "tela":
+            print("FAIL 自带 ComfyUI 工作流不能按 Tela 建项；去掉 --engine tela 或改用 --engine comfyui",
+                  file=sys.stderr)
+            return 2
         explicit = requested_engine in ("comfyui", "tela")
-        route = {"schema": "engine-route/v1", "engine": requested_engine if explicit else None,
-                 "source": "explicit" if explicit else "deferred_by_scope",
-                 "reasons": ["仅创作交付，不探测本机运行环境"], "warnings": [],
-                 "gates": {}, "tela_ready": None, "ask_user": False}
+        named = "comfyui" if workflow_file is not None else (requested_engine if explicit else None)
+        route = {"schema": "engine-route/v1", "engine": named,
+                 "source": ("user_workflow" if workflow_file is not None else "explicit") if named
+                 else "deferred_by_scope",
+                 "reasons": (["用户自带 ComfyUI 工作流，按 comfyui 建项并锁定"]
+                             if workflow_file is not None else ["仅创作交付，不探测本机运行环境"]),
+                 "warnings": [], "gates": {}, "tela_ready": None, "ask_user": False}
     else:
-        route = _route_engine_for_new_project(template, requested_engine)
+        route = _route_engine_for_new_project(template, requested_engine, workflow=workflow_file)
     if accept_route:
         if requested_engine != "auto":
             print("FAIL --accept-route 只能与 --engine auto 一起用；"
@@ -639,21 +693,33 @@ def create_project(directory, *, template, name, scope, engine, report, base_dir
                             "gates", "tela_ready", "ask_user")}
     comfy_setup = None
     if cfg.get("engine") == "comfyui":
-        try:
-            graph, video_map = _default_comfy_workflow(template, pkg)
-        except (ValueError, OSError, KeyError, TypeError) as exc:
-            print(f"FAIL 无法生成 ComfyUI 默认工作流：{exc}", file=sys.stderr)
-            return 2
-        write_json_atomic(root / "workflow.api.json", graph)
-        created.append("workflow.api.json")
-        cfg["workflows"] = [{"file": "workflow.api.json",
-                             "expect_output": video_map["video_output"]["node"]}]
-        cfg["video_workflow"] = "workflow.api.json"
-        cfg["video_map"] = video_map
-        model_paths = _write_extra_model_paths(root, pkg)
-        created.append("extra_model_paths.yaml")
-        comfy_setup = {"workflow": "workflow.api.json", "video_map": video_map,
-                       "extra_model_paths": model_paths}
+        if workflow_file is not None:
+            # 用户自带工作流：原样收进工程，节点映射留给工作流分析，不套包内默认图。
+            write_json_atomic(root / "workflow.api.json",
+                              json.loads(workflow_file.read_text(encoding="utf-8-sig")))
+            created.append("workflow.api.json")
+            cfg["workflows"] = [{"file": "workflow.api.json", "source": "user_input"}]
+            cfg["video_workflow"] = "workflow.api.json"
+            model_paths = _write_extra_model_paths(root, pkg)
+            created.append("extra_model_paths.yaml")
+            comfy_setup = {"workflow": "workflow.api.json", "video_map": None,
+                           "user_supplied": True, "extra_model_paths": model_paths}
+        else:
+            try:
+                graph, video_map = _default_comfy_workflow(template, pkg)
+            except (ValueError, OSError, KeyError, TypeError) as exc:
+                print(f"FAIL 无法生成 ComfyUI 默认工作流：{exc}", file=sys.stderr)
+                return 2
+            write_json_atomic(root / "workflow.api.json", graph)
+            created.append("workflow.api.json")
+            cfg["workflows"] = [{"file": "workflow.api.json",
+                                 "expect_output": video_map["video_output"]["node"]}]
+            cfg["video_workflow"] = "workflow.api.json"
+            cfg["video_map"] = video_map
+            model_paths = _write_extra_model_paths(root, pkg)
+            created.append("extra_model_paths.yaml")
+            comfy_setup = {"workflow": "workflow.api.json", "video_map": video_map,
+                           "extra_model_paths": model_paths}
     write_json_atomic(root / "task" / "build-config.json", cfg)
     created.append("task/build-config.json")
 
@@ -703,7 +769,9 @@ def create_project(directory, *, template, name, scope, engine, report, base_dir
             "updated_at": stamp,
             "project_root": ".",
             "status": "initialized",
-            "source_inputs": [],
+            "source_inputs": ([{"kind": "comfyui_workflow", "file": "workflow.api.json",
+                                "origin": "user_supplied", "readonly": True}]
+                              if workflow_file is not None else []),
             "artifacts": [],
             "current_stage": "P0",
             "last_run_id": None,
@@ -725,6 +793,9 @@ def create_project(directory, *, template, name, scope, engine, report, base_dir
     if comfy_setup and comfy_setup["extra_model_paths"].get("placeholder"):
         next_lines.append("  [WARN] 未找到装有默认 H3 模型的 ComfyUI models 目录；"
                           "extra_model_paths.yaml 仍是占位路径，预检会阻断")
+    if workflow_file is not None:
+        next_lines.append("  自带工作流已收为 workflow.api.json；先用 workflow 分析得到节点映射，写入 "
+                          "video_map 后再构建")
     next_lines.append(f'  下一步：python scripts/h3av.py task next "{root}" --json')
     payload = {"project": entry or {"path": str(root), "name": name},
                "path": str(root), "created": created, "delivery_scope": scope,
@@ -4645,8 +4716,11 @@ def build_parser() -> argparse.ArgumentParser:
     pcr.add_argument("--scope", choices=("design_only", "prompts", "build", "generate"),
                      default="prompts", help="交付范围；默认提示词，不授予生成权限")
     pcr.add_argument("--engine", default="auto", choices=("auto", "comfyui", "tela"),
-                     help="创作范围 auto 暂不选引擎；build/generate 时按本机能力路由。"
-                          "显式指定 comfyui/tela；创作范围不探测运行环境")
+                     help="comfyui/tela 为显式指定；auto 按包默认 default_engine 或本机能力门路由"
+                          "（未显式接受路由时为 PROVISIONAL 锁）。用户指定了引擎时直接传对应值")
+    pcr.add_argument("--workflow",
+                     help="用户自带的 ComfyUI API 工作流文件：给出即按 comfyui 建项并写用户显式锁，"
+                          "原样收为 workflow.api.json；与 --engine tela 冲突")
     pcr.add_argument("--accept-route", action="store_true",
                      help="与 --engine auto 同用：接受能力门路由并写成 CONFIRMED 锁定，"
                           "账本记为 capability_route_accepted，不冒充用户显式指定")

@@ -937,6 +937,8 @@ def _gate_format_check(root):
                   for row in result["errors"]]
         lines = [f"FINAL-FORMAT FAIL: {len(result['errors'])} error(s)" if result["errors"]
                  else "FINAL-FORMAT OK"]
+        lines += [f"FINAL-FORMAT NOTE {row.get('code') or row.get('check')}: {row['detail']}"
+                  for row in result.get("notes", [])]
         return ("BLOCKED" if issues else "PASS"), issues, lines
     except (Exception, SystemExit) as exc:
         return "NOT_RUN", [_gate_not_run("E_FORMAT_NOT_RUN", "tools/final_format.py",
@@ -1185,6 +1187,10 @@ def _evaluate_stage(root, route, stage, no_write, task_type, contract=None,
             "覆盖范围：check --stage build 只核对构建产物合同/哈希，不等于编译图拓扑已通过；"
             "真实图接线与双音轨绑定由 `h3av build` 的 check_compiled 及 Runner preflight 校验。"
             "执行 build 前先跑 `h3av diagnose --project <工程> --stage build`。")
+    if route != "galgame" and stage == "prompts":
+        extra_lines.append(
+            "覆盖范围：Prompts PASS 仅表示提示词通过当前结构、引用与合同校验（含精确文本事实提示），"
+            "不证明导演设计成立；创作闭环自检与按需独立审核按 REVIEW_POLICY.md 执行，不在本检查内自动运行。")
     next_action = NEXT_PROCEED if status == "PASS" and not issues else NEXT_REPAIR
     if status == "NOT_RUN":
         next_action = NEXT_DEPS

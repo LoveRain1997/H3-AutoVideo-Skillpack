@@ -14,7 +14,7 @@
 ## Driving it with scripts/h3av.py
 
 ```powershell
-& $py tools/project_cli.py project create $projDir --template drama --engine auto --no-register --json
+& $py scripts/h3av.py project create $projDir --template drama --engine comfyui --no-register --json
 ```
 
 成功的判据：退出码 0，且 `$projDir\project.json` 真的落在盘上（不能只看 stdout 里那句 created）。

@@ -1,6 +1,6 @@
 # PROJECT_SCAFFOLD —— 新项目骨架（唯一结构说明）
 
-> 入口：`python scripts/h3av.py project create <目录> --template <dance|drama|motion_transfer|galgame>`。
+> 入口：`python scripts/h3av.py project create <目录> --template <dance|drama|motion_transfer|galgame> --engine <comfyui|tela>`（用户指定 ComfyUI / 自带 CF 工作流时须显式 `--engine comfyui`；`--engine auto` 仅在用户未指定且接受自动能力路由时使用，落 `PROVISIONAL` 锁需确认）。
 > 共享构建器、Runner 与启动脚本由 Skillpack 直接执行，**不复制进工程**。产物职责以 `core/quality/route-units.json` 为唯一机器合同；工作区生命周期见 [PROJECT_WORKSPACE.md](PROJECT_WORKSPACE.md)。
 
 ## 1. 项目创建生成什么

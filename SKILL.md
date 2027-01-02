@@ -20,9 +20,9 @@ description: H3 AutoVideo 专业 AI 视频创作与制作入口：从一句话�
 ## 从一句话到怎么拍
 
 - 先看交付物：只要构思/提示词/分析，还是要建工程或出片。纯创意请求不要求先建工程，纯提示词请求不要求先启动引擎。
-- 再找这场戏的“戏眼”：观众此刻必须看懂什么、谁还不知道（信息差）；人物之间谁在争什么、地位怎么翻转（潜台词）；有没有可以反复出现的视觉母题或声音动机；有没有反预期的表演或时间安排。分镜与机位从这些答案里长出来，不是先挑运镜词。
+- 再找这部作品的“戏眼”：观众此刻该看到或感受到什么、凭什么是这个而不是别的（可以是冲突与信息差、潜台词与利益，也可以是身体与音乐、图形与运动、形式、氛围或观看方式）；观众已经知道什么、还缺什么；有什么可以反复出现；有没有反预期的处理。分镜与机位从这些答案里长出来，不是先挑运镜词或演员动作。
 - 最后才落到专业手段：按问题进入业务导演 Skill，按需查共享知识（[电影导演知识](references/film-directing-knowledge/README.md)、`knowledge search`），需要时再核实能力与资产。
-- 想不出怎么拍时读 [生成式导演思维](references/film-directing-knowledge/GENERATIVE-DIRECTING.md)：观众此刻必须看懂什么、谁还不知道、人物想对对方做什么、谁占上风、有什么可以反复出现；按当前难点挑 1–2 节，不当检查表。
+- 想不出怎么拍时读 [生成式导演思维](references/film-directing-knowledge/GENERATIVE-DIRECTING.md)：从四个问题找戏眼，按作品性质选创作驱动力，再挑 1–2 个可迁移的创意发生器；它只负责产生想法，具体方法回各领域文件（[电影导演知识](references/film-directing-knowledge/README.md)）；纯 2D 动画另读 [ANIME-2D-DIRECTING](references/film-directing-knowledge/ANIME-2D-DIRECTING.md)；写实质感、真人实拍感或动漫角色真人化被写成堆砌纹理词时读 [REALISM-DIRECTING](references/film-directing-knowledge/REALISM-DIRECTING.md)。不当检查表。
 
 ## 能力地图（起点，不是流程）
 

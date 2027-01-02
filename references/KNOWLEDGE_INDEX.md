@@ -40,7 +40,8 @@
 | `L2.emotional_montage` | 动作与情绪交叉剪辑 | ['动作与情绪交叉剪辑、情绪蒙太奇、特写与主戏互切'] | `references/film-directing-knowledge/CAMERA-EDIT-SOUND.md` / `## 3. 视觉分句与切点` |
 | `L2.explosive_momentum` | 爆发、制动、换位与动量继承 | ['复杂动作、重拍爆发、快速换位或双人接力'] | `references/film-directing-knowledge/DANCE-SPACE.md` / `## 9. 速度反差、动量继承与快速切换（舞蹈 / MV 的 Hit & Run 迁移）` |
 | `L2.front_mid_back_negative_space` | 前中后景与负空间 | ['摄影设计、空间层次或负空间构图'] | `references/film-directing-knowledge/COMPOSITION.md` / `## 2. 前中后景：每一层都要有工作`<br>`references/film-directing-knowledge/BLOCKING.md` / `## 4. 遮挡与画面层` |
-| `L2.generative_directing` | 生成式导演思维：从一句话到可拍的设计 | ['用户只给一句话创意或文案，需要主动发现创作机会并决定怎么拍', '如何表现一个人正在隐藏情绪或撒谎，怎样让观众注意到另一个角色没发现的细节', '怎样表现威胁、压迫或权力关系翻转（贴地低仰、前景剪影、地位跷跷板）', '怎样让一场静止的文戏保持吸引力、让台词有潜台词', '表演只会哭吼或面无表情，需要反预期演法或生活流小动作', '舞蹈MV眼神发直、只跳给空气看，需要镜头互动与节拍表情', '把赛车等相邻领域机位机制迁移到人物、舞蹈或打斗', '定妆照/关键帧的审美判断：解剖坐标服装、50-35-15色彩、骨相发型、材质光影', '按压迫/窒息/悲伤/顿悟/活力/张力设计情绪气场或做静音看画自检'] | `references/film-directing-knowledge/GENERATIVE-DIRECTING.md` |
+| `L2.anime_2d_directing` | 纯 2D 动画导演：二维平面语法、芝居作画、形变与蒙太奇 | ['用户明确要纯2D动画、手绘赛璐璐、剧场版日漫、美漫2D或2D国漫，需要二维平面的运镜与作画演出设计', '2D动画一运镜就像违和3D、人物僵硬对称站桩、转身像木板、台词只动嘴，需要摄影台语法与芝居作画方法', '2D打斗或高潮需要作画形变、残影涂抹、冲击帧、抽帧爆发或预备/动作中/结果的蒙太奇剪辑', '2D动画跨段拼接出现动作重启、方向跳变、人物造型走样，需要相位切点、方向锚与接缝类型'] | `references/film-directing-knowledge/ANIME-2D-DIRECTING.md` |
+| `L2.generative_directing` | 生成式导演思维 | ['用户只给一句话创意或一段文案，需要先产生多个有实质差异的创作方向再决定怎么拍', '想不出这场戏、这支舞或这段动画还能怎样拍得更有意思，需要一个可迁移的创意发生器（信息差、潜台词、利益博弈、反预期、道具赋意、视听隐喻、留白、时间编排、跨领域迁移）', '非文戏作品（舞蹈、动作、视觉艺术、氛围片、Galgame）需要把构思从人物冲突扩展到音乐、身体、形式、材料与观看方式', '需要把赛车、2D动画、偶像舞台、默剧或时尚等相邻领域的机制迁移进当前作品'] | `references/film-directing-knowledge/GENERATIVE-DIRECTING.md` |
 | `L2.h3_voice` | H3 发声与可见口型 | ['需要把已设计的声音落实到 H3 画面或音轨'] | `skills/h3-multimodal-prompt/references/sound-and-language.md` / `## 7. Sound field separation` |
 | `L2.hero_composition` | Hero 构图与开场英雄关键帧 | ['开场英雄特写、Hero 构图设计'] | `references/film-directing-knowledge/OPENING-HERO-KEYFRAME.md` |
 | `L2.high_speed_camera` | 高速摄影与目标重新捕捉 | ['镜头存在高速位移、目标出画或遮挡后重新捕捉、快慢反差'] | `skills/h3-camera-director/references/trajectory-and-review.md` / `## 11. 高速动作摄影与目标重新捕捉（Hit & Run / 舞蹈 / MV 共享）` |
@@ -54,6 +55,7 @@
 | `L2.performance_sound` | 听点、发声与反应 | ['声音改变观众理解或镜中人的反应，需分清发声、倾听与主观声音'] | `references/film-directing-knowledge/CAMERA-EDIT-SOUND.md` / `## 4. 声音：先设计听点，再设计配乐` |
 | `L2.post_production_vfx` | 特效后期剪辑与图形风格 | ['用户明确或语义上需要快切/闪切/蒙太奇/高密度卡点剪辑、负片/半色调/故障/VHS/印刷网点/图形色场/千禧Y2K/Hyperpop等后期或图形语言（不要求用户说出术语）', '参考视频源自带快速剪辑、闪切、负… | `references/film-directing-knowledge/POST-PRODUCTION-VFX.md` |
 | `L2.guofeng_wudao` | 古风宅舞与东方审美融合编舞 | ['用户或作品涉及古风/国风/古典风舞蹈，尤其是古风宅舞、国风宅舞或东方审美舞蹈 MV', '古风舞蹈被写成慢速挥袖、站姿摆拍、只有上半身或古典舞身韵，动作慢悠悠、与快节奏音乐不符', '需要设计古风宅舞的连续舞句、手臂手位、碎步与重心转移、弹性制动、母题变奏或古风审美融合比例', '需要从姿态参考视频或舞蹈视频提取动作语汇、抵达过程、过渡关系与标志性母题并按目标音乐重组'] | `references/film-directing-knowledge/GUOFENG-WUDAO.md` / `## 01 核心判断：古风是审美属性，宅舞是编舞体系` |
+| `L2.realism_directing` | 写实导演：可信维度而非纹理堆砌 | ['作品要求写实质感、真人实拍感或自然摄影写实，提示词却靠堆砌毛孔、锐化、胶片颗粒', '动漫或插画角色真人化，需保留角色识别点与年龄感、避免被写实要求推成成熟写实脸模', '写实画面皮肤僵硬、材质发假、光影无来源，需判断该补光、改镜头还是删质感词'] | `references/film-directing-knowledge/REALISM-DIRECTING.md` |
 | `L2.slow_rhythm_accents` | 慢歌卡点与节奏层次 | ['慢歌/Ballad/抒情舞段被写成匀速柔软摆拍，需要动作落点、制动与节奏层次', '用户提到卡点、重拍、动作顿挫、慢歌卡点，需要设计慢歌编舞或剪辑节奏'] | `references/film-directing-knowledge/SLOW-SONG-ACCENTS.md` / `## 1. 四种可独立或叠加的卡点` |
 | `L2.vfx_directing` | 特效导演与因果 | ['明确存在能量/魔法/爆炸/冲击等特效，需要特效因果、遮挡与冲击边界'] | `references/film-directing-knowledge/VFX-DIRECTING.md` |
 | `L2.visual_motif` | 视觉母题与母题变奏 | ['需要全片视觉母题、母题变奏或母题回收设计'] | `references/film-directing-knowledge/VISUAL-NARRATIVE.md` / `## 1. 视觉母题（Visual Motif）是什么` |

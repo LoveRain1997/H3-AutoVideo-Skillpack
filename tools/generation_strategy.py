@@ -264,6 +264,27 @@ def _scene_view(scene: dict, index: int, fps: int) -> dict:
     }
 
 
+def declared_render_strategy(*blocks) -> str:
+    """一段的渲染策略声明：块上的 render_strategy 优先，其次该块 continuity_contract.generation_preference。
+
+    两个字段是同一个决定（single_pass / windowed_long_video）在段层与连续性
+    合同层的两种写法，按传入顺序取第一个显式声明；都没有返回 ""，由调用方
+    要求导演选择，不替导演决定。
+    """
+    for block in blocks:
+        if not isinstance(block, dict):
+            continue
+        explicit = str(block.get("render_strategy") or "").strip().lower()
+        if explicit in ("single_pass", "windowed_long_video"):
+            return explicit
+        contract = block.get("continuity_contract")
+        if isinstance(contract, dict):
+            pref = str(contract.get("generation_preference") or "").strip().lower()
+            if pref in ("single_pass", "windowed_long_video"):
+                return pref
+    return ""
+
+
 def _declared_strategy(view: dict) -> str | None:
     raw = view.get("raw") or {}
     rs = str(raw.get("render_strategy") or "").strip().lower()
@@ -275,13 +296,14 @@ def _declared_strategy(view: dict) -> str | None:
         return rs
     if raw.get("window_plan") or raw.get("window_plan_request"):
         return "windowed_long_video"
+    resolved = declared_render_strategy(raw)
+    if resolved:
+        return resolved
     contract = raw.get("continuity_contract")
     if isinstance(contract, dict):
         pref = str(contract.get("generation_preference") or "").strip().lower()
         if pref in _ADD_GUIDE_ACTIONS:
             return "addguide_chain"
-        if pref in CANDIDATE_STRATEGIES:
-            return pref
     return None
 
 

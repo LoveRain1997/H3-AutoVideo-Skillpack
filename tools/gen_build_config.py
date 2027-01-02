@@ -1360,11 +1360,14 @@ def validate_config(root: Path, cfg: dict, segments: list[dict], errors: list[st
             # Scene-level video_map is authoritative for that Job; otherwise inherit top.
             effective_vm = override.get("video_map") or cfg.get("video_map") or {}
             _check_driver_binding(f"段 {sid}", effective_vm)
+    import generation_strategy as gs
     for item in segments:
         sec = float(item["seconds"])
         scenes = cfg.get("scenes") or {}
         override = (scenes.get("overrides") or {}).get(item["id"]) or {}
-        strategy = override.get("render_strategy") or item.get("render_strategy")
+        # 段覆盖 > 段本身：render_strategy 与 continuity_contract.generation_preference
+        # 是同一个渲染策略决定的两种写法，都与 build 期 apply_window_plans 共用同一解析。
+        strategy = gs.declared_render_strategy(override, item)
         if not strategy and limits.engine == "tela" and (override.get("window_plan") or item.get("window_plan")):
             strategy = "windowed_long_video"
         # 生成策略由导演显式决定；Python 不按秒数静默改写。超过 15 秒常规单窗
@@ -1384,8 +1387,10 @@ def validate_config(root: Path, cfg: dict, segments: list[dict], errors: list[st
             if alternative:
                 errors.append(
                     f"段 {item['id']} 的 {sec:g}s 同时存在 single_pass 与 windowed_long_video 两个可行策略"
-                    f"（windowed 约 {alternative['expected_windows']} 窗）；请由导演显式选择 "
-                    "render_strategy 或 continuity_contract.generation_preference，不能由 Python 默认 single_pass")
+                    f"（windowed 约 {alternative['expected_windows']} 窗）；请由导演按本镜头连续性需求显式选择 "
+                    "render_strategy 或优先在 storyboard 声明 continuity_contract.generation_preference"
+                    "（有真实切点时按镜头拆分）；scenes.overrides 仅作单段执行覆盖，"
+                    "勿用全片同一策略一刀切消报错，不能由 Python 默认 single_pass")
         if limits.engine == "tela":
             explicit_strategy = str(strategy or "").strip().lower() in ("single_pass", "windowed_long_video")
             limit = tw.production_limit_for(strategy, fps,

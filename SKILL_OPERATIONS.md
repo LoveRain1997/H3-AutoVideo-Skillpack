@@ -39,10 +39,10 @@ python scripts/h3av.py status || python scripts/h3av.py init
 工程不放进 Skillpack 本体：新建时用保存位置（默认 `$H3AV_PROJECTS_HOME` 或 `~/H3Projects`）+ 工程名称 + 类型（舞蹈/短剧）确定工程；引擎由 AI 依据官方能力事实与创作需求选定（用户显式指定/锁定优先；仅当能力取舍涉及硬件、成本或大体积下载授权时才与用户确认），不把「ComfyUI 还是 Tela」作为常规问题抛给用户。所有入口都只调 `project create`：`project add` 只登记、`project restore` 原样还原，三者都不重新路由已有 `engine`。创建时写入 `engine_lock`，此后 **项目级锁定，不得中途切换**；要换引擎只能新建项目、重做能力分析与导演设计。同一入口也支持无人值守调用（AI 直接用，不弹窗）：
 
 ```bash
-python launcher/entry.py project create D:/H3Projects/demo --template dance --scope generate --engine comfyui
-python launcher/entry.py project create D:/H3Projects/demo --template dance --scope generate --engine tela
-python launcher/entry.py project run D:/H3Projects/demo            # 构建 + 生成
-python launcher/entry.py project run D:/H3Projects/demo --dry-run --build-only
+python scripts/h3av.py project create D:/H3Projects/demo --template dance --scope generate --engine comfyui
+python scripts/h3av.py project create D:/H3Projects/demo --template dance --scope generate --engine tela
+python scripts/h3av.py project run D:/H3Projects/demo            # 构建 + 生成
+python scripts/h3av.py project run D:/H3Projects/demo --dry-run --build-only
 ```
 
 仅创作时 `--scope design_only/prompts` 不探测引擎；`--engine auto` 可暂不选择。执行工程使用 `--scope build/generate`，按用户明确选择或 AI 依据能力事实完成的能力路由锁定引擎。确需显式指定首次锁定时，可用 `project engine confirm P --engine comfyui` 或 `--engine tela`；已有明确选择只允许确认原引擎，refresh 不得重新选择。执行使用 engine-lock/v2；旧锁不能自动迁移或在 Runner 临时放行。实际能力和锁以当前 CLI 输出为准，静态配置或锁确认不等于生成授权。旧工程升级详见 USAGE.md。
@@ -157,7 +157,7 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 | 规则 | `skills/workflow-adapter`、`skills/python-script-generator/references/workflow-to-api.md` | `skills/python-script-generator/references/tela-engine.md` |
 | 安装引导 | `COMFYUI_SETUP_GUIDE.md` | `TELA_SETUP_GUIDE.md` |
 
-怎么选：用户显式指定优先（含“用我自带的工作流”）；没说时按本机四道能力门（全过选 Tela，否则 ComfyUI）；两种都不可用就停下说明限制。判定表在 `skills/intent-router/SKILL.md`。`python tools/project_cli.py project create` 把选中的引擎、来源与理由写进 `task/build-config.json`（`engine` + `engine_route`）；不生成 `NEXT_STEPS.md`，后续步骤由 `h3av task advance` 给出。段计划、提示词与参考图权责在两种引擎下相同，构建与 Runner 由 Skillpack 共享脚本直接执行。
+怎么选：用户显式指定优先（含“用我自带的工作流”）；没说时按本机四道能力门（全过选 Tela，否则 ComfyUI）；两种都不可用就停下说明限制。判定表在 `skills/intent-router/SKILL.md`。`python scripts/h3av.py project create`（内部转发 `tools/project_cli.py`）把选中的引擎、来源与理由写进 `task/build-config.json`（`engine` + `engine_route`）；不生成 `NEXT_STEPS.md`，后续步骤由 `h3av task advance` 给出。段计划、提示词与参考图权责在两种引擎下相同，构建与 Runner 由 Skillpack 共享脚本直接执行。
 
 纯设计可暂不选引擎；进入执行前确认并写入 `engine_lock`，已有选择此后不按本机安装情况重新选择。路由规则（四道能力门、显式 Tela 不可用即失败且不静默换引擎、不做自动回退、旧工程缺 `engine` 的处理、Tela 迁移判级）由 `tools/engine_capability.py` 执行；人读版见 `README.md`，Agent 判定表见 `skills/intent-router/SKILL.md`。
 

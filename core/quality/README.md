@@ -93,3 +93,5 @@
 
 **脚本白名单原则**：每条路线只保留可枚举、可定位、可反证、不依赖语义理解的规则。清单里没有的判断，一律不得由脚本输出 ERROR。
 
+跨提示词的精确文本事实提醒是 NOTE 而非 ERROR：`final_format.py` 只按空白折叠后整行字符串完全相等（长度 ≥40 字符、出现在 ≥2 份提示词）报告 `N_PROMPT_EXACT_LINE_REUSE`，由 `gate.py` 透传进 `check` 输出的 `hints`（`h3av check` 终端与 `--json` 均可见），不影响 PASS/FAIL；动作链是否同构仍由导演判断。`check --stage prompts` 的 PASS 口径与 `REVIEW_POLICY.md` 一致（仅证明结构/引用/合同校验通过，不证明导演设计成立或已完成创作闭环自检与独立审核）。
+

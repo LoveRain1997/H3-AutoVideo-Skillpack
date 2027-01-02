@@ -427,7 +427,8 @@ def _observations(ref, issues):
             fields = ("start", "end", "observation", "transition", "applicable_targets")
             events.append({"kind": key, **{k: event[k] for k in fields if k in event}})
     if not events or ref.get("analysis_status") != "director_reviewed":
-        issues.append(f"{rid}: 候选切点不代表已审看；回填带时间的采用维度，实看后标 director_reviewed")
+        issues.append(f"{rid}: 候选切点不代表已审看；回填带时间的采用维度，实看后标 director_reviewed"
+                      "（仅导演声明标记，不证明已独立评审或已写入目标 Job 提示词）")
     return events
 
 

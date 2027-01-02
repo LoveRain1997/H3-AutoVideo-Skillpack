@@ -1420,8 +1420,11 @@ def apply_window_plans(cfg: dict, project: dict, notes: list[str]) -> None:
             errs.append(f"段 {sid}: continuity_contract 要求 tela_extend，ComfyUI 不支持；"
                         "CF 长镜头请用 windowed_long_video（同 Job 窗口化），"
                         "或拆同一 Shot 的 ≤15s Job 并接通 AddGuide")
-        if not sc.get("render_strategy") and pref in ("single_pass", "windowed_long_video"):
-            sc["render_strategy"] = pref
+        if not sc.get("render_strategy"):
+            declared = load_repo_module(repo, "generation_strategy").declared_render_strategy(
+                sc, {"continuity_contract": contract})
+            if declared:
+                sc["render_strategy"] = declared
         if pref == "tela_extend" and engine == "tela" and not sc.get("extend_from") and same_prev:
             sc["extend_from"] = prev.get("id")
         if pref in ("addguide_chain", "add_guide") and engine == "comfyui" and not sc.get("addguide") and same_prev:
@@ -1522,8 +1525,10 @@ def apply_window_plans(cfg: dict, project: dict, notes: list[str]) -> None:
             if alternative:
                 errs.append(
                     f"段 {sid}: Tela {sec:g}s 同时存在 single_pass 与 windowed_long_video 两个可行策略"
-                    f"（windowed 约 {alternative['expected_windows']} 窗）；请导演显式选择 "
-                    "render_strategy 或 continuity_contract.generation_preference，不能由 Python 默认 single_pass")
+                    f"（windowed 约 {alternative['expected_windows']} 窗）；请导演按本镜头连续性需求显式选择 "
+                    "render_strategy 或优先在 storyboard 声明 continuity_contract.generation_preference"
+                    "（有真实切点时按镜头拆分）；scenes.overrides 仅作单段执行覆盖，"
+                    "勿用全片同一策略一刀切消报错，不能由 Python 默认 single_pass")
                 continue
         if extend_scene and not strategy:
             strategy = "single_pass"

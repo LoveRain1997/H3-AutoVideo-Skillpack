@@ -138,6 +138,17 @@
 
 可选高层意图 `continuity_contract`（`shot_type` / `visual_continuity` / `generation_preference`）只供统一生成意图编译器与 `apply_window_plans` 读取，不写进 `project.json`，也不由 AI 手填 Tela 底层帧参数。进入构建前先跑 `python scripts/h3av.py capability compile-plan --project P [--job ID]`（schema `generation-compilation/v1`）：编译结果会按真实引擎能力与工作流接线给出 `single_pass` / `windowed_long_video` / `tela_extend` / `addguide_chain` 候选、自动计算窗口/Extend/AddGuide 参数，并明确不支持原因；Tela 的 `frames` / `overlap` / `blend` / `rope` / `expected_windows` 由 `tools/tela_window_plan.py` 自动计算，AI 只需确认高层策略或按候选的 `requires` 补 `extend_from` / `addguide` / `video_ref`。
 
+几个常被混用的字段各管一件事：
+
+| 字段 | 管什么 | 谁决定 |
+|---|---|---|
+| `shot_id` / `continuity_mode` | 镜头身份与跨 Job 的连续性关系（同镜承接、独立镜、有切点） | 导演的镜头设计 |
+| `continuity_contract` | 这一段的连续性意图（`shot_type` / `visual_continuity` / `generation_preference`） | 导演 |
+| `render_strategy` | 本段实际执行的渲染策略：`single_pass` / `windowed_long_video` / `addguide_chain` / `tela_extend` | 导演显式声明；构建只校验与编译，不改写 |
+| `generation_strategy` | H3 生成模式（`mode` 与 `motion_bridge` / `keyframes`），属于模型路线，与 `model-plan` 同一层 | 能力决策节，随 `model-plan` 核对 |
+
+`continuity_contract.generation_preference` 与 `render_strategy` 是同一个渲染策略决定的两种写法（`single_pass` / `windowed_long_video` 同一词表）：一段写任一处即可；两处都有时 `scenes.overrides` > 段本身 > 合同。配置校验（`gen_build_config`）与构建（`apply_window_plans`）共用 `tools/generation_strategy.py` 的 `declared_render_strategy` 解析。策略逐段按镜头连续性需求决定，不由时长推断，也不应为消报错整片填同一值。
+
 ### when 规则
 
 一条规则由条件和 `set` 组成，全部条件都满足才命中：
@@ -173,7 +184,7 @@
 
 ### ComfyUI 真正连续长镜头（跨 Job 例外）：显式 `addguide`
 
-Tela 不走 `addguide`：短片只有 single_pass 可行时机械走 `single_pass`；8–15 秒单镜头若同时存在 `single_pass` 与 `windowed_long_video` 候选，导演必须在 `render_strategy` 或 `continuity_contract.generation_preference` 中显式选择，构建不会默认 `single_pass`；超过 15 秒的同一不中断长镜头统一写 `render_strategy=windowed_long_video`，AI 写一份完整单 Shot 的带时间码正文，构建期自动编译成逐窗局部提示词（手工 ` || ` 分块仍兼容）；当导演选择分阶段生成反馈迭代（先看前段实际出片再写后段）或基于已有媒体继续发展且两 Job 间无真实导演切镜时，Tela 用 `extend_from` + `render_strategy=single_pass`（默认媒体尾部重编码桥接；Tela 0.6+ CLI 可加 `latent_extend: true` 走 `video.latent_extend` 视频潜空间直传），CF 用真实接通 `addguide: true` 的 `addguide_chain`（同 `shot_id` 无切镜，不限总时长 >15s）。区分阶段看[生成连续性政策](../../../references/generation-continuity-policy.md) §1：窗口属于生成过程内部连续（Plan-first），Extend/AddGuide 属于已有媒体条件后续生成（Generate-and-refine）；两者都不是跨 Job 同步音视频 AV latent 整体延续，`native_av_latent_continuation` 在本包不做。
+Tela 不走 `addguide`：短片只有 single_pass 可行时机械走 `single_pass`；8–15 秒单镜头若同时存在 `single_pass` 与 `windowed_long_video` 候选，导演必须在 `render_strategy` 或 `continuity_contract.generation_preference` 中显式选择，构建不会默认 `single_pass`；超过 15 秒的同一不中断长镜头在 Tela 单窗上限之外，写 `render_strategy=windowed_long_video`（或 `continuity_contract.generation_preference` 同词表）走同一 Job 自动分窗，或改走下方的 Extend/AddGuide 链；AI 写一份完整单 Shot 的带时间码正文，构建期自动编译成逐窗局部提示词（手工 ` || ` 分块仍兼容）；当导演选择分阶段生成反馈迭代（先看前段实际出片再写后段）或基于已有媒体继续发展且两 Job 间无真实导演切镜时，Tela 用 `extend_from` + `render_strategy=single_pass`（默认媒体尾部重编码桥接；Tela 0.6+ CLI 可加 `latent_extend: true` 走 `video.latent_extend` 视频潜空间直传），CF 用真实接通 `addguide: true` 的 `addguide_chain`（同 `shot_id` 无切镜，不限总时长 >15s）。区分阶段看[生成连续性政策](../../../references/generation-continuity-policy.md) §1：窗口属于生成过程内部连续（Plan-first），Extend/AddGuide 属于已有媒体条件后续生成（Generate-and-refine）；两者都不是跨 Job 同步音视频 AV latent 整体延续，`native_av_latent_continuation` 在本包不做。
 
 只有同一个不中断镜头、总时长 >15 秒，才允许：
 

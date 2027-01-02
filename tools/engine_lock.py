@@ -156,7 +156,8 @@ def capability_snapshot(engine: str, *, engine_version: str = "",
 def _v2_authority(selected_by: str) -> tuple[str, str, bool]:
     """把调用方语义映射到 v2 的 authority / status / protected。"""
     who = str(selected_by or "").strip().lower()
-    if who in ("user", "user_explicit", "cli:--yes", "explicit_user_lock", "explicit", "config_explicit"):
+    if who in ("user", "user_explicit", "user_workflow", "cli:--yes", "explicit_user_lock",
+               "explicit", "config_explicit"):
         return "USER_EXPLICIT", "CONFIRMED", True
     if who in ("capability_route_accepted", "capability_route_confirmed"):
         return "CAPABILITY_ROUTE", "CONFIRMED", True

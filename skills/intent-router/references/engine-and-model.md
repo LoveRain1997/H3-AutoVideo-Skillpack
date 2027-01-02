@@ -13,7 +13,7 @@
 | 用户信号 / 任务能力 | engine | 后续差别 |
 |---|---|---|
 | 用户明说「用 Tela / tela」，或配置 `engine_policy.preference=tela` | `tela` | 不索取工作流；选包内模板 `templates/tela/`。**build 时仍要过四道门**：能验证且任一门失败就路由失败，不静默改 ComfyUI；`H3AV_DISABLE_TELA_PROBE=1` 时按“无法验证”放行并留 warning |
-| 用户明说「用 ComfyUI」，或给了自己的 API 工作流 | `comfyui` | 走工作流分析与映射（本文件其余各节） |
+| 用户明说「用 ComfyUI」，或给了自己的 API 工作流 | `comfyui` | 建项写 `--engine comfyui`；同时给了工作流文件就加 `--workflow <文件>` 直接锁定，走工作流分析与映射 |
 | 任务要求单一任务内 >15 秒不中断镜头 | `tela`（普通生成） | 走 `windowed_long_video`，按 `17j+5` 生成段级 window_plan；server 只支持 single_pass，windowed 走 cli |
 | 任务要求跨 Job 同步音画 latent 延续 | **停下说明限制** | 本包明确不做 `native_av_latent_continuation`：ComfyUI AddGuide 与 Tela Extend 都是跨 Job 媒体桥接，不能冒充同步 AV latent 延续；可提供同一不中断镜头的 AddGuide/Extend/窗口化替代并说明差异 |
 | 任务需要任意多节点后处理 | `comfyui` | 即使 Tela 四门全过也不能选 Tela；走工作流分析与接线验证后再生成 |
@@ -21,7 +21,7 @@
 | 没说，能力门未过（AMD / 无 CUDA / sm_75/80 / 缺权重 / 缺模板），ComfyUI 可用 | `comfyui` | 告知用户没过的门（例如「AMD 显卡不受 Tela 支持」），按 ComfyUI 走 |
 | 没说，两种都不可用 | **停下说明限制** | 用通俗语言说明缺什么、可选替代；只有安装下载或创作结果实质取舍才问用户，不要求用户理解引擎 |
 
-- 任务能力判断只决定“谁更适合本次创作”，不重写 P7/P8 的路由合同；创建时可用 `project create --engine auto` 做一次能力路由，但落盘必须是具体 `comfyui` / `tela`，并写 `engine_lock`。`auto` 落盘的锁是 `PROVISIONAL`，正式生成前必须由用户显式确认：`python scripts/h3av.py project engine confirm <工程目录>`；无人值守且已获授权时可在创建时直接加 `--accept-route`。
+- 任务能力判断只决定“谁更适合本次创作”，不重写 P7/P8 的路由合同。`project create --engine <comfyui|tela>` 把用户指定的引擎直接写成锁定值；用户自带 API 工作流时加 `--workflow <文件>`：工作流原样收为工程 `workflow.api.json`，引擎按 `comfyui` 锁成用户显式锁（与 `--engine tela` 同时给出会建项失败）；随后经 `cf-workflow-analyzer` → `workflow-adapter` 得出 `video_map` 再构建（核对 `VHS_LoadVideo` 等参考视频加载节点未处于 bypass 模式）。`--engine auto` 或缺省只在用户未指定引擎、也未自带工作流时生效：按包默认 `default_engine` 或本机能力路由选（通常 `tela`），落 `PROVISIONAL` 锁，正式生成前用 `project engine confirm` 确认；无人值守且已获授权时可在创建时加 `--accept-route`（与 `--engine auto` 同用）。用户约束通过建项参数落成引擎锁，不依赖事后提醒纠偏；锁定后换引擎只能新建项目。
 - 不得为了让 Tela 可用而删掉“同一不中断镜头”等创作要求；无法满足时先评估其他实现，再说明损失。
 
 - 路由只发生在建工程、导演设计之前：`project create` 把结论写死成具体 `engine` + `engine_lock`；`auto` 只作为创建时的路由入口，构建/Runner 不再接受。自动路由留下的 `PROVISIONAL` 由 `project engine confirm` 显式推进到 `CONFIRMED`；`project engine refresh --yes` 在重检能力门后同步重建锁。已有工程没写 `engine` 时构建失败，必须回到确认步骤；要换引擎只能新建项目，`project engine refresh/switch` 对已锁定工程不改 active。

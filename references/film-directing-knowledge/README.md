@@ -31,7 +31,9 @@
 | L2 | `COMPOSITION.md` | 电影级构图：视觉中心与层级、非对称平衡、多层框景、尺度反差、叙事负空间、动态几何、不完整对称、光影构图 | `L2.cinematic_composition`（及 `L2.front_mid_back_negative_space`）：摄影设计需要决定画面为什么这样取景时；不强制每镜使用多种手法 |
 | L2 | `LIGHTING-REVEAL.md` | 写实逆光无衣人体轮廓与保留服装暗影、实心剪影、轮廓控制、硬切接镜 | `L2.lighting_reveal` 按显隐目标选读 §0；项目验收的无衣人体轮廓写法、保留服装暗影候选与实心剪影原句见 §5 |
 | L2 | `GUOFENG-WUDAO.md` | 古风宅舞与东方审美融合编舞（Guofeng Wudao / Eastern-Aesthetic Otaku Dance）：古风是审美属性、宅舞是编舞体系；轻快连续舞句、弹性制动、手臂手位与碎步重心、母题重复变奏、参考动作语汇提取与按目标音乐重组、摄影剪辑创作机会与常见错误模式 | `L2.guofeng_wudao`：古风/国风/古风宅舞被做成慢速挥袖、站姿摆拍、只写上半身、古典舞化或 POSE 依次摆拍时按需读取；融合比例由作品决定，不设固定舞种配额或门禁，明确要求纯中国古典舞/慢板时排除 |
-| L2 | `GENERATIVE-DIRECTING.md` | 生成式导演思维（Generative Directing）：从一句话到戏眼的四个问题；观众可读先行与信息差三镜链、潜台词与及物动词、地位跷跷板与贴地低仰压迫机位、同步生活流与重磅凝滞、反预期表演、六维同步与静音看画自检、六种情绪气场造境、视觉母题与匹配剪辑/声音先行/留白、舞蹈 MV 镜头互动与 Killing Part、跨领域机位借用（贴身/对冲/穿越/峰值微距）、视觉资产审美四柱、二十种创作思维速查 | `L2.generative_directing`：用户只给一句话或文案需要主动构思、文戏缺潜台词或只会哭笑吼、表演/舞蹈缺镜头互动、需要造情绪气场、借用相邻领域机位或写定妆照审美判断时按需挑 1–2 节读；不是检查表，不设必用项、不写 JSON、不设评分，用不上就不读 |
+| L2 | `GENERATIVE-DIRECTING.md` | 生成式导演思维（Generative Directing）：只教怎么产生想法——从一句话找戏眼的四个问题（对所有作品通用）、按作品性质选创作驱动力、可迁移的创意发生器（信息差/潜台词/利益博弈/反预期/道具赋意/视听隐喻/留白/时间编排/主观体验/跨领域迁移，专业方法指向各领域文件）、同一句话先给多个方向、借机制不借标签 | `L2.generative_directing`：用户只给一句话/文案需要先产方向，或想不出这场戏/舞蹈/动画还能怎样更有意思时读 §01 并挑 1–3 节；不规定时长、镜数、比例、配额，不是检查表，不写 JSON、不设评分；已有明确专业问题时直接读对应领域文件 |
+| L2 | `ANIME-2D-DIRECTING.md` | 纯 2D 动画导演：动画摄影台语法与三档防伪 3D 松紧、芝居作画五法、高速作画的主动形变四阶与抽帧/冲击、预备-动作中-结果的动作蒙太奇与跨镜跨段连续性、三大流派审美差异与起承转结/間/角色语 | `L2.anime_2d_directing`：仅用户明确要纯 2D 动画（赛璐璐/手绘/剧场版日漫/美漫 2D/2D 国漫）时读；三渲二、3DCG、真人写实排除；已剔除强制联网、固定镜数/配额、60-30-10 色彩比与每缝交接卡 |
+| L2 | `REALISM-DIRECTING.md` | 写实导演：写实是可信而非纹理密度；人物/摄影/光照/材质/运动/表演/影像质感七个写实维度逐镜取舍；过度纹理化的减法；动漫与插画角色真人化保留识别点与年龄感；写词后三问 | `L2.realism_directing`：真人实拍质感、写实风影像或角色真人化被写成堆砌毛孔/锐化/颗粒，或皮肤僵硬、材质发假时按需读取；纯 2D 动画、插画与风格化作品排除 |
 | L2 | `SLOW-SONG-ACCENTS.md` | 慢歌卡点与节奏层次：动作/停顿/运镜/剪辑四类卡点、慢起快收、动静反差、局部/延迟/反拍、音乐层映射、剪辑卡点与重音动作阶段写法 | `L2.slow_rhythm_accents`：慢歌被写成匀速摆拍、需要慢而准的动作落点与节奏层次时按需调用；不强制每拍都动或都切，也不依赖特定插件 |
 | L2 | `DAMPED-KINETIC-CHOREOGRAPHY.md` | 动态摄影、运动动力学与时间编舞（Dynamic Cinematography, Motion Dynamics & Temporal Choreography）：运动独立语言与七维设计、人物与摄影技法、多层协同与组合方法、提示词表达与精度层次；含 H3 基准 BENCH_MOTION_15S_6SHOT A–F 六组逐字完整提交提示词与效果/未实现记录 | `L2.damped_kinetic_choreography`：人物与摄影运动语言设计、速度/间距/轨迹/多层关系/关键姿态/运动渲染设计，动作机械、速度平、摄影单调、画面忙乱、节奏平淡、翻拍偏差等问题诊断；阻尼、停驻、匀速或静止都是平等可选的艺术语言，不设默认运动公式 |
 | L2 | `CHOREOCINEMATOGRAPHY.md` | 舞蹈摄影机编舞（Choreocinematography）：主体近距物理距离优先于焦段替代、选择性人体构图与负空间、动态构图、摄影机围绕舞者的运动短语、舞蹈设计不止姿态串、音乐同步不止时间戳、失败诊断与启发式自检 | `L2.choreocinematography`：舞蹈 MV/动作迁移中每镜全身+重复推拉环绕+拍点硬切、镜头远离舞蹈、主体近距/局部构图/摄影机编舞不足时按需读取；不设景别/运镜/切点配额，用户明确要远景固定舞台记录时排除 |
@@ -71,12 +73,12 @@
 | 共享原理 | 唯一权威 | 领域差异写在哪 |
 |---|---|---|
 | 运动质感：加速/减速、惯性余势、重心、先行与重叠、运动中停顿、时间省略 | `DAMPED-KINETIC-CHOREOGRAPHY.md`（技法与时间编舞） | `DANCE-SPACE.md §9`、`physical-camera-and-movement.md`、`dance-motion-system.md`、`trajectory-and-review.md §11` |
-| 摄影机运动与机位语法 | `CAMERA-EDIT-SOUND.md`（镜头家族/视觉分句）+ `physical-camera-and-movement.md`（物理机位与运动） | `CHOREOCINEMATOGRAPHY.md`（舞蹈）、`GENERATIVE-DIRECTING.md §10`（跨领域借用）、`h3-camera-director/references/viewpoint-and-coverage.md` |
-| 表演、情绪与微表情 | `ACTING.md`（潜文本/目标/调整）+ `../human-performance-expression-library.md`（可写进提示词的可见表达） | `GENERATIVE-DIRECTING.md §05`（反预期表演）、`drama-director/references/short-drama-directing.md`、`h3-multimodal-prompt/references/dance.md` |
-| 空间、走位与遮挡 | 短剧 `BLOCKING.md`；舞蹈 `DANCE-SPACE.md`；多人细分 `L2.multi_actor_blocking` | `GENERATIVE-DIRECTING.md §04`（地位跷跷板与压迫构图）、`dance-choreography/references/composition-workflow.md` |
-| 节奏与剪辑 | `CAMERA-EDIT-SOUND.md`（切点/交叉剪辑）+ `SLOW-SONG-ACCENTS.md`（慢歌卡点） | `dance-director/references/directing-and-continuity.md`、`GENERATIVE-DIRECTING.md §08`（节奏双档） |
-| 声音与情绪 | `CAMERA-EDIT-SOUND.md`（声音桥）+ `drama-director/references/audio-direction.md` | `../dual-track-audio.md`、`GENERATIVE-DIRECTING.md §03/§08`（声音先行、停顿） |
-| 视觉母题、色彩与审美 | `VISUAL-NARRATIVE.md`（母题/尺度/色彩）+ `COMPOSITION.md`（构图） | `GENERATIVE-DIRECTING.md §11`（资产审美四柱）、`asset-art-director/references/character-design-sheet.md`、`drama-director/references/visual-art-direction.md` |
+| 摄影机运动与机位语法 | `CAMERA-EDIT-SOUND.md`（镜头家族/视觉分句）+ `physical-camera-and-movement.md`（物理机位与运动） | `CHOREOCINEMATOGRAPHY.md`（舞蹈）、`GENERATIVE-DIRECTING.md §05`（跨领域借用）、`h3-camera-director/references/viewpoint-and-coverage.md` |
+| 表演、情绪与微表情 | `ACTING.md`（潜文本/目标/调整）+ `../human-performance-expression-library.md`（可写进提示词的可见表达） | `ACTING.md §8`（反预期表演）、`drama-director/references/short-drama-directing.md`、`h3-multimodal-prompt/references/dance.md` |
+| 空间、走位与遮挡 | 短剧 `BLOCKING.md`；舞蹈 `DANCE-SPACE.md`；多人细分 `L2.multi_actor_blocking` | `BLOCKING.md §7`（地位跷跷板）、`COMPOSITION.md §7`（压迫构图）、`dance-choreography/references/composition-workflow.md` |
+| 节奏与剪辑 | `CAMERA-EDIT-SOUND.md`（切点/交叉剪辑）+ `SLOW-SONG-ACCENTS.md`（慢歌卡点） | `dance-director/references/directing-and-continuity.md`、`CAMERA-EDIT-SOUND.md §10`（节奏与悬念） |
+| 声音与情绪 | `CAMERA-EDIT-SOUND.md`（声音桥）+ `drama-director/references/audio-direction.md` | `../dual-track-audio.md`、`VISUAL-NARRATIVE.md §10`（声音先行）、`ACTING.md §8`（停顿） |
+| 视觉母题、色彩与审美 | `VISUAL-NARRATIVE.md`（母题/尺度/色彩）+ `COMPOSITION.md`（构图） | `asset-art-director/references/character-design-sheet.md`（四柱审美参考与画风分档）、`drama-director/references/visual-art-direction.md` |
 | 身份锁定与资产状态 | `ASSET-STATES.md` + `../reference-mapper`（权威与绑定） | `asset-art-director`（生图阶段锚点）、`h3-multimodal-prompt/references/modes-and-references.md` |
 | 从一句话到戏眼的创作构思 | `GENERATIVE-DIRECTING.md §01`（四个问题）+ `DIRECTING.md`（Spine/支点） | 各业务导演 Skill 的“从一句话到怎么拍”把问题落到本路线 |
 
@@ -122,7 +124,9 @@
 5. 需要设计开场视觉入口时读 `OPENING-HERO-KEYFRAME.md`（`L2.hero_composition`），再决定是否启用 `opening_hero_keyframe`。
 6. **L3 风格包与案例默认隔离**：`references/style-packs/`（含已随包的 `cosmic-horror.md`）与 `references/source-library/` 里的特殊风格/案例只有项目 `knowledge_policy.select` 显式授权且镜头 `knowledge_refs` 声明时才加载；不得因为选了某个 L2 技法就带入某个案例的角色、场景、法阵、怪物或数值。
 7. **需要设计运动质感、动态摄影、速度曲线、多层运动协同、关键姿态或时间编舞时**按需检索 `DAMPED-KINETIC-CHOREOGRAPHY.md`（`L2.damped_kinetic_choreography`）；先定作品想要的运动语言，再从 02 技法库与 03 创作方法里选组合。设计相关 H3 运动效果时主动读 `04 H3 实证知识与完整提示词库` 中对应组的完整提交原文（区分其中已验证与未实现的部分）进行改写；弹簧式摄影机轨迹、F 组大幅推近特写与亚秒控制不要当成已验证保证。**古风/国风舞蹈被写成慢速挥袖、古典舞化、站姿摆拍或只写上半身时**按需检索 `GUOFENG-WUDAO.md`（`L2.guofeng_wudao`），先辨明古风是审美属性、宅舞是编舞体系，再按音乐主拍设计连续舞句、弹性制动与参考动作重组。舞蹈 MV 的画面像动作记录、每镜全身+重复推拉环绕+拍点硬切、镜头逃离舞蹈、主体近距/选择性构图/摄影机编舞不足时，按需检索 `CHOREOCINEMATOGRAPHY.md`（`L2.choreocinematography`），把距离、局部构图、动态构图、摄影机运动短语与舞蹈音乐性一起设计。
-7a. **用户只给一句话、或文戏/表演/情绪/压迫感/舞蹈表演性想不出新做法时**，读 `GENERATIVE-DIRECTING.md`（`L2.generative_directing`）的 §01 四个问题，再按当前难点只挑 1–2 节（信息差三镜链、潜台词与及物动词、地位跷跷板、反预期表演、情绪气场、匹配剪辑/留白、镜头互动、跨领域机位、审美四柱）；它是创作思维与手段库，不是检查表，不要求逐节使用，也不产出 JSON。
+7a. **用户只给一句话、或想不出这场戏/这支舞/这段动画还能怎样拍得更有意思时**，读 `GENERATIVE-DIRECTING.md`（`L2.generative_directing`）§01 四个问题与 §03 创意发生器，按作品性质挑 1–2 条方向；它只负责产生想法，具体专业方法回各自文件（表演 `ACTING.md §8`、空间与利益 `BLOCKING.md §7`、构图 `COMPOSITION.md §7`、视听 `VISUAL-NARRATIVE.md §9–10`、剪辑声音 `CAMERA-EDIT-SOUND.md §10`、2D 动画 `ANIME-2D-DIRECTING.md`）。不是检查表，不设固定时长/镜数/比例。
+7b. **用户明确要纯 2D 动画（赛璐璐、手绘、剧场版日漫、美漫 2D、2D 国漫）时**，读 `ANIME-2D-DIRECTING.md`（`L2.anime_2d_directing`）：二维摄影台语法、芝居作画、形变与蒙太奇、流派审美与跨段连续性；三渲二、3DCG 与真人写实不读，专业层面不套用纯 2D 的防伪 3D 限制。
+7c. **写实质感、自然摄影写实或动漫角色真人化被写成堆砌纹理词时**，读 `REALISM-DIRECTING.md`（`L2.realism_directing`）：按七个写实维度判断这镜缺的是光、镜头、运动还是表演，删掉无来源的质感形容词；角色真人化保留识别点与年龄感。纯 2D 动画按 7b，不套写实维度。
 8. 优先级：用户明确要求与禁止项 ＞ 参考图视觉权责与项目锁定 ＞ 当前场景/镜头导演意图 ＞ 已选 L3 风格 ＞ 已选 L2 技法 ＞ 历史案例建议。低优先级不得覆盖高优先级授权（如用户要求参考图白天自然光，即选克苏鲁风格也不得改黑夜；用户不要特效，即选高速摄影也不得生成能量冲击波）。
 9. 把判断写进现有 Schema 字段，写不进去的说明现有 Schema 缺字段，先改 Schema，不另起一份 JSON；最后才写 H3 提示词，除 §12 已验证的少量英文组合短语外，提示词里不出现导演术语名，只出现观众能看到、听到的事实。
 

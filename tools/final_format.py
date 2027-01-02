@@ -404,8 +404,38 @@ def check(root: Path, prompts: Path, plan: Path | None, r: R) -> None:
         r.skip("h3-drama", "project.json has no assembled scenes yet (pre-build prompt validation)")
     else:
         r.skip("h3-drama", "not a drama jobNN delivery (drama audit not applicable)")
+    _exact_line_reuse_notes(bodies, r)
 
 
+def _exact_line_reuse_notes(bodies: dict, r: R) -> None:
+    """Report verbatim cross-file line reuse as a non-blocking text fact (NOTE).
+
+    Only whitespace-normalized exact string equality on non-short lines is used;
+    no wording/semantic heuristics and never a gate failure (see GQ1).
+    """
+    seen_in_file: dict[str, list[str]] = {}
+    for path, body in bodies.items():
+        label = Path(path).name if isinstance(path, Path) else str(path)
+        lines = []
+        for raw in str(body).splitlines():
+            norm = " ".join(raw.split())
+            if len(norm) >= 40 and norm not in lines:
+                lines.append(norm)
+        for norm in lines:
+            seen_in_file.setdefault(norm, []).append(label)
+    shared = sorted(
+        ((norm, names) for norm, names in seen_in_file.items() if len(names) >= 2),
+        key=lambda item: (-len(item[1]), item[0]))
+    if shared:
+        examples = [
+            f"「{norm[:70]}{'…' if len(norm) > 70 else ''}」→ {', '.join(names[:5])}"
+            f"{f' 等 {len(names)} 份' if len(names) > 5 else f'（共 {len(names)} 份）'}"
+            for norm, names in shared[:5]
+        ]
+        r.note("exact-line-reuse",
+               f"{len(shared)} 个非短文本行在 2 份及以上提示词中逐字相同（仅精确文本事实，"
+               f"有意母题回归/固定声明由导演判断，不据此判艺术失败）：" + "；".join(examples),
+               "N_PROMPT_EXACT_LINE_REUSE")
 def _rel(root: Path, p: Path) -> str:
     try:
         return p.relative_to(root).as_posix()

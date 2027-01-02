@@ -172,3 +172,12 @@
 - [MiniMax 官方全参考指南](https://github.com/MiniMax-AI/MiniMax-H3/blob/main/.agents/skills/h3-prompt-writing/references/ref-en.txt) 说明分镜时间码、声源及观众配乐的分层。语法支持不承诺切点精度。
 - [社区双人机位对照](https://github.com/swan7-py/MiniMax-H3-Skills-Local/blob/main/h3-camera-motion-lib/references/07-two-person.md) 报告原生切换时刻可能提前。[复合摄影对照](https://github.com/swan7-py/MiniMax-H3-Skills-Local/blob/main/h3-camera-motion-lib/references/04-special-compound.md) 报告移焦依赖明确目标、反向变焦可能退化。条件不同须复测。
 - [社区快剪案例](https://github.com/LIUFelix2004/God-minmax-H3/blob/main/prompts/01-final-bet.md) 记录过密切换可能变成模糊。[视点转换案例](https://github.com/LIUFelix2004/God-minmax-H3/blob/main/prompts/02-hero-vlog.md) 展示从主观到客观的组织。[Atlas Cloud 的 H3 汇编](https://github.com/AtlasCloudAI/awesome-minimax-h3-prompts) 收有硬切 MV 示例。[多模态控制参考](https://github.com/penposs/minimax-h3-video-prompt/blob/main/SKILL.md) 提供素材分工思路。以上是外部文字依据，不推导本机限值或默认镜头数。
+
+## 10. 节奏、切点与悬念：连续谱而非双档
+
+- **切镜要有动机**：常见合法动机包括——新增信息或改变权力关系、音乐与节拍重音、形式与视觉韵律（对称、几何、色彩重复）、感官刺激（速度、冲击、温度）、时间省略。只为"换一下"而切最容易显得碎；有动机的长时间停留同样成立。
+- **行动拍与反应拍**：一个节拍里既有"做了什么"，也要给"对方或环境怎么回应"的拍子；反应拍常比行动拍更能改变观众判断，但不要求每个行动都配等长反应。
+- **晚进早出（Enter Late, Exit Early）**：晚进——不从人物进门开始，第一句台词响起时局面已经微妙；早出——底牌落桌、点睛一句后立刻离开，不在胜负已分后拖收尾。
+- **动作完成即切 / 镜头微动**：切点可以卡在动作完成的那一刻避免闲置尾巴；舒缓段落也可保持持续微动（呼吸、光斑、服装余势）。两者是连续的速度谱，不是两个固定档位，也不规定每镜秒数或镜数。
+- **节奏是时间艺术**：变速、骤停、重复、省略、升格、延时都是节奏手段（物理运动质感见 `DAMPED-KINETIC-CHOREOGRAPHY.md`，2D 形变与蒙太奇见 `ANIME-2D-DIRECTING.md`）；按作品气质混用，不要求每拍都动或都切。
+- **动作蒙太奇**：把预备、动作中、结果/余波拆成可分别选择的镜头，不必在一镜内演完整动作（详见 `ANIME-2D-DIRECTING.md §04`）。

@@ -86,6 +86,75 @@ class TelaWindowPolicyTests(unittest.TestCase):
             "scenes": {"from": "list", "list": [dict(id="S01", seconds=seconds, **scene_extra)]},
         }
 
+    def test_exact_line_reuse_is_note_only_and_reaches_gate_hints(self):
+        from unittest.mock import patch
+        long_line = "her wrist draws a slow circle before the shoulder pops and settles softly"
+        bodies = {
+            Path("seg01.md"): f"subject_definitions: A\n{long_line}\nshort line",
+            Path("seg02.md"): f"subject_definitions: B\n  {long_line}   \nother",
+        }
+        report = ff.R()
+        ff._exact_line_reuse_notes(bodies, report)
+        self.assertEqual(report.errors, [])
+        self.assertTrue(any(n.get("code") == "N_PROMPT_EXACT_LINE_REUSE" for n in report.notes), report.notes)
+
+        short_only = ff.R()
+        ff._exact_line_reuse_notes({Path("seg01.md"): "same short\nline a",
+                                    Path("seg02.md"): "same short\nline b"}, short_only)
+        self.assertEqual(short_only.notes, [])
+
+        import gate
+        with patch.object(ff, "collect", return_value={
+                "checks": [], "errors": [],
+                "notes": [{"check": "exact-line-reuse", "code": "N_PROMPT_EXACT_LINE_REUSE",
+                           "detail": "1 verbatim line shared"}]}):
+            state, issues, lines = gate._gate_format_check(Path("."))
+        self.assertEqual((state, issues), ("PASS", []))
+        self.assertTrue(any("N_PROMPT_EXACT_LINE_REUSE" in ln for ln in lines), lines)
+
+    def test_auto_route_to_tela_warns_against_user_comfyui_workflow(self):
+        from unittest.mock import patch
+        import project_cli as pc
+        fake = {"schema": "engine-route/v1", "engine": "tela", "source": "capability_route",
+                "reasons": [], "warnings": [], "gates": {}, "tela_ready": True,
+                "ask_user": False, "error": ""}
+        with patch.dict("sys.modules", {"engine_capability": type("M", (), {
+                "route_new_project": staticmethod(lambda cfg, repo: dict(fake, warnings=[]))
+        })}):
+            route = pc._route_engine_for_new_project("dance", "auto")
+        self.assertTrue(any("--engine comfyui" in w for w in route["warnings"]), route["warnings"])
+
+    def test_generation_preference_in_continuity_contract_reaches_config_and_build(self):
+        """只在 continuity_contract.generation_preference 声明时，config 校验与 build 必须读到同一策略。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for pref in ("single_pass", "windowed_long_video"):
+                cfg = self._cfg(12)
+                seg = [{"id": "S01", "seconds": 12,
+                        "continuity_contract": {"generation_preference": pref}}]
+                errors = []
+                gbc.validate_config(root, cfg, seg, errors)
+                self.assertEqual(errors, [], (pref, errors))
+            cfg18 = self._cfg(18)
+            seg18 = [{"id": "S01", "seconds": 18,
+                      "continuity_contract": {"generation_preference": "windowed_long_video"}}]
+            errors18 = []
+            gbc.validate_config(root, cfg18, seg18, errors18)
+            self.assertEqual(errors18, [])
+            # 段覆盖优先于段本身；build 期使用同一策略，且不改写时长
+            cfg_mix = self._cfg(18)
+            cfg_mix["scenes"]["overrides"] = {"S01": {"continuity_contract": {
+                "generation_preference": "windowed_long_video"}}}
+            seg_mix = [{"id": "S01", "seconds": 18,
+                        "continuity_contract": {"generation_preference": "single_pass"}}]
+            errors_mix = []
+            gbc.validate_config(root, cfg_mix, seg_mix, errors_mix)
+            self.assertEqual(errors_mix, [])
+            project = {"engine": "tela", "output": {"fps": 24}, "scenes": [
+                {"id": "S01", "seconds": 18, "shots": 1, "prompt": "body"}]}
+            build.apply_window_plans(dict(cfg_mix, skillpack_root=str(ROOT)), project, [])
+            self.assertEqual(project["scenes"][0]["render_strategy"], "windowed_long_video")
+
     def test_config_keeps_explicit_strategy_and_requires_choice_over_15s(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -93,6 +162,7 @@ class TelaWindowPolicyTests(unittest.TestCase):
             errors = []
             gbc.validate_config(root, cfg, [{"id": "S01", "seconds": 12}], errors)
             self.assertTrue(any("不能由 Python 默认 single_pass" in e for e in errors), errors)
+            self.assertTrue(any("storyboard" in e and "勿用全片同一策略一刀切" in e for e in errors), errors)
             self.assertNotIn("overrides", cfg["scenes"])
             # The same 12s can be single_pass or windowed; no duration rewrite.
             for strategy in ("single_pass", "windowed_long_video"):
