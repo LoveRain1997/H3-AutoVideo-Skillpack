@@ -6112,6 +6112,9 @@ def resolve_runtime_refs(sc: dict, rr_doc: dict | None, state: "State",
             src_hash = sha256_file(product)
         except OSError as e:
             fail(f"运行时参考帧无法读取源产物哈希：{product}：{e}")
+        if record.get("output_sha256") and src_hash != record["output_sha256"]:
+            fail(f"运行时参考帧 {sid} ← {src_job}：源视频与完成记录 output_sha256 不符，"
+                 "请先恢复对应版本或重新生成源段")
         if deps is not None:
             deps[src_job] = src_hash
         cap = match.get("capture") or {}

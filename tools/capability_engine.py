@@ -529,6 +529,10 @@ def creative_call(route, request, selected, *, delivery=None, music_source=None,
         adapter = music["adapter"]
         out["music"] = {"capability_id": music["capability_id"], "provider": music["provider"],
                         "plan": "task/music/music-plan.json", "serves": route}
+        if route == "dance":
+            out["music"]["after_master"] = {
+                "read": catalog["music-analysis"]["path"],
+                "when": "实际母带可用后，先实测乐句、节拍、留白和唱句，再细排舞句与口型。"}
         if adapter.get("direction_source"):
             out["music"]["adapter"] = adapter["direction_source"]
             out["music"]["direction_reference"] = {"path": adapter["direction_source"],

@@ -14,7 +14,7 @@ Only cut audio when the task requires separate audio slices for independently ge
 
 ## Legal cuts
 
-- Default audio packaging target ~12.5 s, normal default range 10–15 s only when no creative segmentation is supplied; this is an audio-analysis packaging default, not a cap on director design. A director may design 1 s, 30 s, 60 s or longer units; execution selects ordinary short single_pass, unified long-shot windowed/Extend, or AddGuide stitching per locked engine (ComfyUI single window 15 s; Tela ordinary short clips within 124 frames, longer takes use windowed_long_video; no single-window long video).
+- With no authored segmentation, audio analysis may package roughly 10–15 s chunks. Keep the song clock intact. Derive execution windows from the finished shot design, never from those chunks.
 - First run `--plan` and review the complete boundary proposal; do not cut immediately.
 - A cut cannot lie inside a lyric sentence open interval. Exact sentence boundaries are allowed.
 - Prefer a real breath or phrase gap. In a gap ≥0.15 s, leave approximately 0.06 s guard from phrase edges to protect word onset/tail.

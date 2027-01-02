@@ -112,6 +112,15 @@ class TelaWindowPolicyTests(unittest.TestCase):
         self.assertEqual((state, issues), ("PASS", []))
         self.assertTrue(any("N_PROMPT_EXACT_LINE_REUSE" in ln for ln in lines), lines)
 
+    def test_existing_tela_lock_never_discards_a_user_cf_workflow(self):
+        import engine_capability
+        for field in ("existing_engine", "engine"):
+            result = engine_capability.decide(
+                {field: "tela", "user_supplied_workflow": True}, {"probe_disabled": True})
+            self.assertEqual(result["source"], "workflow_conflict")
+            self.assertFalse(result["engine"])
+            self.assertTrue(result["error"])
+
     def test_auto_route_to_tela_warns_against_user_comfyui_workflow(self):
         from unittest.mock import patch
         import project_cli as pc

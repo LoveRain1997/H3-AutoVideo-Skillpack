@@ -78,7 +78,7 @@ python scripts/h3av.py task advance . --json
 
 规范原文：`core/quality/whole-work-first.md`。
 
-- **创作单位是整集**，不是某个固定秒数的片段。镜内事件按表演定时，独立 Job 按[短剧导演](../SKILL.md)的执行边界安排。执行层按已锁定引擎自动选择生成结构：ComfyUI 普通单窗 15 秒，预先规划的更长连续镜头优先同 Job `windowed_long_video`（`MiniMaxH3ContextWindows`，工程上限 600 秒，Runner 自动注入），需要看前段实际出片再设计后段的跨 Job 反馈迭代用真实接通 AddGuide 链（同 `shot_id` 无切镜，不限总秒数 >15）；Tela 普通短片段用 `single_pass`，预先规划的连续长镜头进入 `windowed_long_video`（构建期按 `17j+5` 网格分窗并编译逐窗提示词，工程防呆上限 600 秒），分阶段生成反馈迭代或基于前次媒体续接用相邻 Job `tela_extend`（媒体桥接或 `latent_extend` 潜空间直传）。不要手算窗口帧数，也不按秒数机械拆镜头；当执行能力确实无法自动承接某个设计时，由能力决策明确报告并选择可用引擎/结构，不把引擎秒数当艺术禁令。
+- **创作单位是整集**。先让对白、反应与动作各得其时，再按真实切点定镜头。生产窗口负责承载既定设计。
 - **同一不中断镜头超过普通短片段时的执行选择**：用户要 30 秒不剪切，先确认导演确实需要观众感觉不到中断。ComfyUI 下优先同一 Job `windowed_long_video`（`MiniMaxH3ContextWindows`，由 Runner 自动注入，旧版缺少可选字段时按 live `object_info` 降级），确需跨 Job 且满足当前 AddGuide 政策与真实工作流接线时，同 Shot 相邻 Job 后段才显式走 `MiniMaxH3AddGuide`（同段窗口化与 AddGuide 互斥）；Tela 下预先完整规划的一镜到底用同一 Job `windowed_long_video`（构建期按 `17j+5` 网格分窗），导演选择分阶段看实际出片再迭代时跨相邻同 `shot_id` Job 用 `tela_extend`（`extend_from` 读取前段媒体尾部桥接或加 `latent_extend: true` 走视频潜空间直传，核对重叠、音频前缀与裁切）；单窗内的短片段用 single_pass。普通换机位、换景别、反应镜头按普通参考图和剪辑设计完成，不默认续接。约 5 秒只是质量参考，不是拆分规则。判定见 `references/generation-continuity-policy.md`。同一 Shot 拆成多个生成单元/Job 时仍保持一个 `shot_id` 与 Scene 时钟。
 - 开工时一次性注入：导演/剧作/人物/场景/摄影/连续性/提示词各 Skill 的**原文有效指令**、本集全部剧本与人物场景资产、对白与声音资料、上一集结尾帧、引擎能力。
 - 一次性完成整集：剧情与戏剧结构、节奏与情绪曲线、人物行为变化、全集台词、场景与镜头调度、摄影与转场、服装道具环境连续性，写入 `task/drama/drama-plan.json`（结构化导演计划，承载从本集第一帧到最后一帧的连续剧情、台词、表演与分镜）；不另写 `task/episode-master.md`。
@@ -102,7 +102,7 @@ CLI 查格式、时序、引用、对白绑定与交接字段。导演核对说�
   → H3 提示词 prompts/jobNN.md → 按交付范围做能力检查和构建
 ```
 
-- 四个概念分层：**戏剧场景（Scene）/ 镜头（Shot）/ 生成单元（Generation Unit）/ 生成任务（Job）**。一个短剧 Job 承载一个真实镜头（`shot_refs`）；同一 Shot 也可以跨多个 Job/窗口映射为多个生成单元（可选 `generation_units` 声明镜头内动作阶段），但 Shot id 与 Scene 时钟不变；执行层普通短片段（≤124 帧）用单次生成，超过即按引擎真实能力选择统一长镜头连续生成（窗口化/Extend/AddGuide，ComfyUI 普通单窗 15 秒、同 Job `windowed_long_video` 工程上限 600 秒；Tela `windowed_long_video` 单 Job 工程防呆上限 600 秒）；不把整条长镜头单次直出；这些秒数是执行能力而非艺术规则。
+- Scene 提供事件时钟，Shot 界定观众看到的切点，Generation Unit 描述可选的镜内执行区间，Job 调度生成。一个不中断的 Shot 可跨多个 Job 和窗口，保持原 Shot ID 和 Scene 时钟。具体机制见[生成策略](../../../references/generation-strategy-guide.md)。
 - **不变式**：用户原话、参考图逐维权威、Canon 事实、工作流真实能力永远优先于导演创意。要分清两件事：**原著事实不能冒充，创作提案可以新增**。小说没有写到的闪电、倒影、环境声、象征性道具、光影设计，只要服务于戏剧表达并且在用户选定的改编忠实度（`adaptation_fidelity`：`strict` 不新增剧情元素，`light` 可加视觉与过场，`fast` / `free` 可加原创内容）之内，就是正当的导演工作；把它们写进计划的导演决策并标明是新增，不写成原著事实。禁止的是无依据地乱加，以及超出用户授权范围。
 - **七轨时间轴**（actor/performance/dialogue/reaction/camera/composition/sound）允许真实重叠——边推文件边说话、边走边说都是合法结构；不存在“五项容量加法”。**时钟只有一个权威源：`scene_timeline`（Scene 时钟）。** `job.timeline` 是编译器按 Job 窗口裁切换算出来的局部视图（`t_Job = t_Scene − t_JobStart`），导演不再手写第二套时间轴。
 - **五个创作层级**（方法见 `references/short-drama-directing.md`）：系列（多集项目才启用）→ 单集 → 场景 → 镜头 → H3 执行。上层决定下层，下层不反过来改上层；单集短篇不强迫建立系列圣经。

@@ -157,7 +157,7 @@ python scripts/h3av.py task rerun <工程> --from 3 --to 7
 | 规则 | `skills/workflow-adapter`、`skills/python-script-generator/references/workflow-to-api.md` | `skills/python-script-generator/references/tela-engine.md` |
 | 安装引导 | `COMFYUI_SETUP_GUIDE.md` | `TELA_SETUP_GUIDE.md` |
 
-怎么选：用户显式指定优先（含“用我自带的工作流”）；没说时按本机四道能力门（全过选 Tela，否则 ComfyUI）；两种都不可用就停下说明限制。判定表在 `skills/intent-router/SKILL.md`。`python scripts/h3av.py project create`（内部转发 `tools/project_cli.py`）把选中的引擎、来源与理由写进 `task/build-config.json`（`engine` + `engine_route`）；不生成 `NEXT_STEPS.md`，后续步骤由 `h3av task advance` 给出。段计划、提示词与参考图权责在两种引擎下相同，构建与 Runner 由 Skillpack 共享脚本直接执行。
+先按[任务与引擎选择](skills/intent-router/references/engine-and-model.md)比较全片需求和本机能力。尊重指定工作流和既有锁，自动探测只提供未指定时的技术候选。
 
 纯设计可暂不选引擎；进入执行前确认并写入 `engine_lock`，已有选择此后不按本机安装情况重新选择。路由规则（四道能力门、显式 Tela 不可用即失败且不静默换引擎、不做自动回退、旧工程缺 `engine` 的处理、Tela 迁移判级）由 `tools/engine_capability.py` 执行；人读版见 `README.md`，Agent 判定表见 `skills/intent-router/SKILL.md`。
 

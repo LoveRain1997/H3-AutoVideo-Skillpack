@@ -270,6 +270,26 @@ class CompilerProjectTests(unittest.TestCase):
         attached = inv["jobs"]["A"].get("generation_compilation") or {}
         self.assertEqual(attached.get("recommended"), "windowed_long_video")
 
+    def test_bridge_intent_reaches_build_and_honors_cut(self):
+        for engine, pref in (("tela", "tela_extend"), ("comfyui", "addguide_chain")):
+            with self.subTest(engine=engine):
+                contract = {"generation_preference": pref}
+                cfg = {"engine": engine, "mode": "dance",
+                       "scenes": {"overrides": {"B": {"continuity_contract": contract}}}}
+                project = {"engine": engine, "scenes": same_shot_scenes(2, 12)}
+                project["scenes"][0]["continuity_mode"] = "scene_opening"
+                build.apply_window_plans(cfg, project, [])
+                target = project["scenes"][1]
+                if engine == "tela":
+                    self.assertEqual(target["extend_from"], "A")
+                else:
+                    self.assertTrue(target["addguide"])
+                    self.assertEqual(target["video_ref"], "segments/A.mp4")
+                contract["visual_continuity"] = "cut"
+                project["scenes"] = same_shot_scenes(2, 12)
+                with self.assertRaisesRegex(build.BuildError, "不能跨剪辑点"):
+                    build.apply_window_plans(cfg, project, [])
+
     def test_build_reads_high_level_contract_without_manual_window_params(self):
         expected = tw.plan(seconds=12, fps=24, render_strategy="windowed_long_video")
         n = expected["expected_windows"]

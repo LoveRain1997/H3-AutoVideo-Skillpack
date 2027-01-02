@@ -196,7 +196,7 @@
 ### 28. 段内高度来回跳：9 秒后又回跪、末尾一帧站一帧跪
 - **现象**：13 秒的段里，入场跪→高跪→站立之后又在 12.9 秒跪回去，13.5 秒再站，像跳帧；或本该 2.76 秒才抬髋，2 秒就起来了。
 - **根因（旧版行为）**：`tela serve` 单次过不去时把整段切成 6 个 90 帧窗口（`W=27 S=15 O=12 blend=pin`），每个窗口都重读**同一份整段提示词**，且 `rope=local` 让窗口内部时间从 0 起算——晚窗口把“Open on the exact kneeling arrangement”当成自己的开场，于是回读开头姿态；窗口内 3.75 秒又要演完全段文字，动作被压快。文字约束（“只有两次垂直位移”）是自然语言，模型没有跨窗口计数器，压不住重读。
-- **对策（现行窗口合同）**：`TELA_LONG_VIDEO_POLICY` —— 不再永久禁止分窗。普通短片段（≤124 帧）才走 `single_pass`；超过即走 `windowed_long_video` 连续窗口生成，窗口数由 `tools/tela_window_plan.py` 计算，提示词用 ` || ` 一窗一块，`rope=global` 保留连续时间轴，`blend=warmup:4:5`（0-history sampler）或 `pin`。Runner 读日志 `windows=N`，必须等于构建期 `expected_windows`；不一致立即中止并把产物改名 `*.badwindows.mp4`，禁止进合成。16 GB 实测：1.0MP / 736×1344 / 328 帧单窗峰值 14.99 GB、5 分 03 秒；651 帧与 30/60 秒窗口接缝仍需真实样片验证，不能凭离线测试宣称通过。
+- **对策（现行窗口合同）**：`TELA_LONG_VIDEO_POLICY` —— 不再永久禁止分窗。选用 `windowed_long_video` 时，窗口数由 `tools/tela_window_plan.py` 计算，提示词用 ` || ` 一窗一块，`rope=global` 保留连续时间轴，`blend=warmup:4:5`（0-history sampler）或 `pin`。Runner 读日志 `windows=N`，必须等于构建期 `expected_windows`；不一致立即中止并把产物改名 `*.badwindows.mp4`，禁止进合成。16 GB 实测：1.0MP / 736×1344 / 328 帧单窗峰值 14.99 GB、5 分 03 秒；651 帧与 30/60 秒窗口接缝仍需真实样片验证，不能凭离线测试宣称通过。
 
 ### 29. 窗口任务显存不足（CUDA out of memory / 17.1 GiB > 预算）
 - **现象**：日志出现 `out of memory`、`allocation failed`、或 `single-pass needs ~X GiB > Y GiB VRAM budget`；任务失败。

@@ -988,7 +988,7 @@
               "multi_shot",
               "addguide_chain"
             ],
-            "description": "本 Job 的实际渲染路线。CF：single_pass / addguide_chain；Tela：普通短片段 ≤124 帧才 single_pass，超过的统一长镜头由 windowed_long_video 连续窗口生成或跨 Job extend_from 续接（统一能力 video.continuity.long_shot，禁止单窗长视频）。multi_shot 是多镜分别渲染再拼接，不是一镜到底。"
+            "description": "单 Job 真实执行机制。按引擎与工作流支持选择 single_pass 或 windowed_long_video。CF 跨 Job 可接 addguide_chain，Tela 跨 Job 使用 extend_from。multi_shot 是分镜拼接。"
           },
           "window_plan": {
             "$ref": "#/$defs/windowPlan",

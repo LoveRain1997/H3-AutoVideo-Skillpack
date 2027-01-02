@@ -153,7 +153,7 @@
 | 6 片型分流 | A 一镜到底 / B 编辑式快照（HARD LOCK↔INSTANT BURST）/ C 多镜头快剪（命名机位） | 状态机选择 |
 | 7 剪辑特效层 | 定格四要素（入点/时长/叠加/回实拍）、白闪/漫画/RGB/变速，对齐 onset | 特效层清单 |
 | 8 主体与映射 | 逐角色登记外貌/服装/道具；画外行动者；多 performers 独立记录；左右身份映射全片锁定 | `task/reference-map.json` |
-| 9 分段 | 按锁定引擎普通短片段单窗上限分段（CF 15s；Tela 普通短片段 124 帧以内才用 `single_pass`，超过即走统一长镜头 `windowed_long_video` 或跨 Job Extend，不提供单窗长视频）；动作迁移与翻拍按需把源片切成每 Job ≤10 秒的工程内独立视频片段再绑定 `video_ref`，纯离线参考的翻拍不绑定；每段时钟从 00:00、音乐 CONTINUES、段末 hand-off | `master/transfer-plan.json` 的 `segments` |
+| 9 分段 | 先还原源片真实切点与动作相位，再按翻拍或融合意图排目的时间轴。直传视频时按 Job 单独裁取 ≤10 秒输入，离线分析无需视频槽。提示词用段内时钟，跨段保留音乐位置与动作余势 | `master/transfer-plan.json` 的 `segments` |
 | 10 自检交付 | 事实三态核对、缺口表、五层自检（时间轴/动作/机位/转场/H3 语法） | 每段英文 H3（`prompts/segNN.md`）；缺口表记入 `reverse-engineering/<source_id>.json` 的 `gaps` 或结构化设计，不另出默认汇总报告；缺口只记素材与反推证据缺口（缺失来源、遮挡、未解析动作等），视频出处、作者与发布平台不属于缺口 |
 
 **产物边界**：一个参考来源只留一份 `reverse-engineering/<source_id>.json`（`source-evidence/v1`：archive、证据帧、事件、机位、剪辑特效、facts、gaps、speculation 都在里面；模板见 `examples/motion-transfer/source-evidence.template.json`），不写 `reverse-engineering/*.md`，不拆成 `task/video_forensics.json`、`task/choreography_breakdown.json`、`task/segment_plan.json` 三份平行文件；自检结论进现有结构化回执/评审记录，不默认生成 `task/transfer-master.md`，不写反推中文报告。完整清单见 `core/quality/deliverables.md`。

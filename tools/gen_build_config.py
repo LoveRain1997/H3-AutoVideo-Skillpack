@@ -664,6 +664,9 @@ def derive_dance_segments(root: Path, storyboard_path: Path,
                 # Extend / AddGuide 是同一不中断镜头内部续接，而不是新剪辑镜头。
                 if len(job["shots"]) == 1 and isinstance(job["shots"][0], dict) and job["shots"][0].get("id"):
                     seg["shot_id"] = str(job["shots"][0]["id"]).strip()
+                contract = job["raw"].get("continuity_contract")
+                if isinstance(contract, dict):
+                    seg["continuity_contract"] = copy.deepcopy(contract)
                 mode = job.get("continuity_mode") or st.get("continuity_mode")
                 if mode:
                     seg["continuity_mode"] = str(mode).strip()
@@ -1361,6 +1364,22 @@ def validate_config(root: Path, cfg: dict, segments: list[dict], errors: list[st
             effective_vm = override.get("video_map") or cfg.get("video_map") or {}
             _check_driver_binding(f"段 {sid}", effective_vm)
     import generation_strategy as gs
+    effective = [{**item, **(((cfg.get("scenes") or {}).get("overrides") or {}).get(item["id"]) or {})}
+                 for item in segments]
+    extend_jobs = set()
+    internal_guides = set()
+    for prev, cur in zip(effective, effective[1:]):
+        pref = (cur.get("continuity_contract") or {}).get("generation_preference")
+        if (limits.engine == "comfyui" and (cur.get("addguide") or pref in ("addguide_chain", "add_guide"))
+                and cur.get("video_ref") == f"segments/{prev['id']}.mp4"
+                and not (cur.get("video_refs") or cur.get("guide_video") or cfg.get("source_video"))
+                and gs.same_shot_bridge(prev, cur)):
+            internal_guides.add(cur["id"])
+        if cur.get("extend_from") or pref == "tela_extend":
+            if gs.same_shot_bridge(prev, cur):
+                extend_jobs.update((prev["id"], cur["id"]))
+            else:
+                errors.append(f"段 {cur['id']} 的 Extend 不能跨剪辑点或不同 Shot")
     for item in segments:
         sec = float(item["seconds"])
         scenes = cfg.get("scenes") or {}
@@ -1382,7 +1401,7 @@ def validate_config(root: Path, cfg: dict, segments: list[dict], errors: list[st
                               "windowed_long_video 或拆分镜头，不能由时长自动决定策略")
             continue
         if (limits.engine == "tela" and not strategy
-                and not (override.get("extend_from") or item.get("extend_from"))):
+                and item["id"] not in extend_jobs):
             alternative = tw.alternative_window_plan(sec, fps)
             if alternative:
                 errors.append(
@@ -1416,7 +1435,7 @@ def validate_config(root: Path, cfg: dict, segments: list[dict], errors: list[st
             for block in (item, override)
             for key in ("video_ref", "video_refs", "guide_video")
         ) or bool(cfg.get("source_video") and not (override.get("video_ref") or override.get("video_refs")))
-        if has_video_ref and sec > 10.0 + 0.000001:
+        if has_video_ref and item["id"] not in internal_guides and sec > 10.0 + 0.000001:
             errors.append(f"段 {item['id']} 实际传入 Video 参考，单次生成上限 10s；"
                           f"当前 {sec:g}s 请剪为 ≤10s 的 Video 参考片段，或改用图片/首尾帧/仅分析源视频")
 

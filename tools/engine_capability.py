@@ -248,6 +248,9 @@ def decide(cfg: dict, facts: dict) -> dict:
                 "gates": gates, "tela_ready": gate_doc["tela_ready"]}
 
     chosen = declared if declared in ENGINES else (pref if pref in ENGINES else "")
+    if user_workflow and (chosen or existing) == "tela":
+        return out("", "workflow_conflict", ["自带 ComfyUI 工作流要求 comfyui"],
+                   error="自带 ComfyUI 工作流与 Tela 选择冲突。保留已有引擎锁，使用 ComfyUI 工程接入该工作流。")
     if chosen:
         if chosen == "tela" and not gate_doc["tela_ready"]:
             if probe_disabled:

@@ -46,8 +46,8 @@ DEFAULT_CAPABILITIES = {
         "status": "SUPPORTED",
         "evidence": "Local IndexTTS backend route.",
     },
-    "h3_voice_reference": {"status": "SUPPORTED", "evidence": "Provider 支持即默认可用。"},
-    "audio_lock": {"status": "SUPPORTED", "evidence": "Provider 支持即默认可用。"},
+    "h3_voice_reference": {"status": "SUPPORTED", "evidence": "Requires an actual voice reference binding. Identity must be checked on output."},
+    "audio_lock": {"status": "SUPPORTED", "evidence": "Requires a bound audio track and provider support for the selected mode."},
 }
 
 ROUTE_STRATEGY = {
@@ -147,7 +147,8 @@ def _resolve_legacy(plan, strategy, caps, blockers, warnings):
             "character_id": char,
             "production_route": route,
             "identity_requirement": identity,
-            "status": "LOCKED" if identity == "strict" else "VOICE_CANDIDATE",
+            # A requirement is not evidence of a frozen voice or verified output.
+            "status": "VOICE_CANDIDATE",
             "legacy": True,
         }
         for char in chars

@@ -926,11 +926,10 @@ CONTEXT_READ_RULE = (
     "before writing this Job, then create, self-check and save/append this Job's prompt before "
     "starting the next Job (progressive authoring: never draft all Jobs from one template pass). "
     "Candidate professional knowledge stays dynamic: use knowledge search for the current "
-    "design problem, not a fixed reading list. Locate real reference images and "
-    "generated media, and actually view them with Read (images/frames); media exists/paths in "
-    "reference_media only locate files and never prove you saw them. For continuous or cross-Job "
-    "handoffs, read real preceding visual media where media_exists/file_exists is true rather "
-    "than treating text as real continuity; text context is never a substitute for real media. "
+    "design problem, not a fixed reading list. Check linked for direct frame sources outside "
+    "the window. Media paths are candidates, never proof of viewing or of a current render. "
+    "Use actual source frames for visual dependencies when authorized. Reuse established "
+    "observations for unchanged references. Flag unavailable or unverified evidence. "
     "Widen --before/--after when the directing decision needs cross-shot or long-take context "
     "(not mechanically fixed to 3; ordered_jobs lists every prompt path for non-contiguous "
     "callbacks/setup-payoff). Missing future prompt files are normal and must not be created "
@@ -1089,50 +1088,47 @@ def _music_facts(root, *, segment_id=None, start=None, end=None):
     return out
 
 
-def _generated_media_facts(root, job_id, shot_ids=()):
-    """Locate real generated media on disk for this Job/shot as feedback evidence.
-
-    Filename discovery only (existing output directories); a match reports what exists,
-    not whether it is good or should become a visual reference.
-    """
-    root = Path(root)
-    tokens = {str(job_id or ""), *(str(s) for s in (shot_ids or []))}
-    needles = {re.sub(r"[^a-z0-9]", "", t.lower()) for t in tokens if t}
-    needles.discard("")
-    if not needles:
-        return []
-    exts = {".mp4", ".mov", ".mkv", ".webm", ".avi"}
-    found, seen = [], set()
-    for folder in ("output", "segments", "runs", "task/outputs"):
+def _media_index(root):
+    """Scan active output folders once per request. Never follow archives or external links."""
+    root = Path(root).resolve()
+    index = {}
+    for folder in ("segments", "output", "task/outputs"):
         base = root / folder
-        if not base.is_dir():
+        if not base.is_dir() or not base.resolve().is_relative_to(root):
             continue
-        for path in base.rglob("*"):
-            if not path.is_file() or path.suffix.lower() not in exts:
+        for path in sorted(base.iterdir()):
+            if path.suffix.lower() not in {".mp4", ".mov", ".mkv", ".webm", ".avi"}:
                 continue
-            try:
-                rel = path.relative_to(root)
-            except ValueError:
+            if path.is_symlink() or not path.is_file():
                 continue
-            if len(rel.parts) > 5:
-                continue
-            stem = re.sub(r"[^a-z0-9]", "", path.stem.lower())
-            if not any(n in stem for n in needles):
-                continue
-            key = rel.as_posix()
-            if key in seen:
-                continue
-            seen.add(key)
             try:
                 st = path.stat()
-                size, mtime = st.st_size, st.st_mtime
             except OSError:
-                size, mtime = None, None
-            found.append({"path": key, "media_exists": True, "size": size,
-                          "mtime": mtime})
-            if len(found) >= 24:
-                return found
-    return found
+                continue
+            if st.st_size:
+                index.setdefault(path.stem.casefold(), []).append({
+                    "path": path.relative_to(root).as_posix(), "media_exists": True,
+                    "size": st.st_size, "mtime": st.st_mtime})
+    return index
+
+
+def _generated_media_facts(root, job_id, shot_ids=(), *, media_index=None):
+    """Filename candidates, never proof of provenance, review or current render status."""
+    index = _media_index(root) if media_index is None else media_index
+    ids = {str(t).casefold() for t in (job_id, *shot_ids) if t}
+    matches = []
+    for stem, files in index.items():
+        # Never confuse J01 with J010 or a sibling Job sharing the same segment.
+        if stem in ids or re.sub(r"[_-]take[_-]?[0-9]+$", "", stem) in ids:
+            matches.extend(files)
+    return matches[:24]
+
+
+def _linked_indices(ids, resolved, job_id, lo, hi):
+    """Direct runtime frame sources outside the requested playback window."""
+    sources = {row.get("source_job") for row in resolved.get(job_id, ())
+               if isinstance(row, dict) and isinstance(row.get("source_job"), str)}
+    return [i for i, jid in enumerate(ids) if jid in sources and not lo <= i < hi]
 
 
 def _resolved_reference_rows(root, route, *, jobs=None):
@@ -1202,14 +1198,14 @@ def _reference_fact_row(root, entry):
 
 
 def _reference_media_facts(root, job_id, *, scope_tokens=(), route=None,
-                           resolved=None, jobs=None):
+                           resolved=None, jobs=None, media_index=None):
     """Current effective reference slots via the build resolver, with on-disk facts."""
     root = Path(root)
     out = {
         "runtime_refs": [],
         "asset_files": [],
-        "generated_media": _generated_media_facts(root, job_id, scope_tokens),
-        "dependency_rule": ("前序 Job 的真实画面/截图媒体只有在其渲染落盘后才存在（media_exists / file_exists "
+        "generated_media": _generated_media_facts(root, job_id, scope_tokens, media_index=media_index),
+        "dependency_rule": ("generated_media 仅为非空同名文件候选，未核验版本、解码或内容。前序 Job 的真实画面/截图媒体只有在其渲染落盘后才存在（media_exists / file_exists "
                             "如实报告磁盘现状）；文本提示词上下文不代表真实视觉连续性已建立。"),
         "visual_read_rule": ("asset_files / runtime_refs / generated_media 只给当前有效参考的位置与存在性，"
                              "不等于已看图或看片。参考资产在整片设计阶段首次查看，建立人物、服装、场景、"
@@ -1460,6 +1456,9 @@ def _enrich_drama_writing_context(root, doc, job_id):
     except (OSError, ValueError, KeyError):
         resolved_refs = {}
 
+    media_index = _media_index(root)
+    linked = _linked_indices(ids, resolved_refs, job_id, lo, hi)
+
     def neighbor_entry(i):
         scene, item = flat[i]
         jid = str(item.get("job_id"))
@@ -1479,7 +1478,6 @@ def _enrich_drama_writing_context(root, doc, job_id):
             "atmosphere", "summary", "description", "visual_style") if k in scene}
         shot_designs = [dict(s) for s in shot_rows]
         shot_ids_set = {str(s.get("shot_id")) for s in shot_rows if s.get("shot_id")}
-        scope_tokens = {jid, f"job:{jid}", str(scene.get("scene_id") or "")} | shot_ids_set
         entry = {
             "job_id": jid,
             "prompt_file": prompt_rel,
@@ -1490,8 +1488,8 @@ def _enrich_drama_writing_context(root, doc, job_id):
             "scene": scene_info,
             "shot_designs": shot_designs,
             "reference_media": _reference_media_facts(
-                root, jid, scope_tokens=scope_tokens | {jid}, route="drama",
-                resolved=resolved_refs),
+                root, jid, scope_tokens=shot_ids_set, route="drama",
+                resolved=resolved_refs, media_index=media_index),
         }
         if prompt_fact.get("prompt_source"):
             entry["prompt_source"] = prompt_fact["prompt_source"]
@@ -1506,6 +1504,8 @@ def _enrich_drama_writing_context(root, doc, job_id):
         "previous": [neighbor_entry(i) for i in range(lo, index)],
         "next": [neighbor_entry(i) for i in range(index + 1, hi)],
     }
+    if linked:
+        doc["neighbor_context"]["linked"] = [neighbor_entry(i) for i in linked]
     cur_media = doc["neighbor_context"]["current"]["reference_media"]
     doc["reference_media"] = cur_media
     doc["music_facts"] = _music_facts(root)
@@ -1639,8 +1639,16 @@ def dance_job_context(root, route, job_id, *, before=DEFAULT_CONTEXT_WINDOW,
         resolved_refs, ref_errors = _resolved_reference_rows(root, "dance", jobs=jobs)
     except (OSError, ValueError, KeyError):
         resolved_refs, ref_errors = {}, []
-    adjacent = {"previous": [], "next": []}
-    for side, indices in (("previous", range(lo, index)), ("next", range(index + 1, hi))):
+    media_index = _media_index(root)
+    linked = _linked_indices([j["id"] for j in jobs], resolved_refs, job_id, lo, hi)
+    windows = {"previous": range(lo, index), "next": range(index + 1, hi)}
+    if linked:
+        windows["linked"] = linked
+        extra = [jobs[i] for i in linked if jobs[i]["prompt_file"] not in designs]
+        if extra:
+            designs.update(rc.dance_timed_design(root, extra))
+    adjacent = {side: [] for side in windows}
+    for side, indices in windows.items():
         for i in indices:
             j = jobs[i]
             pf = j["prompt_file"]
@@ -1658,7 +1666,7 @@ def dance_job_context(root, route, job_id, *, before=DEFAULT_CONTEXT_WINDOW,
                 "design": neighbor_design,
                 "reference_media": _reference_media_facts(
                     root, j["id"],
-                    scope_tokens={j["id"], j["segment_id"], *(j.get("shot_ids") or [])},
+                    scope_tokens=j.get("shot_ids") or (), media_index=media_index,
                     route="dance", resolved=resolved_refs),
             }
             if prompt_fact.get("prompt_source"):
@@ -1670,7 +1678,7 @@ def dance_job_context(root, route, job_id, *, before=DEFAULT_CONTEXT_WINDOW,
             adjacent[side].append(row)
     doc["adjacent_prompts"] = adjacent
     doc["reference_media"] = _reference_media_facts(
-        root, job["id"], scope_tokens={job["id"], job["segment_id"], *(job.get("shot_ids") or [])},
+        root, job["id"], scope_tokens=job.get("shot_ids") or (), media_index=media_index,
         route="dance", resolved=resolved_refs)
     doc["music_facts"] = _music_facts(
         root, segment_id=job.get("segment_id"), start=job.get("start"), end=job.get("end"))

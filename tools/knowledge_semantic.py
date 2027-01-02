@@ -729,7 +729,8 @@ def index_status(contract=None, *, index_path: Path | None = None, _bundle=None,
     mdir = model_dir_for(cfg.get("embedding") or {})
     fp, _ = corpus_fingerprint(contract, corpus_root=corpus_root)
     bundle_state, manifest, _, detail, _ = _bundle or _inspect_bundle(idir)
-    compatible = manifest.get("index_compat") == index_compat(contract)
+    current = index_compat(contract)
+    compatible = manifest.get("index_compat") == current
     model_ok = (mdir / (cfg.get("embedding") or {}).get("model_file", "")).is_file() \
         and (mdir / "tokenizer.json").is_file()
 
@@ -739,6 +740,10 @@ def index_status(contract=None, *, index_path: Path | None = None, _bundle=None,
         state = "corrupt"
     elif not compatible:
         state = "incompatible"
+        previous = manifest.get("index_compat")
+        previous = previous if isinstance(previous, dict) else {}
+        changed = sorted(k for k in set(previous) | set(current) if previous.get(k) != current.get(k))
+        detail = "索引配置变化：" + ", ".join(changed) + "。重建前请使用原文导航。"
     elif manifest.get("fingerprint") != fp:
         state = "stale"
     else:

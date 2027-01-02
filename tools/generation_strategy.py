@@ -304,6 +304,8 @@ def _declared_strategy(view: dict) -> str | None:
         pref = str(contract.get("generation_preference") or "").strip().lower()
         if pref in _ADD_GUIDE_ACTIONS:
             return "addguide_chain"
+        if pref == "tela_extend":
+            return pref
     return None
 
 
@@ -314,6 +316,12 @@ def _contract_requests_cut(view: dict) -> bool:
     shot_type = str(contract.get("shot_type") or "").strip().lower()
     visual = str(contract.get("visual_continuity") or "").strip().lower()
     return shot_type in ("authored_cut", "cut", "hard_cut") or visual in ("cut", "hard_cut", "discontinuous")
+
+
+def same_shot_bridge(previous, current):
+    """Use the compiler's cut rules before wiring an actual inter-Job bridge."""
+    return bool(previous and _same_shot_continuation(
+        _scene_view(previous, 1, 24), _scene_view(current, 2, 24)))
 
 
 def _same_shot_continuation(prev: dict, cur: dict) -> bool:
@@ -327,7 +335,9 @@ def _same_shot_continuation(prev: dict, cur: dict) -> bool:
     if prev.get("shots") != 1 or cur.get("shots") != 1:
         return False
     allowed = (None, "same_shot_continuation")
-    if prev.get("continuity_mode") not in allowed or cur.get("continuity_mode") not in allowed:
+    # continuity_mode describes only the incoming edge. An opening or cut may
+    # itself start a long take which the next job explicitly continues.
+    if cur.get("continuity_mode") not in allowed:
         return False
     return True
 

@@ -21,7 +21,7 @@
      解析 `pts_time` 得候选切点；
    - 动作事件对齐优先于纯场景分数：切点落在**动作间隙/转场/气口**，禁止切断连续动作
      （对照 onset/取证通道的动作相位）；
-   - 硬约束只针对输入/执行窗口，不是导演设计时长：ComfyUI 普通单窗 15 秒（同 Job `windowed_long_video` 工程上限 600 秒）；Tela 普通短片段 ≤124 帧才 `single_pass`，超过即按 `windowed_long_video` 的 `17j+5` 窗口网格由构建层自动分窗或跨 Job Extend，不按 15 秒硬切；**直传的单条参考视频切片无论翻拍或动作迁移统一 ≤10 秒**（24fps；走 5+17k 归一/拼接时按 ≤9.4 秒/226 帧切更稳），切点优先落在动作/场景/气口候选，超长拆多段或更多 Job。导演可以先设计任意长度，实际需要视频参考的 Job 各自派生自己的切片。
+   - **直传的单条参考视频切片无论翻拍或动作迁移统一 ≤10 秒**（24 fps，走 5+17k 网格归一时核对实际帧数）。离线分析保留完整源片。跨 Job 同镜头沿用同一 Shot 和运动相位，按[生成策略](../../../references/generation-strategy-guide.md)选择实际续接机制。
    - 先按 [源时间轴](source-evidence.md) 试算。缺少安全切点时补查源动作边界，不把连续窗口写成硬切。
 2. **分段切片**：需要视频直传/引导时，翻拍和动作迁移都用工程内独立片段，按源片 `source_start/source_end` 切出、单片 ≤10 秒、24fps。切片命令：`ffmpeg -y -ss <start> -i <source> -t <end-start> -vf fps=24 -an -c:v libx264 -pix_fmt yuv420p -movflags +faststart <project>/reference/clips/<source_id>_<start>-<end>.mp4`；目标母带负责音乐时删音轨（`-an`），只有模板要求 `audio=forced` 的动作迁移保留音轨。动作迁移每段 `video_ref` 指向对应切片；翻拍/融合在 `reference_inputs[].clips` 中按 Job 授权切片并绑定 `video_ref`，未绑定/纯离线分析的镜头不挂视频。不得复用整段原片或把单条切片串给多个来源；需要多参考时分别确认匹配，不把单条处理素材套用到所有来源。
 3. **分段反推**：整片一次五通道取证 + 事实三态；**逐段细化**动作因果链与末态/初态；

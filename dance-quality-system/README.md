@@ -120,7 +120,7 @@ python dance-quality-system/check_composition.py check \
 python scripts/h3av.py test
 ```
 
-时长上限按引擎：不传 `--engine` 时，从最近的 `project.json` / `task/build-config.json` 自动读取；没有工程事实按 ComfyUI 15 秒。Tela 项目可显式传 `--engine tela`：只对普通短片段（≤124 帧）用 `single_pass`；超过即必须走统一长镜头能力 `video.continuity.long_shot` 的连续窗口生成 `render_strategy=windowed_long_video`（单 Job 当前策略上限 600 秒），跨 Job 用 `tela_extend`；不提供单窗长视频。
+用 `--engine` 指定执行环境，或读取已有工程配置。乐句可以跨镜头，镜头可以跨生成单元。先沿音乐组织整片，再按[生成策略](../references/generation-strategy-guide.md)选择实现。
 
 除 `jsonschema` 外只用标准库；`contract` 与 `check` 的结构检查在缺 `jsonschema` 时返回 `CONTRACT_NOT_RUN`（fail closed，不冒充通过）。退出码：`0` 无结构错误；`1` 有结构错误；`2` 用法错误；`3` NOT_RUN。加 `--json` 得到机器可读结果。**这些状态只用于报告，不阻断提示词写作。**
 

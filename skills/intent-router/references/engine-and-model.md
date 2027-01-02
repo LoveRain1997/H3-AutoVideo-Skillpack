@@ -14,7 +14,7 @@
 |---|---|---|
 | 用户明说「用 Tela / tela」，或配置 `engine_policy.preference=tela` | `tela` | 不索取工作流；选包内模板 `templates/tela/`。**build 时仍要过四道门**：能验证且任一门失败就路由失败，不静默改 ComfyUI；`H3AV_DISABLE_TELA_PROBE=1` 时按“无法验证”放行并留 warning |
 | 用户明说「用 ComfyUI」，或给了自己的 API 工作流 | `comfyui` | 建项写 `--engine comfyui`；同时给了工作流文件就加 `--workflow <文件>` 直接锁定，走工作流分析与映射 |
-| 任务要求单一任务内 >15 秒不中断镜头 | `tela`（普通生成） | 走 `windowed_long_video`，按 `17j+5` 生成段级 window_plan；server 只支持 single_pass，windowed 走 cli |
+| 任务要求长镜头不中断 | 按实际接线选 `comfyui` 或 `tela` | CF 核对 `MiniMaxH3ContextWindows`，Tela 核对 CLI 窗口支持。依据镜头所需视听控制选机制，不据时长改剪辑 |
 | 任务要求跨 Job 同步音画 latent 延续 | **停下说明限制** | 本包明确不做 `native_av_latent_continuation`：ComfyUI AddGuide 与 Tela Extend 都是跨 Job 媒体桥接，不能冒充同步 AV latent 延续；可提供同一不中断镜头的 AddGuide/Extend/窗口化替代并说明差异 |
 | 任务需要任意多节点后处理 | `comfyui` | 即使 Tela 四门全过也不能选 Tela；走工作流分析与接线验证后再生成 |
 | 任务只需要普通 Ref2VA / 源视频动作参考，且四道能力门全过 | `tela` | 告知用户「本机能力满足，按 Tela 建」；权限、权重下载确认门不变 |
@@ -24,7 +24,7 @@
 - 任务能力判断只决定“谁更适合本次创作”，不重写 P7/P8 的路由合同。`project create --engine <comfyui|tela>` 把用户指定的引擎直接写成锁定值；用户自带 API 工作流时加 `--workflow <文件>`：工作流原样收为工程 `workflow.api.json`，引擎按 `comfyui` 锁成用户显式锁（与 `--engine tela` 同时给出会建项失败）；随后经 `cf-workflow-analyzer` → `workflow-adapter` 得出 `video_map` 再构建（核对 `VHS_LoadVideo` 等参考视频加载节点未处于 bypass 模式）。`--engine auto` 或缺省只在用户未指定引擎、也未自带工作流时生效：按包默认 `default_engine` 或本机能力路由选（通常 `tela`），落 `PROVISIONAL` 锁，正式生成前用 `project engine confirm` 确认；无人值守且已获授权时可在创建时加 `--accept-route`（与 `--engine auto` 同用）。用户约束通过建项参数落成引擎锁，不依赖事后提醒纠偏；锁定后换引擎只能新建项目。
 - 不得为了让 Tela 可用而删掉“同一不中断镜头”等创作要求；无法满足时先评估其他实现，再说明损失。
 
-- 路由只发生在建工程、导演设计之前：`project create` 把结论写死成具体 `engine` + `engine_lock`；`auto` 只作为创建时的路由入口，构建/Runner 不再接受。自动路由留下的 `PROVISIONAL` 由 `project engine confirm` 显式推进到 `CONFIRMED`；`project engine refresh --yes` 在重检能力门后同步重建锁。已有工程没写 `engine` 时构建失败，必须回到确认步骤；要换引擎只能新建项目，`project engine refresh/switch` 对已锁定工程不改 active。
+- 先构思和比较实际能力，再用 `project create --engine` 锁定执行环境。自动选出的 `PROVISIONAL` 仅作技术候选，按 `project engine confirm` 在构建前确认。锁定后各镜头仍可在实际支持范围内调整模式、参考和连续性策略。
 - 权重缺失不允许在生成期静默回退 ComfyUI：路由阶段可以选 ComfyUI，引擎定了之后再缺权重就是硬失败。
 
 - 只要提示词 / 设计 / 反推报告、`image_only`、Galgame 纯文本 → **不判引擎、不探测、不启动任何引擎**。

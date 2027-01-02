@@ -1206,8 +1206,11 @@ def assemble_scenes(cfg: dict, root: Path, *, source_items=None) -> list[dict]:
             scene["seed"] = int(seq.get("start", 336)) + int(seq.get("step", 1)) * (idx - 1)
         for k, v in ((sc.get("overrides") or {}).get(sid) or {}).items():
             put(k, v, "overrides")
-        if "extend_from" in scene and it.get("continuity_mode") not in (None, "same_shot_continuation"):
-            errs.append(f"{sid}: Extend 不能覆盖导演指定的切镜")
+        preference = _scene_continuity_contract(cfg, sid).get("generation_preference")
+        if (scene.get("extend_from") or scene.get("addguide")
+                or preference in ("tela_extend", "addguide_chain", "add_guide")):
+            if it.get("continuity_mode") not in (None, "same_shot_continuation"):
+                errs.append(f"{sid}: Extend / AddGuide 不能覆盖导演指定的切镜")
         scene["file"] = f"segments/{sid}.mp4"
         scenes.append({k: scene[k] for k in SCENE_KEY_ORDER if k in scene})
     ids = [s["id"] for s in scenes]
@@ -1400,19 +1403,29 @@ def apply_window_plans(cfg: dict, project: dict, notes: list[str]) -> None:
     transport = str((cfg.get("execution_policy") or {}).get("tela_transport") or "cli").lower()
     errs: list[str] = []
     scenes = project.get("scenes") or []
-    extend_sources = {str(s.get("extend_from")) for s in scenes if s.get("extend_from")}
-    for idx, sc in enumerate(scenes):
-        sid = sc.get("id", "?")
-        contract = _scene_continuity_contract(cfg, sid)
+    gs = load_repo_module(repo, "generation_strategy")
+    contracts = [_scene_continuity_contract(cfg, sc.get("id")) for sc in scenes]
+    # Resolve incoming bridges before choosing a window plan for the source Job.
+    for idx, (sc, contract) in enumerate(zip(scenes, contracts)):
         pref = str(contract.get("generation_preference") or "").strip().lower()
-        visual = str(contract.get("visual_continuity") or "").strip().lower()
-        shot_type = str(contract.get("shot_type") or "").strip().lower()
-        contract_continuous = (visual in ("uninterrupted", "continuous")
-                               or shot_type in ("continuous_take", "continuous_shot"))
-        prev = scenes[idx - 1] if idx > 0 else None
-        same_prev = bool(prev and contract_continuous and sc.get("shot_id")
-                         and prev.get("shot_id") == sc.get("shot_id")
-                         and sc.get("shots", 1) == 1 and prev.get("shots", 1) == 1)
+        if not (pref in ("tela_extend", "addguide_chain", "add_guide")
+                or sc.get("extend_from") or sc.get("addguide")):
+            continue
+        prev = scenes[idx - 1] if idx else None
+        if not prev or not gs.same_shot_bridge(
+                {**prev, "continuity_contract": contracts[idx - 1]},
+                {**sc, "continuity_contract": contract}):
+            errs.append(f"段 {sc.get('id')}: Extend / AddGuide 必须接紧邻同一 Shot，不能跨剪辑点")
+            continue
+        if pref == "tela_extend" and engine == "tela":
+            sc.setdefault("extend_from", prev["id"])
+        if pref in ("addguide_chain", "add_guide") and engine == "comfyui":
+            sc["addguide"] = True
+            sc.setdefault("video_ref", f"segments/{prev['id']}.mp4")
+    extend_sources = {str(s.get("extend_from")) for s in scenes if s.get("extend_from")}
+    for idx, (sc, contract) in enumerate(zip(scenes, contracts)):
+        sid = sc.get("id", "?")
+        pref = str(contract.get("generation_preference") or "").strip().lower()
         if pref in ("addguide_chain", "add_guide") and engine == "tela":
             errs.append(f"段 {sid}: continuity_contract 要求 AddGuide，但 Tela 不支持；"
                         "同一 Job 长镜头请用 windowed_long_video")
@@ -1421,21 +1434,19 @@ def apply_window_plans(cfg: dict, project: dict, notes: list[str]) -> None:
                         "CF 长镜头请用 windowed_long_video（同 Job 窗口化），"
                         "或拆同一 Shot 的 ≤15s Job 并接通 AddGuide")
         if not sc.get("render_strategy"):
-            declared = load_repo_module(repo, "generation_strategy").declared_render_strategy(
+            declared = gs.declared_render_strategy(
                 sc, {"continuity_contract": contract})
             if declared:
                 sc["render_strategy"] = declared
-        if pref == "tela_extend" and engine == "tela" and not sc.get("extend_from") and same_prev:
-            sc["extend_from"] = prev.get("id")
-        if pref in ("addguide_chain", "add_guide") and engine == "comfyui" and not sc.get("addguide") and same_prev:
-            sc["addguide"] = True
-            sc.setdefault("video_ref", f"segments/{prev.get('id')}.mp4")
         strategy = str(sc.get("render_strategy") or "").strip().lower()
         sec = float(sc.get("seconds") or 0)
         extend_scene = bool(sc.get("extend_from")) or str(sid) in extend_sources
         has_video_ref = bool(sc.get("video_ref") or sc.get("video_refs") or sc.get("guide_video")
                              or (project.get("source_video") and not sc.get("video_ref")))
-        if has_video_ref and sec > 10.0 + 0.000001 and "extend_from" not in sc:
+        internal_bridge = (sc.get("addguide") and idx > 0
+                           and sc.get("video_ref") == f"segments/{scenes[idx-1]['id']}.mp4"
+                           and not (sc.get("video_refs") or sc.get("guide_video") or project.get("source_video")))
+        if has_video_ref and sec > 10.0 + 0.000001 and not internal_bridge and "extend_from" not in sc:
             errs.append(f"段 {sid}: 实际传入 Video 参考的单次生成上限 10 s；当前 {sec:g}s。"
                         "请将 Video 参考片段剪到 ≤10 s，或改用图片参考/首尾帧/仅分析源视频")
         if "extend_from" in sc:

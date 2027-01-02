@@ -268,6 +268,17 @@
                 "type": "number",
                 "exclusiveMinimum": 0
               },
+              "continuity_contract": {
+                "type": "object",
+                "properties": {
+                  "generation_preference": {
+                    "enum": ["single_pass", "windowed_long_video", "tela_extend", "addguide_chain"]
+                  },
+                  "visual_continuity": {"type": "string"},
+                  "shot_type": {"type": "string"}
+                },
+                "additionalProperties": false
+              },
               "continuity_mode": {
                 "type": "string"
               },

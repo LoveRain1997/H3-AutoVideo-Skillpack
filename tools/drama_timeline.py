@@ -95,6 +95,17 @@ def dialogue_relation_errors(plan):
         if row.get("character_id")
     )
     for scene in plan.get("scenes") or []:
+        # Silent listeners can be introduced visually. Do not fabricate blocking
+        # rows, require a voice, or let a dialogue relation declare its own target.
+        tracks = scene.get("scene_timeline") or {}
+        for event in tracks.get("actor_events") or []:
+            if event.get("character_id"):
+                known.add(event["character_id"])
+        for row in [*(scene.get("shots") or []), *(scene.get("jobs") or [])]:
+            known.update(row.get("reference_character_ids") or [])
+            known.update((row.get("composition") or {}).get("frame_subjects") or [])
+        for event in tracks.get("composition_events") or []:
+            known.update(event.get("frame_subjects") or [])
         blocking = scene.get("blocking") or {}
         for row in blocking.get("initial_positions") or []:
             if row.get("character_id"):

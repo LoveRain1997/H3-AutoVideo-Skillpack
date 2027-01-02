@@ -234,6 +234,39 @@ class DanceJobPartitionTests(unittest.TestCase):
             self.assertIn("skills/dance-choreography/SKILL.md",
                           {row["path"] for row in plan["on_demand"]})
 
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "requires FFmpeg")
+    def test_runtime_capture_decodes_the_recorded_final_frame_and_rejects_substitution(self):
+        import subprocess
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from runner import run_all as runner
+
+        with tempfile.TemporaryDirectory() as td, patch.object(runner, "BASE", Path(td)):
+            video = Path(td) / "A.mp4"
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+                            "color=black:s=64x64:r=24:d=1.5",
+                            "-vf", "drawbox=color=white:t=fill:enable=eq(n\\,35)",
+                            "-c:v", "mpeg4", str(video)], check=True)
+            digest = runner.sha256_file(video)
+            record = {"status": "completed", "file": str(video), "output_sha256": digest}
+            state = SimpleNamespace(data={"scene:A": record})
+            slot = "runtime_refs/B_A_1.png"
+            scene = {"id": "B", "ref_files": ["actor.png", slot]}
+            rr = {"segments": {"B": {"references": [{
+                "file": slot, "status": "pending", "type": "generated_video_frame",
+                "source_job": "A", "capture": {"mode": "end"}, "picture_label": "<Picture 2>"}]}}}
+            deps = {}
+            first, last = runner.resolve_runtime_refs(scene, rr, state, "test", deps)
+            self.assertEqual((first, deps), ("actor.png", {"A": digest}))
+            pixels = subprocess.check_output(["ffmpeg", "-v", "error", "-i", last,
+                                               "-f", "rawvideo", "-pix_fmt", "gray", "-"])
+            self.assertEqual(len(pixels), 64 * 64)
+            self.assertGreater(min(pixels), 240)
+            with video.open("ab") as fp:
+                fp.write(b"other take")
+            with self.assertRaisesRegex(RuntimeError, "output_sha256"):
+                runner.resolve_runtime_refs(scene, rr, state, "test")
+
     def test_runtime_slots_follow_uploaded_captures_without_mutating_template(self):
         from runner import run_all as runner
         import asset_resolver
@@ -462,6 +495,13 @@ class DeriveAndPromptTests(unittest.TestCase):
         self.assertFalse(list(wav.parent.glob("*-j*.wav")))
 
     @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg is required for job audio slicing")
+    def test_job_window_choice_survives_dance_derivation(self):
+        choice = {"generation_preference": "single_pass"}
+        self.write_base([dict(JOBS[0], continuity_contract=choice), JOBS[1]])
+        rows = self.compile_audio()["segments"]
+        self.assertEqual(rows[0]["continuity_contract"], choice)
+        self.assertNotIn("continuity_contract", rows[1])
+
     def test_derive_multiple_jobs_and_slice_audio(self):
         self.write_base()
         doc = self.compile_audio()

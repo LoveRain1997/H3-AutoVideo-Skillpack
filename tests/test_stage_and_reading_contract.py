@@ -1324,6 +1324,7 @@ class SingleInputCreativeUpgradeTests(unittest.TestCase):
         self.assertLess(both_skills.index("music-director"), both_skills.index("dance-choreography"))
         self.assertNotIn("music-analysis", both_skills)
         self.assertNotIn("performance_audio", doc)
+        self.assertEqual(doc["music"]["after_master"]["read"], "skills/music-analysis/SKILL.md")
         self.assertNotIn("direction", doc["music"])
         self.assertEqual(doc["music"]["direction_reference"]["path"],
                          "references/ace-music.md")

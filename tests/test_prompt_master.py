@@ -293,6 +293,11 @@ class WritingContextFactsTests(unittest.TestCase):
             (root / "output").mkdir()
             (root / "output/J01_take1.mp4").write_bytes(b"fake")
             (root / "output/J02_take1.mp4").write_bytes(b"fake")
+            for other in ("output/J010.mp4", "runs/old/segments/J01.mp4",
+                          "output/partial/J01.mp4", "segments/J01.mp4"):
+                path = root / other
+                path.parent.mkdir(exist_ok=True, parents=True)
+                path.write_bytes(b"" if other == "segments/J01.mp4" else b"old")
             facts = ka._reference_media_facts(root, "J01", scope_tokens={"J01"}, route="drama")
             self.assertIn("首次查看", facts["visual_read_rule"])
             self.assertIn("按需重看", facts["visual_read_rule"])
@@ -380,6 +385,15 @@ class WritingContextFactsTests(unittest.TestCase):
             self.assertFalse(rebound["runtime_refs"][0]["media_exists"])
             self.assertIn("runtime_refs/SEG02-J01_SEG01-J01_1.png",
                           rebound["runtime_refs"][0]["media_path"])
+
+            context = {"context_refs": {"window": {"active_before": 1, "active_after": 0}}}
+            (root / "prompts").mkdir()
+            (root / "prompts/job01.md").write_text("earlier shot", encoding="utf8")
+            ka._enrich_drama_writing_context(root, context, "SEG02-J01")
+            neighbors = context["neighbor_context"]
+            self.assertEqual([r["job_id"] for r in neighbors["previous"]], ["SEG01-J02"])
+            self.assertEqual([r["job_id"] for r in neighbors["linked"]], ["SEG01-J01"])
+            self.assertEqual(neighbors["linked"][0]["prompt_text"], "earlier shot")
 
             inherited_reference = facts("SEG02-J02")
             self.assertEqual([r["asset_id"] for r in inherited_reference["asset_files"]],

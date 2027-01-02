@@ -314,7 +314,7 @@ def _route_engine_for_new_project(template: str, engine: str = "auto", workflow=
         route = engine_capability.route_new_project(cfg, REPO)
         if default_warning:
             route["warnings"] = [*(route.get("warnings") or []), default_warning]
-        if route.get("engine") == "tela" and not route.get("error"):
+        if requested == "auto" and route.get("engine") == "tela" and not route.get("error"):
             route["warnings"] = [*(route.get("warnings") or []),
                 "本次既未指定 --engine 也未给 --workflow，按包默认/能力路由选为 tela"
                 "（PROVISIONAL 锁，构建前须 project engine confirm）。用户指定了 ComfyUI "

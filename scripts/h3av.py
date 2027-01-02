@@ -2505,6 +2505,9 @@ def cmd_knowledge_check(a) -> int:
         st = ks.index_status()
         idx_state = {k: st.get(k) for k in
                      ("status", "units", "fingerprint", "built_fingerprint", "cache_dir", "detail")}
+        if st["status"] != "ready":
+            idx_state["next"] = st["rebuild_command" if st["status"] in ("corrupt", "incompatible")
+                                   else "build_command"]
         if getattr(a, "index", False) and st["status"] != "ready":
             issues.append(ka._issue(
                 "E_KNOWLEDGE_INDEX_NOT_READY", "knowledge/index",

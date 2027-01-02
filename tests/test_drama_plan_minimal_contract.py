@@ -37,6 +37,24 @@ def minimal_plan():
 
 
 class DramaPlanMinimalContractTests(unittest.TestCase):
+    def test_silent_listener_needs_no_placeholder_position_or_voice(self):
+        import drama_timeline
+        import audio_decision
+        plan = minimal_plan()
+        scene = plan["scenes"][0]
+        scene["shots"][0]["reference_character_ids"] = ["B"]
+        scene["scene_timeline"] = {"actor_events": [{"character_id": "C"}]}
+        line = {"character_id": "A", "line_id": "L1", "addressee_character_id": "B",
+                "listener_character_ids": ["C"]}
+        plan["dialogue_lines"] = [line]
+        self.assertEqual(drama_timeline.dialogue_relation_errors(plan), [])
+        line["gaze_target_character_id"] = "UNKNOWN"
+        self.assertTrue(drama_timeline.dialogue_relation_errors(plan))
+        plan["audio_strategy"] = "dialogue_drive"
+        voice = audio_decision.resolve(plan)["voice_routes"]["A"]
+        self.assertEqual(voice["identity_requirement"], "strict")
+        self.assertEqual(voice["status"], "VOICE_CANDIDATE")
+
     def test_art_fields_are_not_required_execution_contract(self):
         jsonschema.Draft7Validator(SCHEMA).validate(minimal_plan())
 
